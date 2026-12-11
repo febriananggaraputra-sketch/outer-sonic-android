@@ -389,6 +389,7 @@ internal object EqualizerMath {
     }
 }
 
+@UnstableApi
 object OuterSonicAudioEngine {
     @Volatile
     var processor: TenBandEqualizerProcessor? = null
