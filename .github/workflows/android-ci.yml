@@ -43,10 +43,10 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android SDK packages
+      - name: Install Android 17 QPR2 SDK packages
         run: |
           yes | sdkmanager --licenses >/dev/null
-          sdkmanager --channel=3 --install "platforms;android-37.0" "build-tools;36.0.0"
+          sdkmanager --install "platforms;android-37.2" "build-tools;37.0.0"
 
       - name: Run Android checks
         run: |
