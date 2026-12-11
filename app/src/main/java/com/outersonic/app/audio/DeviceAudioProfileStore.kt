@@ -56,11 +56,18 @@ class DeviceAudioProfileStore(context: Context) {
 
     private fun encode(profile: DeviceAudioProfile): String {
         val gains = JSONArray()
-        profile.equalizerGainsDb.take(EQUALIZER_BAND_COUNT).forEach(gains::put)
-        while (gains.length() < EQUALIZER_BAND_COUNT) gains.put(0f)
+        repeat(EQUALIZER_BAND_COUNT) { index ->
+            val gain = profile.equalizerGainsDb.getOrNull(index)
+                ?.coerceIn(
+                    TenBandEqualizerProcessor.MIN_GAIN_DB,
+                    TenBandEqualizerProcessor.MAX_GAIN_DB
+                ) ?: 0f
+            gains.put(gain)
+        }
 
         return JSONObject().apply {
             put("schemaVersion", SCHEMA_VERSION)
+            put("enabled", profile.enabled)
             put("id", profile.id)
             put("name", profile.name)
             put("description", profile.description)
@@ -100,7 +107,8 @@ class DeviceAudioProfileStore(context: Context) {
             vocalDb = json.getDouble("vocalDb").toFloat().coerceIn(
                 TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB,
                 TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB
-            )
+            ),
+            enabled = json.optBoolean("enabled", true)
         )
     }.getOrNull()
 
