@@ -170,8 +170,8 @@ private fun HomeScreen(
         )
         FeatureStatusCard(
             title = "Outer Sonic DSP",
-            description = "Audio processing will be attached to the internal PCM pipeline in the next stage.",
-            status = "NOT ACTIVE"
+            description = "10-band EQ, Bass Booster, Vocal Enhancement, and Treble Enhancement are available in the Internal Player for supported PCM audio.",
+            status = "PLAYER DSP"
         )
         FeatureStatusCard(
             title = "AI Pickup",
@@ -180,7 +180,7 @@ private fun HomeScreen(
         )
 
         Text(
-            text = "Playback is implemented separately from DSP. Equalizer and enhancement effects are not active yet.",
+            text = "DSP processing currently applies to supported PCM playback inside Outer Sonic. It does not yet enhance audio from other apps system-wide.",
             style = MaterialTheme.typography.labelSmall,
             color = SonicColors.textSecondary
         )
@@ -515,6 +515,12 @@ private fun OuterSonicBottomBar(
                 selected = selectedTab == AppTab.HOME,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(AppTab.HOME) }
+            )
+            BottomBarItem(
+                label = "PLAYER",
+                selected = selectedTab == AppTab.PLAYER,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelect(AppTab.PLAYER) }
             )
             BottomBarItem(
                 label = "DEVICES",
