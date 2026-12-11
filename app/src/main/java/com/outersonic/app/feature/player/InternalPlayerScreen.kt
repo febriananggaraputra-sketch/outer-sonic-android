@@ -56,6 +56,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
@@ -67,6 +68,7 @@ import com.outersonic.app.ui.theme.SonicColors
 import java.util.concurrent.Executor
 import kotlinx.coroutines.delay
 
+@UnstableApi
 @Composable
 fun InternalPlayerScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
