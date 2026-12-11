@@ -59,6 +59,9 @@ import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
+import com.outersonic.app.audio.EqualizerPreset
+import com.outersonic.app.audio.OuterSonicAudioEngine
+import com.outersonic.app.audio.TenBandEqualizerProcessor
 import com.outersonic.app.player.OuterSonicPlaybackService
 import com.outersonic.app.ui.theme.SonicColors
 import java.util.concurrent.Executor
@@ -91,6 +94,10 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
     var showStreamDialog by remember { mutableStateOf(false) }
     var streamUrl by remember { mutableStateOf("") }
     var streamValidationError by remember { mutableStateOf<String?>(null) }
+    var equalizerProcessor by remember { mutableStateOf<TenBandEqualizerProcessor?>(null) }
+    var equalizerEnabled by remember { mutableStateOf(true) }
+    var equalizerGainsDb by remember { mutableStateOf(List(TenBandEqualizerProcessor.BAND_COUNT) { 0f }) }
+    var dspHasProcessedAudio by remember { mutableStateOf(false) }
 
     DisposableEffect(controllerFuture) {
         controllerFuture.addListener(
@@ -98,6 +105,11 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
                 try {
                     controller = controllerFuture.get()
                     connectionError = null
+                    equalizerProcessor = OuterSonicAudioEngine.processor
+                    equalizerProcessor?.snapshot()?.let { settings ->
+                        equalizerEnabled = settings.enabled
+                        equalizerGainsDb = settings.gainsDb
+                    }
                 } catch (exception: Exception) {
                     connectionError = exception.cause?.message ?: exception.message
                         ?: "Could not connect to the playback service."
@@ -158,7 +170,7 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    LaunchedEffect(controller) {
+    LaunchedEffect(controller, equalizerProcessor) {
         val connectedController = controller ?: return@LaunchedEffect
         while (true) {
             if (!isSeeking) {
@@ -166,6 +178,7 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
             }
             val actualDuration = connectedController.duration
             durationMs = if (actualDuration == C.TIME_UNSET) 0L else actualDuration.coerceAtLeast(0L)
+            dspHasProcessedAudio = equalizerProcessor?.hasProcessedAudio == true
             delay(500L)
         }
     }
@@ -329,6 +342,27 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
             }
         }
 
+        EqualizerCard(
+            processorAvailable = equalizerProcessor != null,
+            enabled = equalizerEnabled,
+            gainsDb = equalizerGainsDb,
+            onEnabledChange = { enabled ->
+                equalizerProcessor?.setEnabled(enabled)
+                equalizerEnabled = enabled
+            },
+            onGainChange = { index, gain ->
+                equalizerProcessor?.setBandGainDb(index, gain)
+                equalizerGainsDb = equalizerProcessor?.snapshot()?.gainsDb ?: equalizerGainsDb
+            },
+            onPresetSelected = { preset ->
+                equalizerProcessor?.applyPreset(preset)
+                equalizerProcessor?.snapshot()?.let { settings ->
+                    equalizerEnabled = settings.enabled
+                    equalizerGainsDb = settings.gainsDb
+                }
+            }
+        )
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -400,7 +434,13 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    text = "DSP / EQ: not active yet. It will be integrated into the PCM path in the next stage.",
+                    text = when {
+                        equalizerProcessor == null -> "DSP / EQ: connecting to the audio engine."
+                        dspHasProcessedAudio && equalizerEnabled -> "DSP / EQ: the 10-band processor has received PCM audio."
+                        dspHasProcessedAudio -> "DSP: PCM path detected; the 10-band EQ is bypassed."
+                        isPlaying -> "DSP / EQ: waiting for supported PCM audio. Passthrough or unsupported formats may bypass EQ."
+                        else -> "DSP / EQ engine is attached. Start a track to verify live PCM processing."
+                    },
                     color = SonicColors.textSecondary,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -471,6 +511,103 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
                 }
             }
         )
+    }
+}
+
+
+private val EQ_BAND_LABELS = listOf(
+    "31 Hz", "62 Hz", "125 Hz", "250 Hz", "500 Hz",
+    "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"
+)
+
+@Composable
+private fun EqualizerCard(
+    processorAvailable: Boolean,
+    enabled: Boolean,
+    gainsDb: List<Float>,
+    onEnabledChange: (Boolean) -> Unit,
+    onGainChange: (Int, Float) -> Unit,
+    onPresetSelected: (EqualizerPreset) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        "10-BAND EQUALIZER",
+                        color = SonicColors.electricCyan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.3.sp
+                    )
+                    Text(
+                        if (processorAvailable) "PCM audio processor" else "Connecting audio engine…",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                androidx.compose.material3.Switch(
+                    checked = enabled,
+                    onCheckedChange = onEnabledChange,
+                    enabled = processorAvailable
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                EqualizerPreset.entries.forEach { preset ->
+                    OutlinedButton(
+                        onClick = { onPresetSelected(preset) },
+                        enabled = processorAvailable,
+                        modifier = Modifier.weight(1f).height(38.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 3.dp)
+                    ) {
+                        Text(preset.label, fontSize = 10.sp, maxLines = 1)
+                    }
+                }
+            }
+
+            EQ_BAND_LABELS.forEachIndexed { index, label ->
+                val gain = gainsDb.getOrElse(index) { 0f }
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(label, color = SonicColors.textPrimary, style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            String.format(java.util.Locale.US, "%+.1f dB", gain),
+                            color = SonicColors.electricCyan,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    Slider(
+                        value = gain,
+                        onValueChange = { onGainChange(index, it) },
+                        valueRange = TenBandEqualizerProcessor.MIN_GAIN_DB..TenBandEqualizerProcessor.MAX_GAIN_DB,
+                        steps = 47,
+                        enabled = processorAvailable && enabled
+                    )
+                }
+            }
+            Text(
+                "Adjustments are applied to supported PCM playback in the Internal Player. Other apps and system-wide audio are not modified.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
     }
 }
 

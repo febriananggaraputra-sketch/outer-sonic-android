@@ -32,6 +32,14 @@ class OutputDeviceKindMapperTest {
     }
 
     @Test
+    fun mapsBleBroadcast() {
+        assertEquals(
+            OutputDeviceKind.BLUETOOTH_LE,
+            OutputDeviceKindMapper.fromAndroidType(AudioDeviceInfo.TYPE_BLE_BROADCAST)
+        )
+    }
+
+    @Test
     fun mapsUsbHeadset() {
         assertEquals(
             OutputDeviceKind.USB_AUDIO,

@@ -2,7 +2,6 @@ package com.outersonic.app.device
 
 import android.annotation.SuppressLint
 import android.media.AudioDeviceInfo
-import android.os.Build
 
 /**
  * A point-in-time description of an output reported by Android.
@@ -60,15 +59,11 @@ object OutputDeviceKindMapper {
         AudioDeviceInfo.TYPE_LINE_DIGITAL -> OutputDeviceKind.DIGITAL_LINE
         AudioDeviceInfo.TYPE_DOCK -> OutputDeviceKind.DOCK
 
-        else -> when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                type == AudioDeviceInfo.TYPE_BLE_BROADCAST -> OutputDeviceKind.BLUETOOTH_LE
+        // Compile-time integer constants; direct matching keeps this mapper deterministic in JVM tests.
+        AudioDeviceInfo.TYPE_BLE_HEADSET,
+        AudioDeviceInfo.TYPE_BLE_SPEAKER,
+        AudioDeviceInfo.TYPE_BLE_BROADCAST -> OutputDeviceKind.BLUETOOTH_LE
 
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                (type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
-                    type == AudioDeviceInfo.TYPE_BLE_SPEAKER) -> OutputDeviceKind.BLUETOOTH_LE
-
-            else -> OutputDeviceKind.OTHER
-        }
+        else -> OutputDeviceKind.OTHER
     }
 }

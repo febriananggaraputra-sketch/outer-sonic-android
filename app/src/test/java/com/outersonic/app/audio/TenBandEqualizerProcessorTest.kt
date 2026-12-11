@@ -1,0 +1,94 @@
+package com.outersonic.app.audio
+
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(UnstableApi::class)
+class TenBandEqualizerProcessorTest {
+
+    @Test
+    fun zeroGainReturnsIdentityCoefficients() {
+        val result = EqualizerMath.peaking(48_000, 1_000f, 0f, 1f)
+        assertEquals(Biquad.IDENTITY, result)
+    }
+
+    @Test
+    fun coefficientsRemainFiniteAtCommonSampleRates() {
+        listOf(32_000, 44_100, 48_000, 88_200, 96_000).forEach { sampleRate ->
+            val result = EqualizerMath.peaking(sampleRate, 8_000f, 9f, 1f)
+            assertTrue(result.b0.isFinite())
+            assertTrue(result.b1.isFinite())
+            assertTrue(result.b2.isFinite())
+            assertTrue(result.a1.isFinite())
+            assertTrue(result.a2.isFinite())
+        }
+    }
+
+    @Test
+    fun bypassPreservesPcmSamplesExactly() {
+        val processor = TenBandEqualizerProcessor()
+        processor.setEnabled(false)
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+
+        val expected = shortArrayOf(0, 1, -1, 4_000, -4_000, 20_000, -20_000, 12_345)
+        val input = ByteBuffer.allocateDirect(expected.size * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        expected.forEach(input::putShort)
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val actual = ShortArray(expected.size) { output.short }
+
+        assertTrue(expected.contentEquals(actual))
+        assertTrue(processor.hasProcessedAudio)
+    }
+
+    @Test
+    fun boostsToneNearSelectedBandCenter() {
+        val sampleRate = 48_000
+        val frequency = 125.0
+        val frames = 7_200
+        val processor = TenBandEqualizerProcessor()
+        processor.configure(AudioProcessor.AudioFormat(sampleRate, 1, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.setBandGainDb(2, 9f)
+
+        val input = ByteBuffer.allocateDirect(frames * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        val inputSamples = ShortArray(frames)
+        for (i in 0 until frames) {
+            val sample = (5_000.0 * sin(2.0 * PI * frequency * i / sampleRate)).toInt().toShort()
+            inputSamples[i] = sample
+            input.putShort(sample)
+        }
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+
+        var inputEnergy = 0.0
+        var outputEnergy = 0.0
+        var measured = 0
+        for (i in 600 until frames) {
+            val before = inputSamples[i].toDouble()
+            val after = output.short.toDouble()
+            inputEnergy += before * before
+            outputEnergy += after * after
+            measured++
+        }
+
+        val inputRms = kotlin.math.sqrt(inputEnergy / measured)
+        val outputRms = kotlin.math.sqrt(outputEnergy / measured)
+        assertTrue("Expected the 125 Hz band boost to raise RMS", outputRms > inputRms * 1.6)
+    }
+}

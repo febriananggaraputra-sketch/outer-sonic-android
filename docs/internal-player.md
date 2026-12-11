@@ -32,3 +32,15 @@ Media3 custom audio processors can be connected through the audio sink for PCM p
 - Pause/resume and seek are reflected by the MediaSession.
 - A compatible direct HTTPS stream starts and reports errors cleanly when unsupported.
 - Unsupported or inaccessible sources show a user-facing error.
+
+
+## Stage 3 — PCM equalizer
+
+- A 10-band peaking EQ is attached to the Media3 DefaultAudioSink through a BaseAudioProcessor.
+- Bands are centered at 31.25, 62.5, 125, 250, 500, 1k, 2k, 4k, 8k, and 16k Hz; each band is adjustable from -12 dB to +12 dB.
+- The processor uses independent Transposed Direct Form II biquad state for every channel and calculates peaking-filter coefficients for the configured sample rate.
+- The processor currently accepts PCM16. The sink requests integer output; unsupported encodings are not misinterpreted as PCM16.
+- A soft-clip stage reduces high peaks when EQ boosts raise the signal level.
+- Built-in starting curves: Flat, Bass+, Vocal, and Bright.
+- UI status changes only after the audio processor has received PCM frames. A player that is playing but has not supplied supported PCM is not reported as actively equalized.
+- Processing remains limited to Outer Sonic's Internal Player. The app does not claim universal processing of audio from other apps.
