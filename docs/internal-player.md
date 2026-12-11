@@ -55,3 +55,14 @@ Media3 custom audio processors can be connected through the audio sink for PCM p
 - The master DSP switch bypasses the 10 graphic-EQ bands and all three tone-enhancer stages together.
 - Filter states are independent for each PCM channel. Coefficients are recalculated only when settings change, not for every sample.
 - Unit tests cover low/high shelf response direction and control clamping.
+
+
+## Stage 5 — Device Audio Profile and AI Pickup v1
+
+- AI Pickup v1 is an on-device, deterministic recommendation engine. It uses the output class and reported product name exposed by Android; no cloud model or network call is required.
+- Supported starting categories include phone speaker, earpiece playback, wired headset/headphones, Bluetooth earbuds/TWS, Bluetooth headphones, Bluetooth speakers, USB audio, and unknown external outputs.
+- Names such as AirPods Pro may be classified into the generic TWS category. This is not AirPods-specific calibration.
+- The user selects an output from Android's available-output inventory and explicitly applies the recommendation to the Internal Player DSP.
+- Android's output inventory is not proof of the currently active media route. The screen states this limitation.
+- Profiles are conservative starting curves, not measurements of frequency response, fit, codec, or loudspeaker capability. The 10-band EQ and tone enhancers remain manually adjustable after application.
+- Unit tests cover product-name classification, neutral fallback, profile safety bounds, and application of a recommendation to the DSP settings.

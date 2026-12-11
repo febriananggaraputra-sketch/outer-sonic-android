@@ -27,6 +27,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +40,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,9 +63,12 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
+import com.outersonic.app.audio.DeviceAudioProfile
+import com.outersonic.app.audio.DeviceAudioProfileRecommender
 import com.outersonic.app.audio.EqualizerPreset
 import com.outersonic.app.audio.OuterSonicAudioEngine
 import com.outersonic.app.audio.TenBandEqualizerProcessor
+import com.outersonic.app.device.OutputDevice
 import com.outersonic.app.player.OuterSonicPlaybackService
 import com.outersonic.app.ui.theme.SonicColors
 import java.util.concurrent.Executor
@@ -70,7 +76,11 @@ import kotlinx.coroutines.delay
 
 @UnstableApi
 @Composable
-fun InternalPlayerScreen(modifier: Modifier = Modifier) {
+fun InternalPlayerScreen(
+    outputs: List<OutputDevice>,
+    onRefreshOutputs: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val sessionToken = remember(context) {
         SessionToken(context, ComponentName(context, OuterSonicPlaybackService::class.java))
@@ -102,7 +112,17 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
     var bassDb by remember { mutableFloatStateOf(0f) }
     var trebleDb by remember { mutableFloatStateOf(0f) }
     var vocalDb by remember { mutableFloatStateOf(0f) }
+    var selectedOutputId by remember(outputs) {
+        mutableIntStateOf(outputs.firstOrNull()?.id ?: -1)
+    }
+    var lastAppliedProfileName by remember { mutableStateOf<String?>(null) }
     var dspHasProcessedAudio by remember { mutableStateOf(false) }
+
+    val selectedOutput = outputs.firstOrNull { it.id == selectedOutputId }
+        ?: outputs.firstOrNull()
+    val deviceRecommendation = remember(selectedOutput) {
+        selectedOutput?.let(DeviceAudioProfileRecommender::recommend)
+    }
 
     DisposableEffect(controllerFuture) {
         controllerFuture.addListener(
@@ -350,6 +370,34 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
             }
         }
 
+        AiPickupCard(
+            outputs = outputs,
+            selectedOutput = selectedOutput,
+            recommendation = deviceRecommendation,
+            processorAvailable = equalizerProcessor != null,
+            lastAppliedProfileName = lastAppliedProfileName,
+            onSelectOutput = { output ->
+                selectedOutputId = output.id
+                lastAppliedProfileName = null
+            },
+            onRefreshOutputs = onRefreshOutputs,
+            onApplyProfile = {
+                val profile = deviceRecommendation
+                val processor = equalizerProcessor
+                if (profile != null && processor != null) {
+                    processor.applyDeviceProfile(profile)
+                    processor.snapshot().let { settings ->
+                        equalizerEnabled = settings.enabled
+                        equalizerGainsDb = settings.gainsDb
+                        bassDb = settings.bassDb
+                        trebleDb = settings.trebleDb
+                        vocalDb = settings.vocalDb
+                    }
+                    lastAppliedProfileName = profile.name
+                }
+            }
+        )
+
         EqualizerCard(
             processorAvailable = equalizerProcessor != null,
             enabled = equalizerEnabled,
@@ -546,11 +594,155 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
 }
 
 
+
+@Composable
+private fun AiPickupCard(
+    outputs: List<OutputDevice>,
+    selectedOutput: OutputDevice?,
+    recommendation: DeviceAudioProfile?,
+    processorAvailable: Boolean,
+    lastAppliedProfileName: String?,
+    onSelectOutput: (OutputDevice) -> Unit,
+    onRefreshOutputs: () -> Unit,
+    onApplyProfile: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                "AI PICKUP",
+                color = SonicColors.electricCyan,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp
+            )
+            Text(
+                "Device-aware sound recommendation",
+                color = SonicColors.textPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "Choose an output reported by Android. Outer Sonic creates a conservative local profile from its output category and reported product name.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            Box {
+                OutlinedButton(
+                    onClick = { menuExpanded = true },
+                    enabled = outputs.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(13.dp)
+                ) {
+                    Text(
+                        selectedOutput?.let { "${it.name} · ${it.kind.title}" }
+                            ?: "No audio output detected",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    outputs.forEach { output ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(output.name)
+                                    Text(
+                                        output.kind.title,
+                                        color = SonicColors.textSecondary,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            },
+                            onClick = {
+                                onSelectOutput(output)
+                                menuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (recommendation == null) {
+                Text(
+                    "Connect or refresh an audio output in Device Center to create a profile recommendation.",
+                    color = SonicColors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(
+                    onClick = onRefreshOutputs,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(13.dp)
+                ) {
+                    Text("REFRESH OUTPUTS")
+                }
+            } else {
+                Text(
+                    recommendation.name,
+                    color = SonicColors.ice,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    recommendation.description,
+                    color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    recommendation.reason,
+                    color = SonicColors.textSecondary,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Button(
+                    onClick = onApplyProfile,
+                    enabled = processorAvailable,
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SonicColors.electricCyan,
+                        contentColor = SonicColors.background
+                    )
+                ) {
+                    Text("APPLY RECOMMENDED PROFILE", fontWeight = FontWeight.Bold)
+                }
+                lastAppliedProfileName?.let { applied ->
+                    Text(
+                        "Applied to Internal Player: $applied",
+                        color = SonicColors.turquoise,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+
+            if (outputs.isNotEmpty()) {
+                Text(
+                    "The list shows available outputs, not a verified active route. Bluetooth names may be generic. Profiles are not acoustic measurements or model-specific calibration.",
+                    color = SonicColors.textSecondary,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+    }
+}
+
 private val EQ_BAND_LABELS = listOf(
     "31 Hz", "62 Hz", "125 Hz", "250 Hz", "500 Hz",
     "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"
 )
 
+@UnstableApi
 @Composable
 private fun EqualizerCard(
     processorAvailable: Boolean,
@@ -643,6 +835,7 @@ private fun EqualizerCard(
 }
 
 
+@UnstableApi
 @Composable
 private fun ToneEnhancerCard(
     processorAvailable: Boolean,
@@ -705,6 +898,7 @@ private fun ToneEnhancerCard(
     }
 }
 
+@UnstableApi
 @Composable
 private fun ToneControl(
     label: String,

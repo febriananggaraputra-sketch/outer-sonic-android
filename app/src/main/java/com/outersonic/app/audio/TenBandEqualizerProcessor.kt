@@ -96,7 +96,22 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     }
 
     fun applyPreset(preset: EqualizerPreset) {
-        settings.set(Settings(true, preset.gainsDb))
+        settings.set(Settings(enabled = true, gainsDb = preset.gainsDb))
+    }
+
+    fun applyDeviceProfile(profile: DeviceAudioProfile) {
+        settings.set(
+            Settings(
+                enabled = true,
+                gainsDb = List(BAND_COUNT) { index ->
+                    profile.equalizerGainsDb.getOrNull(index)
+                        ?.coerceIn(MIN_GAIN_DB, MAX_GAIN_DB) ?: 0f
+                },
+                bassDb = profile.bassDb.coerceIn(MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
+                trebleDb = profile.trebleDb.coerceIn(MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
+                vocalDb = profile.vocalDb.coerceIn(MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
+            )
+        )
     }
 
     fun resetToFlat() {

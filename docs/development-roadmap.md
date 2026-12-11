@@ -4,9 +4,7 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 ## Stage 0 — Product baseline and repository foundation
 **Deliverables**
-- Product requirements.
-- Technical architecture.
-- Quality/test strategy.
+- Product requirements, technical architecture, quality/test strategy.
 - Repository conventions and decision records.
 - Approved logo and visual asset inventory.
 
@@ -18,56 +16,44 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 ## Stage 1 — Android project skeleton
 **Deliverables**
 - Kotlin/Gradle Android application.
-- Jetpack Compose theme based on the approved palette.
-- Basic navigation and application lifecycle.
-- Module boundaries introduced only when implementation needs them.
-- Debug build in CI.
+- Jetpack Compose theme, Home, Player, and Device Center navigation.
+- Android output inventory and CI debug build.
 
-**Exit criteria**
-- Clean build on CI.
-- App installs and opens in an Android emulator.
-- No production feature is represented as functional before implementation.
+**Status:** implementation exists; earlier foundation CI passed. Physical installation checks remain.
 
 ## Stage 2 — Internal Player
 **Deliverables**
-- Media3 playback foundation.
-- Local audio playback.
-- Playback controls, queue/playlist, audio focus, and lifecycle.
-- Supported local video playback and sync validation.
-- Compatible online source support where permitted.
+- Media3 playback foundation and MediaSession background service.
+- Local audio/video selection and compatible direct media URLs.
+- Playback controls, audio focus handling, and lifecycle handling.
 
-**Exit criteria**
-- Automated playback journey passes.
-- Error and unsupported-format handling works.
-- Playback lifecycle and audio focus are validated.
+**Status:** implementation exists. Physical-device playback, format coverage, and lifecycle acceptance checks remain.
 
 ## Stage 3 — Core DSP
 **Deliverables**
-- DSP contract and reference test harness.
-- 10-band equalizer.
-- Bass, treble, vocal/clarity controls.
-- Gain staging, limiter, clipping protection, bypass.
-- Native implementation only if required by profiling and API needs.
+- 10-band peaking EQ.
+- Bass low-shelf, Vocal presence, and Treble high-shelf processors.
+- PCM bypass, output soft clipping, presets, and deterministic signal tests.
 
-**Exit criteria**
-- DSP signal tests meet documented tolerances.
-- No invalid numerical output.
-- Sustained processing tests pass.
-- Internal Player integration is verified.
+**Status:** DSP implementation and unit tests are in the branch. Android lint/build validation is still being resolved; device latency, audio quality, and sustained playback tests remain.
+
+**Limitations:** the current processor accepts PCM16 and is wired to the Internal Player. It does not claim system-wide processing or guaranteed effect on passthrough/unsupported formats.
 
 ## Stage 4 — Presets and device intelligence
 **Deliverables**
-- Preset library and local persistence.
 - Output device detection.
-- Device family profiles and generic fallback.
-- Device route-change handling.
-- AI Pickup baseline recommendations.
+- Device-family recommendations and generic neutral fallback.
+- AI Pickup v1 local profile recommender.
+- Profile persistence, custom profiles, and route-change handling.
+
+**Status:** Android output inventory and conservative on-device recommendations are implemented in progress. The user chooses an output reported by Android and applies the recommended curve to Internal Player. Persistence and route-change automation remain.
 
 **Exit criteria**
 - Presets persist and restore correctly.
 - Unknown devices are handled safely.
-- Recommendations identify their confidence/source.
-- No unsupported acoustic claims.
+- Recommendations identify the metadata used and disclose uncertainty.
+- No unsupported acoustic calibration claims.
+- Physical tests include phone speaker, wired headphones, Bluetooth earbuds/TWS (including AirPods Pro), Bluetooth speakers, and USB DAC.
 
 ## Stage 5 — Adaptive Integration
 **Deliverables**
@@ -83,8 +69,7 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 ## Stage 6 — OS Virtual Surround
 **Deliverables**
-- Spatial DSP design.
-- HRTF/spatial processing prototype.
+- Spatial DSP design and HRTF/spatial processing prototype.
 - Headphone profile support.
 - Quality, artifact, CPU, and latency testing.
 
@@ -95,11 +80,10 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 ## Stage 7 — AI advanced, account, cloud, and monetization
 **Deliverables**
-- AI assistant and advanced recommendation flow.
-- Optional account.
-- Preset/profile sync and backup.
+- Advanced AI assistant and recommendations.
+- Optional account, profile sync, and backup.
 - Subscription entitlement and purchase restoration.
-- Free-tier ad policy implementation, without interrupting playback.
+- Free-tier ad policy without interrupting playback.
 
 **Exit criteria**
 - Offline core remains functional.
@@ -109,11 +93,10 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 ## Stage 8 — Professional sound-system capabilities
 **Deliverables**
-- Advanced parametric EQ.
-- Measurement and spectrum tools.
+- Advanced parametric EQ, measurement, and spectrum tools.
 - Supported crossover/limiter/delay features.
 - External DSP bridge for documented hardware protocols.
-- Professional profiles for car, PA, event, concert, club, and related systems.
+- Professional profiles for car, PA, event, concert, and club systems.
 
 **Exit criteria**
 - Each supported external hardware path is individually tested.
@@ -123,8 +106,7 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 ## Stage 9 — Release validation and handoff
 **Deliverables**
 - Emulator and cloud device test reports.
-- DSP regression report.
-- Physical-device verification notes.
+- DSP regression report and physical-device verification notes.
 - Signed APK and AAB.
 - Privacy policy, terms, release notes, and installation guide.
 

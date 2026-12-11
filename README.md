@@ -1,64 +1,54 @@
 # Outer Sonic for Android
 
-**Outer Sonic** is an Android-first audio enhancement platform focused on reliable audio processing, device-aware sound profiles, and a premium listening experience.
+**Outer Sonic** is an Android-first audio enhancement app focused on reliable internal playback, transparent DSP processing, and device-aware sound recommendations.
 
 ## Product direction
 
 - **Brand:** Outer Sonic, using the approved Sonic Core master logo.
-- **Visual identity:** dark black/graphite surfaces with electric cyan, turquoise, and cool-white accents.
-- **First platform:** Android.
-- **Architecture:** Internal Player + Adaptive Integration + modular DSP engine.
-- **Priority:** balanced quality, stability, performance, and compatibility.
+- **Visual identity:** graphite surfaces with electric cyan, turquoise, and cool-white accents.
+- **Platform:** Android first.
+- **Architecture:** Internal Player + Adaptive Integration + modular DSP.
 - **Normal use:** no root, ADB, or Shizuku requirement.
-- **Operating principle:** a feature must not be shown as active unless its processing path is verified.
+- **Operating principle:** a feature is shown as active only when its processing path reports that it received supported audio.
 
-## Planned capabilities
+## Current implementation
 
-- Internal playback for supported local audio, video, and compatible online media.
-- A modular audio engine with 10-band EQ, bass, treble, vocal/clarity processing, dynamics control, limiter, clipping protection, and bypass.
-- Presets and device-aware recommendations through AI Pickup.
-- Premium OS Virtual Surround spatial processing.
-- Best-effort integration with supported external audio sessions and compatible hardware.
-- Device profiles for phone speakers, wired headsets, Bluetooth headsets/TWS, Bluetooth speakers, USB audio, car audio, and professional sound-system workflows.
-- Offline-first operation, with optional accounts and cloud sync for features that require them.
-- Free and Premium product tiers.
+The Android application currently contains:
 
-These are product targets, not claims that every feature is already implemented or that every Android device or third-party app can expose its audio to Outer Sonic.
+- Jetpack Compose app shell, Home, Player, and Device Center navigation.
+- Android output inventory using `AudioManager`.
+- Media3 Internal Player for supported local audio/video and compatible direct media URLs.
+- Background playback through a MediaSession service.
+- PCM16 10-band peaking EQ with per-band gain controls.
+- Separate low-shelf Bass Booster, 2.5 kHz Vocal Enhancement, and high-shelf Treble Enhancement.
+- Flat, Bass+, Vocal, and Bright starting presets.
+- Bypass and output soft-clipping protection in the PCM chain.
+- AI Pickup v1: a deterministic, on-device device-category recommendation engine using Android-reported output type and product name.
 
-## Repository status
+AI Pickup profiles are conservative starting curves, not measured calibration. For example, an Android-reported product name such as AirPods Pro can be grouped into a generic TWS category; this is not an AirPods-specific frequency-response profile. Available outputs are not proof of the active media route.
 
-This repository has been connected and the initial product/engineering documentation is being established. Implementation, automated test coverage, and release artifacts will be added in stages. A feature is considered complete only when its acceptance criteria and relevant tests pass.
+## Not yet complete
 
-## Project structure (target)
+- Profile persistence, per-device saved custom EQ, and profile history.
+- Verified playback and DSP behavior on physical Android devices.
+- Broad PCM encoding support and performance profiling.
+- Adaptive Integration for compatible external audio sessions.
+- OS Virtual Surround spatial processing.
+- Cloud sync, accounts, subscriptions, and premium entitlements.
+- Signed release APK/AAB and release validation.
+
+The current EQ pipeline accepts PCM16. Passthrough and unsupported PCM formats may bypass the processor. DSP in this stage applies to the Internal Player only; the app does not claim universal system-wide processing or access to audio from every third-party app.
+
+## Architecture and constraints
 
 - `app/` — Android application and composition root
-- `core/audio/` — audio routing and playback integration contracts
-- `core/dsp/` — DSP interfaces and processing utilities
-- `core/device/` — output-device detection and profiles
-- `core/data/` — local persistence and repositories
-- `feature/` — UI features
-- `native/` — optional native audio implementation, justified by profiling
-- `backend/` — optional cloud service contracts and deployment assets
-- `docs/` — product, architecture, privacy, and testing documentation
-- `tests/` — DSP fixtures, integration tests, and test data
-
-## Current documents
-
-- [Product requirements](docs/product-requirements.md)
-- [Technical architecture](docs/technical-architecture.md)
-- [Quality and test strategy](docs/quality-and-test-strategy.md)
-- [Development roadmap](docs/development-roadmap.md)
-
-## Important engineering constraints
-
-1. Android does not provide a universal, guaranteed system-wide audio-effect path to ordinary third-party apps. External-app processing is capability- and device-dependent.
-2. Internal Player processing is the primary path where Outer Sonic can control the media pipeline.
-3. DRM-protected services, voice-call paths, and third-party applications may restrict capture or processing. No bypass or unsupported interception will be implemented.
-4. Digital signal tests can verify DSP behavior, but cannot fully model the acoustic response of every physical speaker, headset, Bluetooth codec, or room.
-5. The approved user-provided logo is the brand master. Do not redraw or replace it without approval.
+- `docs/` — product, architecture, quality, and roadmap documents
+- DSP remains modular; native code will be added only if profiling justifies it.
+- Android device discovery reports available endpoints, not guaranteed active media routing.
+- DRM-protected services, call paths, and third-party applications may restrict audio processing. No capture bypass or permission circumvention is planned.
+- Digital signal tests cannot replace acoustic testing of speakers, headphones, fit, codecs, and listening environments.
+- The approved user-provided logo remains the brand master.
 
 ## Development status
 
-**Stage:** repository foundation and specification.
-
-No production-ready APK is claimed by this initial documentation commit.
+The project is under active staged development. The latest Device Audio Profile and AI Pickup v1 implementation is committed on `feature/internal-player`; automated Android lint/build validation and physical-device testing remain release gates. No production-ready APK is claimed until those gates pass.

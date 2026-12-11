@@ -1,5 +1,6 @@
 package com.outersonic.app.ui
 
+import androidx.media3.common.util.UnstableApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +55,7 @@ private enum class AppTab {
     DEVICES
 }
 
+@UnstableApi
 @Composable
 fun OuterSonicApp() {
     val context = LocalContext.current
@@ -94,6 +96,8 @@ fun OuterSonicApp() {
             )
 
             AppTab.PLAYER -> InternalPlayerScreen(
+                outputs = outputs,
+                onRefreshOutputs = ::refreshOutputs,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
