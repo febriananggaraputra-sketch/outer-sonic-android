@@ -2,6 +2,7 @@ package com.outersonic.app.audio
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.media3.common.util.UnstableApi
 import com.outersonic.app.device.OutputDevice
 import java.util.Locale
 import org.json.JSONArray
@@ -34,6 +35,7 @@ object DeviceAudioProfileKey {
  * Stores per-output profiles locally using app-private SharedPreferences.
  * No account, cloud access, or additional Android permission is required.
  */
+@UnstableApi
 class DeviceAudioProfileStore(context: Context) {
     private val preferences: SharedPreferences = context.applicationContext
         .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
