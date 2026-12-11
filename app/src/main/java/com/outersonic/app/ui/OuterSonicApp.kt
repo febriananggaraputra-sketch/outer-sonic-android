@@ -45,10 +45,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import com.outersonic.app.device.AndroidOutputDeviceReader
 import com.outersonic.app.device.OutputDevice
+import com.outersonic.app.feature.player.InternalPlayerScreen
 import com.outersonic.app.ui.theme.SonicColors
 
 private enum class AppTab {
     HOME,
+    PLAYER,
     DEVICES
 }
 
@@ -81,10 +83,17 @@ fun OuterSonicApp() {
         when (selectedTab) {
             AppTab.HOME -> HomeScreen(
                 availableOutputCount = outputs.size,
+                onOpenPlayer = { selectedTab = AppTab.PLAYER },
                 onOpenDevices = {
                     refreshOutputs()
                     selectedTab = AppTab.DEVICES
                 },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            )
+
+            AppTab.PLAYER -> InternalPlayerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -108,6 +117,7 @@ fun OuterSonicApp() {
 @Composable
 private fun HomeScreen(
     availableOutputCount: Int,
+    onOpenPlayer: () -> Unit,
     onOpenDevices: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -133,6 +143,20 @@ private fun HomeScreen(
             )
         }
 
+        Button(
+            onClick = onOpenPlayer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = SonicColors.electricCyan,
+                contentColor = SonicColors.background
+            )
+        ) {
+            Text("Open Internal Player", fontWeight = FontWeight.Bold)
+        }
+
         DeviceSummaryCard(
             availableOutputCount = availableOutputCount,
             onClick = onOpenDevices
@@ -141,12 +165,12 @@ private fun HomeScreen(
         SectionHeading("PLATFORM STATUS")
         FeatureStatusCard(
             title = "Internal Player",
-            description = "Local audio, video, and compatible online playback.",
-            status = "NEXT STAGE"
+            description = "Local audio/video playback and compatible direct HTTPS streams are available.",
+            status = "PLAYER STAGE"
         )
         FeatureStatusCard(
             title = "Outer Sonic DSP",
-            description = "The processing engine is not enabled in this foundation build.",
+            description = "Audio processing will be attached to the internal PCM pipeline in the next stage.",
             status = "NOT ACTIVE"
         )
         FeatureStatusCard(
@@ -156,7 +180,7 @@ private fun HomeScreen(
         )
 
         Text(
-            text = "Foundation build • Features are only marked active after implementation and verification.",
+            text = "Playback is implemented separately from DSP. Equalizer and enhancement effects are not active yet.",
             style = MaterialTheme.typography.labelSmall,
             color = SonicColors.textSecondary
         )

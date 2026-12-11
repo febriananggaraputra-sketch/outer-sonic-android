@@ -1,6 +1,8 @@
 package com.outersonic.app.device
 
+import android.annotation.SuppressLint
 import android.media.AudioDeviceInfo
+import android.os.Build
 
 /**
  * A point-in-time description of an output reported by Android.
@@ -35,6 +37,7 @@ enum class OutputDeviceKind(
 }
 
 object OutputDeviceKindMapper {
+    @SuppressLint("NewApi")
     fun fromAndroidType(type: Int): OutputDeviceKind = when (type) {
         AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> OutputDeviceKind.PHONE_SPEAKER
         AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> OutputDeviceKind.PHONE_EARPIECE
@@ -43,10 +46,6 @@ object OutputDeviceKindMapper {
 
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
         AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> OutputDeviceKind.BLUETOOTH
-
-        AudioDeviceInfo.TYPE_BLE_HEADSET,
-        AudioDeviceInfo.TYPE_BLE_SPEAKER,
-        AudioDeviceInfo.TYPE_BLE_BROADCAST -> OutputDeviceKind.BLUETOOTH_LE
 
         AudioDeviceInfo.TYPE_USB_DEVICE,
         AudioDeviceInfo.TYPE_USB_HEADSET,
@@ -60,6 +59,16 @@ object OutputDeviceKindMapper {
 
         AudioDeviceInfo.TYPE_LINE_DIGITAL -> OutputDeviceKind.DIGITAL_LINE
         AudioDeviceInfo.TYPE_DOCK -> OutputDeviceKind.DOCK
-        else -> OutputDeviceKind.OTHER
+
+        else -> when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                type == AudioDeviceInfo.TYPE_BLE_BROADCAST -> OutputDeviceKind.BLUETOOTH_LE
+
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                (type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                    type == AudioDeviceInfo.TYPE_BLE_SPEAKER) -> OutputDeviceKind.BLUETOOTH_LE
+
+            else -> OutputDeviceKind.OTHER
+        }
     }
 }

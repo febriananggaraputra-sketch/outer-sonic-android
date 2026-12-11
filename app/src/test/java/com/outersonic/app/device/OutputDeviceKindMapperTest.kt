@@ -1,9 +1,11 @@
 package com.outersonic.app.device
 
+import android.annotation.SuppressLint
 import android.media.AudioDeviceInfo
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+@SuppressLint("NewApi")
 class OutputDeviceKindMapperTest {
     @Test
     fun mapsBuiltInSpeaker() {

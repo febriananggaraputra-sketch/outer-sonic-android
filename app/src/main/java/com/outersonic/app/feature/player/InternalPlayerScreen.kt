@@ -1,0 +1,521 @@
+package com.outersonic.app.feature.player
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.media3.ui.PlayerView
+import com.outersonic.app.player.OuterSonicPlaybackService
+import com.outersonic.app.ui.theme.SonicColors
+import java.util.concurrent.Executor
+import kotlinx.coroutines.delay
+
+@Composable
+fun InternalPlayerScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val sessionToken = remember(context) {
+        SessionToken(context, ComponentName(context, OuterSonicPlaybackService::class.java))
+    }
+    val controllerFuture = remember(sessionToken) {
+        MediaController.Builder(context, sessionToken).buildAsync()
+    }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val mainExecutor = remember(mainHandler) {
+        Executor { command -> mainHandler.post(command) }
+    }
+
+    var controller by remember { mutableStateOf<MediaController?>(null) }
+    var connectionError by remember { mutableStateOf<String?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var currentTitle by remember { mutableStateOf("Nothing playing") }
+    var currentPositionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+    var isSeeking by remember { mutableStateOf(false) }
+    var seekPreviewMs by remember { mutableFloatStateOf(0f) }
+    var hasVideoTrack by remember { mutableStateOf(false) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
+    var showStreamDialog by remember { mutableStateOf(false) }
+    var streamUrl by remember { mutableStateOf("") }
+    var streamValidationError by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(controllerFuture) {
+        controllerFuture.addListener(
+            {
+                try {
+                    controller = controllerFuture.get()
+                    connectionError = null
+                } catch (exception: Exception) {
+                    connectionError = exception.cause?.message ?: exception.message
+                        ?: "Could not connect to the playback service."
+                }
+            },
+            mainExecutor
+        )
+
+        onDispose {
+            MediaController.releaseFuture(controllerFuture)
+        }
+    }
+
+    DisposableEffect(controller) {
+        val connectedController = controller
+        if (connectedController == null) {
+            onDispose { }
+        } else {
+            val listener = object : Player.Listener {
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    isPlaying = playing
+                }
+
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    currentTitle = mediaItem?.mediaMetadata?.title?.toString()
+                        ?.ifBlank { null } ?: "Unknown media"
+                    playbackError = null
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    val actualDuration = connectedController.duration
+                    durationMs = if (actualDuration == C.TIME_UNSET) 0L else actualDuration.coerceAtLeast(0L)
+                    if (playbackState == Player.STATE_ENDED) {
+                        isPlaying = false
+                    }
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    playbackError = error.errorCodeName
+                    isPlaying = false
+                }
+
+                override fun onVideoSizeChanged(videoSize: VideoSize) {
+                    hasVideoTrack = videoSize.width > 0 && videoSize.height > 0
+                }
+            }
+
+            connectedController.addListener(listener)
+            currentTitle = connectedController.mediaMetadata.title?.toString()
+                ?.ifBlank { null } ?: connectedController.currentMediaItem
+                ?.mediaMetadata?.title?.toString() ?: "Nothing playing"
+            isPlaying = connectedController.isPlaying
+            hasVideoTrack = connectedController.videoSize.width > 0
+
+            onDispose {
+                connectedController.removeListener(listener)
+            }
+        }
+    }
+
+    LaunchedEffect(controller) {
+        val connectedController = controller ?: return@LaunchedEffect
+        while (true) {
+            if (!isSeeking) {
+                currentPositionMs = connectedController.currentPosition.coerceAtLeast(0L)
+            }
+            val actualDuration = connectedController.duration
+            durationMs = if (actualDuration == C.TIME_UNSET) 0L else actualDuration.coerceAtLeast(0L)
+            delay(500L)
+        }
+    }
+
+    fun playUris(uris: List<Uri>) {
+        val connectedController = controller ?: return
+        val mediaItems = uris.map { uri -> createDocumentMediaItem(context, uri) }
+        if (mediaItems.isNotEmpty()) {
+            connectedController.setMediaItems(mediaItems)
+            connectedController.prepare()
+            connectedController.play()
+            playbackError = null
+            currentPositionMs = 0L
+        }
+    }
+
+    val audioPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        playUris(uris)
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        playUris(uris)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                text = "INTERNAL PLAYER",
+                color = SonicColors.turquoise,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.7.sp
+            )
+            Text(
+                text = "Your media, one player.",
+                color = SonicColors.textPrimary,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Local audio, video, and compatible direct streams.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
+        if (hasVideoTrack && controller != null) {
+            AndroidView(
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        useController = false
+                        player = controller
+                    }
+                },
+                update = { playerView ->
+                    playerView.player = controller
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(205.dp)
+            )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "NOW PLAYING",
+                    color = SonicColors.electricCyan,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp
+                )
+                Text(
+                    text = currentTitle,
+                    color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (controller == null) {
+                    Text(
+                        text = connectionError ?: "Connecting to playback service…",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    Slider(
+                        value = if (isSeeking) seekPreviewMs else currentPositionMs.toFloat(),
+                        onValueChange = { value ->
+                            isSeeking = true
+                            seekPreviewMs = value
+                        },
+                        onValueChangeFinished = {
+                            controller?.seekTo(seekPreviewMs.toLong())
+                            currentPositionMs = seekPreviewMs.toLong()
+                            isSeeking = false
+                        },
+                        valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                        enabled = durationMs > 0L
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(formatTime(currentPositionMs), color = SonicColors.textSecondary, fontSize = 11.sp)
+                        Text(formatTime(durationMs), color = SonicColors.textSecondary, fontSize = 11.sp)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        TextButton(
+                            onClick = { controller?.seekToPreviousMediaItem() },
+                            enabled = controller?.hasPreviousMediaItem() == true
+                        ) { Text("PREV", color = SonicColors.textPrimary) }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Button(
+                            onClick = {
+                                controller?.let { player ->
+                                    if (player.isPlaying) player.pause() else player.play()
+                                }
+                            },
+                            enabled = controller != null,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SonicColors.electricCyan,
+                                contentColor = SonicColors.background
+                            )
+                        ) {
+                            Text(if (isPlaying) "PAUSE" else "PLAY", fontWeight = FontWeight.Bold)
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        TextButton(
+                            onClick = { controller?.seekToNextMediaItem() },
+                            enabled = controller?.hasNextMediaItem() == true
+                        ) { Text("NEXT", color = SonicColors.textPrimary) }
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = { audioPicker.launch(arrayOf("audio/*")) },
+                enabled = controller != null,
+                modifier = Modifier.weight(1f).height(50.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SonicColors.electricCyan,
+                    contentColor = SonicColors.background
+                ),
+                shape = RoundedCornerShape(15.dp)
+            ) {
+                Text("Open audio", fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(
+                onClick = { videoPicker.launch(arrayOf("video/*")) },
+                enabled = controller != null,
+                modifier = Modifier.weight(1f).height(50.dp),
+                shape = RoundedCornerShape(15.dp)
+            ) {
+                Text("Open video", color = SonicColors.electricCyan, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        OutlinedButton(
+            onClick = {
+                streamValidationError = null
+                streamUrl = ""
+                showStreamDialog = true
+            },
+            enabled = controller != null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+            shape = RoundedCornerShape(15.dp)
+        ) {
+            Text("Play direct HTTPS stream", color = SonicColors.electricCyan, fontWeight = FontWeight.Bold)
+        }
+
+        playbackError?.let { error ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = SonicColors.surface),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(
+                    text = "Playback error: $error",
+                    modifier = Modifier.padding(14.dp),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = SonicColors.surface),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(15.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("PLAYBACK STATUS", color = SonicColors.turquoise, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Media3 playback service with audio focus and background media controls.",
+                    color = SonicColors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "DSP / EQ: not active yet. It will be integrated into the PCM path in the next stage.",
+                    color = SonicColors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
+        Text(
+            text = "Direct-stream support is for media URLs the player can access (progressive media, HLS, or DASH). It does not extract or bypass content from Spotify, YouTube, or other platform pages.",
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.labelSmall
+        )
+    }
+
+    if (showStreamDialog) {
+        AlertDialog(
+            onDismissRequest = { showStreamDialog = false },
+            title = { Text("Direct HTTPS stream") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = streamUrl,
+                        onValueChange = {
+                            streamUrl = it
+                            streamValidationError = null
+                        },
+                        label = { Text("Media URL") },
+                        placeholder = { Text("https://example.com/audio.m3u8") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    streamValidationError?.let { error ->
+                        Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(
+                        "Use a direct media URL, not a webpage link.",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val uri = runCatching { Uri.parse(streamUrl.trim()) }.getOrNull()
+                        if (uri == null || uri.scheme != "https" || uri.host.isNullOrBlank()) {
+                            streamValidationError = "Enter a valid HTTPS media URL."
+                        } else {
+                            val title = uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: uri.host.orEmpty()
+                            val item = MediaItem.Builder()
+                                .setUri(uri)
+                                .setMediaMetadata(
+                                    MediaMetadata.Builder().setTitle(title).build()
+                                )
+                                .build()
+                            controller?.setMediaItem(item)
+                            controller?.prepare()
+                            controller?.play()
+                            showStreamDialog = false
+                        }
+                    }
+                ) {
+                    Text("PLAY")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStreamDialog = false }) {
+                    Text("CANCEL")
+                }
+            }
+        )
+    }
+}
+
+private fun createDocumentMediaItem(context: Context, uri: Uri): MediaItem {
+    runCatching {
+        context.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+    }
+
+    val displayName = queryDisplayName(context, uri)
+    return MediaItem.Builder()
+        .setUri(uri)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(displayName)
+                .build()
+        )
+        .build()
+}
+
+private fun queryDisplayName(context: Context, uri: Uri): String {
+    val projection = arrayOf(OpenableColumns.DISPLAY_NAME)
+    val name = runCatching {
+        context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (column >= 0 && cursor.moveToFirst()) cursor.getString(column) else null
+        }
+    }.getOrNull()
+
+    return name?.takeIf { it.isNotBlank() }
+        ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        ?: "Selected media"
+}
+
+private fun formatTime(positionMs: Long): String {
+    val totalSeconds = (positionMs / 1_000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%d:%02d".format(minutes, seconds)
+    }
+}
