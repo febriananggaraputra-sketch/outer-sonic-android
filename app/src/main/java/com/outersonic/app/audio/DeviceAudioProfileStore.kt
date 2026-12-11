@@ -1,0 +1,112 @@
+package com.outersonic.app.audio
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.outersonic.app.device.OutputDevice
+import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Stable-enough local key for a device profile.
+ *
+ * Android's AudioDeviceInfo.id can change between connections or process starts,
+ * so the persisted key uses the output family and normalized reported product name.
+ * A generic Android name intentionally falls back to the output family.
+ */
+object DeviceAudioProfileKey {
+    fun forOutput(output: OutputDevice): String {
+        val normalizedName = output.name
+            .trim()
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .take(MAX_NAME_LENGTH)
+            .ifBlank { "unnamed" }
+
+        return output.kind.name.lowercase(Locale.ROOT) + "-" + normalizedName
+    }
+
+    private const val MAX_NAME_LENGTH = 48
+}
+
+/**
+ * Stores per-output profiles locally using app-private SharedPreferences.
+ * No account, cloud access, or additional Android permission is required.
+ */
+class DeviceAudioProfileStore(context: Context) {
+    private val preferences: SharedPreferences = context.applicationContext
+        .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+
+    fun save(output: OutputDevice, profile: DeviceAudioProfile) {
+        preferences.edit()
+            .putString(DeviceAudioProfileKey.forOutput(output), encode(profile))
+            .apply()
+    }
+
+    fun load(output: OutputDevice): DeviceAudioProfile? {
+        val stored = preferences.getString(DeviceAudioProfileKey.forOutput(output), null)
+            ?: return null
+        return decode(stored)
+    }
+
+    fun delete(output: OutputDevice) {
+        preferences.edit().remove(DeviceAudioProfileKey.forOutput(output)).apply()
+    }
+
+    private fun encode(profile: DeviceAudioProfile): String {
+        val gains = JSONArray()
+        profile.equalizerGainsDb.take(EQUALIZER_BAND_COUNT).forEach(gains::put)
+        while (gains.length() < EQUALIZER_BAND_COUNT) gains.put(0f)
+
+        return JSONObject().apply {
+            put("schemaVersion", SCHEMA_VERSION)
+            put("id", profile.id)
+            put("name", profile.name)
+            put("description", profile.description)
+            put("reason", profile.reason)
+            put("equalizerGainsDb", gains)
+            put("bassDb", profile.bassDb)
+            put("trebleDb", profile.trebleDb)
+            put("vocalDb", profile.vocalDb)
+        }.toString()
+    }
+
+    private fun decode(encoded: String): DeviceAudioProfile? = runCatching {
+        val json = JSONObject(encoded)
+        val version = json.optInt("schemaVersion", -1)
+        require(version == SCHEMA_VERSION) { "Unsupported device profile schema: $version" }
+
+        val gains = json.getJSONArray("equalizerGainsDb")
+        require(gains.length() == EQUALIZER_BAND_COUNT) { "Invalid equalizer band count" }
+
+        DeviceAudioProfile(
+            id = json.getString("id"),
+            name = json.getString("name"),
+            description = json.getString("description"),
+            reason = json.getString("reason"),
+            equalizerGainsDb = List(EQUALIZER_BAND_COUNT) { index ->
+                gains.getDouble(index).toFloat()
+                    .coerceIn(TenBandEqualizerProcessor.MIN_GAIN_DB, TenBandEqualizerProcessor.MAX_GAIN_DB)
+            },
+            bassDb = json.getDouble("bassDb").toFloat().coerceIn(
+                TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB,
+                TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB
+            ),
+            trebleDb = json.getDouble("trebleDb").toFloat().coerceIn(
+                TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB,
+                TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB
+            ),
+            vocalDb = json.getDouble("vocalDb").toFloat().coerceIn(
+                TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB,
+                TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB
+            )
+        )
+    }.getOrNull()
+
+    companion object {
+        private const val PREFERENCES_NAME = "outer_sonic_device_audio_profiles"
+        private const val SCHEMA_VERSION = 1
+        private const val EQUALIZER_BAND_COUNT = 10
+    }
+}

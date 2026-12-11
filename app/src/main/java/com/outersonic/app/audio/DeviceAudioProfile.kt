@@ -17,7 +17,8 @@ data class DeviceAudioProfile(
     val equalizerGainsDb: List<Float>,
     val bassDb: Float,
     val trebleDb: Float,
-    val vocalDb: Float
+    val vocalDb: Float,
+    val enabled: Boolean = true
 )
 
 object DeviceAudioProfileRecommender {

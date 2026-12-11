@@ -4,6 +4,7 @@ import androidx.media3.common.util.UnstableApi
 import com.outersonic.app.device.OutputDevice
 import com.outersonic.app.device.OutputDeviceKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -99,10 +100,53 @@ class DeviceAudioProfileRecommenderTest {
         assertEquals(profile.bassDb, settings.bassDb)
         assertEquals(profile.trebleDb, settings.trebleDb)
         assertEquals(profile.vocalDb, settings.vocalDb)
+        assertEquals(profile.enabled, settings.enabled)
     }
 
-    private fun output(kind: OutputDeviceKind, name: String) = OutputDevice(
-        id = 1,
+    @Test
+    fun applyingSavedBypassProfileKeepsDspDisabled() {
+        val profile = DeviceAudioProfileRecommender.recommend(
+            output(OutputDeviceKind.PHONE_SPEAKER, "Built-in speaker")
+        ).copy(enabled = false)
+        val processor = TenBandEqualizerProcessor()
+
+        processor.applyDeviceProfile(profile)
+
+        assertFalse(processor.snapshot().enabled)
+    }
+
+    @Test
+    fun profileKeyIgnoresTransientAndroidDeviceId() {
+        val first = output(OutputDeviceKind.BLUETOOTH, "AirPods Pro", id = 11)
+        val second = output(OutputDeviceKind.BLUETOOTH, "AirPods Pro", id = 73)
+
+        assertEquals(
+            DeviceAudioProfileKey.forOutput(first),
+            DeviceAudioProfileKey.forOutput(second)
+        )
+    }
+
+    @Test
+    fun profileKeySeparatesDeviceFamilies() {
+        val bluetooth = output(OutputDeviceKind.BLUETOOTH, "USB Audio")
+        val usb = output(OutputDeviceKind.USB_AUDIO, "USB Audio")
+
+        assertTrue(DeviceAudioProfileKey.forOutput(bluetooth) != DeviceAudioProfileKey.forOutput(usb))
+    }
+
+    @Test
+    fun profileKeyNormalizesReportedDeviceName() {
+        val mixedCase = output(OutputDeviceKind.BLUETOOTH, "  AirPods   Pro  ", id = 1)
+        val normalized = output(OutputDeviceKind.BLUETOOTH, "airpods pro", id = 2)
+
+        assertEquals(
+            DeviceAudioProfileKey.forOutput(mixedCase),
+            DeviceAudioProfileKey.forOutput(normalized)
+        )
+    }
+
+    private fun output(kind: OutputDeviceKind, name: String, id: Int = 1) = OutputDevice(
+        id = id,
         name = name,
         kind = kind,
         androidType = -1

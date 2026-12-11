@@ -24,12 +24,13 @@ The Android application currently contains:
 - Flat, Bass+, Vocal, and Bright starting presets.
 - Bypass and output soft-clipping protection in the PCM chain.
 - AI Pickup v1: a deterministic, on-device device-category recommendation engine using Android-reported output type and product name.
+- Local per-output profile storage for recommended or custom EQ/tone settings, including master bypass state.
 
 AI Pickup profiles are conservative starting curves, not measured calibration. For example, an Android-reported product name such as AirPods Pro can be grouped into a generic TWS category; this is not an AirPods-specific frequency-response profile. Available outputs are not proof of the active media route.
 
 ## Not yet complete
 
-- Profile persistence, per-device saved custom EQ, and profile history.
+- Profile export/import, cloud sync, and profile history.
 - Verified playback and DSP behavior on physical Android devices.
 - Broad PCM encoding support and performance profiling.
 - Adaptive Integration for compatible external audio sessions.

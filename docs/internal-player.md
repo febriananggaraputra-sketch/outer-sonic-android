@@ -66,3 +66,14 @@ Media3 custom audio processors can be connected through the audio sink for PCM p
 - Android's output inventory is not proof of the currently active media route. The screen states this limitation.
 - Profiles are conservative starting curves, not measurements of frequency response, fit, codec, or loudspeaker capability. The 10-band EQ and tone enhancers remain manually adjustable after application.
 - Unit tests cover product-name classification, neutral fallback, profile safety bounds, and application of a recommendation to the DSP settings.
+
+
+## Stage 6 — Local device profile persistence
+
+- Recommended and user-customized profiles are stored in app-private SharedPreferences on the device.
+- Each output profile is keyed by output family plus a normalized Android-reported product name. The transient Android device ID is deliberately not used as the persistent key.
+- Users can save the current EQ, Bass, Treble, Vocal, and master enabled/bypass state for the selected output, then load it again later.
+- Applying the AI Pickup recommendation also saves that recommendation for the selected output.
+- Selecting another output loads its saved profile for display; it does not silently apply changes to playback.
+- Stored profile data uses a versioned JSON schema and clamps gains to the DSP's supported limits when loading.
+- No account, cloud connection, or additional Android permission is required.

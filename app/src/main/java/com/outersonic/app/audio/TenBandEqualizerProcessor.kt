@@ -102,7 +102,7 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     fun applyDeviceProfile(profile: DeviceAudioProfile) {
         settings.set(
             Settings(
-                enabled = true,
+                enabled = profile.enabled,
                 gainsDb = List(BAND_COUNT) { index ->
                     profile.equalizerGainsDb.getOrNull(index)
                         ?.coerceIn(MIN_GAIN_DB, MAX_GAIN_DB) ?: 0f

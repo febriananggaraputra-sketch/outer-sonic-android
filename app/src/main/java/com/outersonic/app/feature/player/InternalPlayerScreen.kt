@@ -64,7 +64,9 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
 import com.outersonic.app.audio.DeviceAudioProfile
+import com.outersonic.app.audio.DeviceAudioProfileKey
 import com.outersonic.app.audio.DeviceAudioProfileRecommender
+import com.outersonic.app.audio.DeviceAudioProfileStore
 import com.outersonic.app.audio.EqualizerPreset
 import com.outersonic.app.audio.OuterSonicAudioEngine
 import com.outersonic.app.audio.TenBandEqualizerProcessor
@@ -82,6 +84,7 @@ fun InternalPlayerScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val profileStore = remember(context) { DeviceAudioProfileStore(context) }
     val sessionToken = remember(context) {
         SessionToken(context, ComponentName(context, OuterSonicPlaybackService::class.java))
     }
@@ -116,12 +119,18 @@ fun InternalPlayerScreen(
         mutableIntStateOf(outputs.firstOrNull()?.id ?: -1)
     }
     var lastAppliedProfileName by remember { mutableStateOf<String?>(null) }
+    var savedDeviceProfile by remember { mutableStateOf<DeviceAudioProfile?>(null) }
     var dspHasProcessedAudio by remember { mutableStateOf(false) }
 
     val selectedOutput = outputs.firstOrNull { it.id == selectedOutputId }
         ?: outputs.firstOrNull()
     val deviceRecommendation = remember(selectedOutput) {
         selectedOutput?.let(DeviceAudioProfileRecommender::recommend)
+    }
+
+    LaunchedEffect(selectedOutput, profileStore) {
+        savedDeviceProfile = selectedOutput?.let(profileStore::load)
+        lastAppliedProfileName = null
     }
 
     DisposableEffect(controllerFuture) {
@@ -374,6 +383,7 @@ fun InternalPlayerScreen(
             outputs = outputs,
             selectedOutput = selectedOutput,
             recommendation = deviceRecommendation,
+            savedProfile = savedDeviceProfile,
             processorAvailable = equalizerProcessor != null,
             lastAppliedProfileName = lastAppliedProfileName,
             onSelectOutput = { output ->
@@ -382,7 +392,25 @@ fun InternalPlayerScreen(
             },
             onRefreshOutputs = onRefreshOutputs,
             onApplyProfile = {
+                val output = selectedOutput
                 val profile = deviceRecommendation
+                val processor = equalizerProcessor
+                if (output != null && profile != null && processor != null) {
+                    processor.applyDeviceProfile(profile)
+                    profileStore.save(output, profile)
+                    savedDeviceProfile = profile
+                    processor.snapshot().let { settings ->
+                        equalizerEnabled = settings.enabled
+                        equalizerGainsDb = settings.gainsDb
+                        bassDb = settings.bassDb
+                        trebleDb = settings.trebleDb
+                        vocalDb = settings.vocalDb
+                    }
+                    lastAppliedProfileName = profile.name
+                }
+            },
+            onApplySavedProfile = {
+                val profile = savedDeviceProfile
                 val processor = equalizerProcessor
                 if (profile != null && processor != null) {
                     processor.applyDeviceProfile(profile)
@@ -394,6 +422,27 @@ fun InternalPlayerScreen(
                         vocalDb = settings.vocalDb
                     }
                     lastAppliedProfileName = profile.name
+                }
+            },
+            onSaveCurrentProfile = {
+                val output = selectedOutput
+                val processor = equalizerProcessor
+                if (output != null && processor != null) {
+                    val settings = processor.snapshot()
+                    val customProfile = DeviceAudioProfile(
+                        id = "custom-" + DeviceAudioProfileKey.forOutput(output),
+                        name = "My Profile — " + output.name,
+                        description = "Your saved equalizer and tone-enhancer settings for this output.",
+                        reason = "Saved locally on this device. Android output name: " + output.name,
+                        equalizerGainsDb = settings.gainsDb,
+                        bassDb = settings.bassDb,
+                        trebleDb = settings.trebleDb,
+                        vocalDb = settings.vocalDb,
+                        enabled = settings.enabled
+                    )
+                    profileStore.save(output, customProfile)
+                    savedDeviceProfile = customProfile
+                    lastAppliedProfileName = customProfile.name
                 }
             }
         )
@@ -600,11 +649,14 @@ private fun AiPickupCard(
     outputs: List<OutputDevice>,
     selectedOutput: OutputDevice?,
     recommendation: DeviceAudioProfile?,
+    savedProfile: DeviceAudioProfile?,
     processorAvailable: Boolean,
     lastAppliedProfileName: String?,
     onSelectOutput: (OutputDevice) -> Unit,
     onRefreshOutputs: () -> Unit,
-    onApplyProfile: () -> Unit
+    onApplyProfile: () -> Unit,
+    onApplySavedProfile: () -> Unit,
+    onSaveCurrentProfile: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -717,6 +769,36 @@ private fun AiPickupCard(
                 ) {
                     Text("APPLY RECOMMENDED PROFILE", fontWeight = FontWeight.Bold)
                 }
+
+                savedProfile?.let { saved ->
+                    Text(
+                        "Saved for this output: " + saved.name,
+                        color = SonicColors.turquoise,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    OutlinedButton(
+                        onClick = onApplySavedProfile,
+                        enabled = processorAvailable,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(13.dp)
+                    ) {
+                        Text("APPLY SAVED PROFILE")
+                    }
+                } ?: Text(
+                    "No saved profile for this output yet.",
+                    color = SonicColors.textSecondary,
+                    style = MaterialTheme.typography.labelSmall
+                )
+
+                OutlinedButton(
+                    onClick = onSaveCurrentProfile,
+                    enabled = processorAvailable && selectedOutput != null,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(13.dp)
+                ) {
+                    Text("SAVE CURRENT SOUND SETTINGS")
+                }
+
                 lastAppliedProfileName?.let { applied ->
                     Text(
                         "Applied to Internal Player: $applied",
@@ -728,7 +810,7 @@ private fun AiPickupCard(
 
             if (outputs.isNotEmpty()) {
                 Text(
-                    "The list shows available outputs, not a verified active route. Bluetooth names may be generic. Profiles are not acoustic measurements or model-specific calibration.",
+                    "Profiles are stored locally by output type and reported product name. Android device IDs can change. Available outputs are not proof of the active route; Bluetooth names may be generic and profiles are not acoustic measurements.",
                     color = SonicColors.textSecondary,
                     style = MaterialTheme.typography.labelSmall
                 )
