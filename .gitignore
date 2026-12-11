@@ -1,0 +1,24 @@
+# Gradle / Android
+.gradle/
+**/build/
+local.properties
+*.iml
+
+# Android Studio / IntelliJ
+.idea/
+*.ipr
+*.iws
+
+# Kotlin
+.kotlin/
+
+# Signing and service credentials
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+*.properties.local
+
+# OS files
+.DS_Store
+Thumbs.db
