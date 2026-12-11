@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.tanh
 
-@OptIn(UnstableApi::class)
+@UnstableApi
 class TenBandEqualizerProcessor : BaseAudioProcessor() {
     data class Settings(
         val enabled: Boolean = true,

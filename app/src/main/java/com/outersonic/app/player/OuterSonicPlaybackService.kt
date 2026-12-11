@@ -18,7 +18,7 @@ import androidx.media3.session.MediaSessionService
  * The service provides a MediaSession notification and system media controls.
  * Outer Sonic DSP processors will be attached to the PCM output path in Stage 3.
  */
-@OptIn(UnstableApi::class)
+@UnstableApi
 class OuterSonicPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
