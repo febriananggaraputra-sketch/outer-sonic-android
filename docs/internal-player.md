@@ -44,3 +44,14 @@ Media3 custom audio processors can be connected through the audio sink for PCM p
 - Built-in starting curves: Flat, Bass+, Vocal, and Bright.
 - UI status changes only after the audio processor has received PCM frames. A player that is playing but has not supplied supported PCM is not reported as actively equalized.
 - Processing remains limited to Outer Sonic's Internal Player. The app does not claim universal processing of audio from other apps.
+
+
+## Stage 4 — Dedicated tone enhancers
+
+- Bass Booster is a low-shelf biquad centered at 100 Hz.
+- Treble Enhancement is a high-shelf biquad centered at 8 kHz.
+- Vocal Enhancement is a peaking biquad centered at 2.5 kHz with Q=0.85 to target the vocal presence region.
+- Each enhancer has an independent gain control from -9 dB to +9 dB.
+- The master DSP switch bypasses the 10 graphic-EQ bands and all three tone-enhancer stages together.
+- Filter states are independent for each PCM channel. Coefficients are recalculated only when settings change, not for every sample.
+- Unit tests cover low/high shelf response direction and control clamping.

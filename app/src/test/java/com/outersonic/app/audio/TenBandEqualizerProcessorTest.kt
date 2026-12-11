@@ -54,6 +54,35 @@ class TenBandEqualizerProcessorTest {
     }
 
     @Test
+    fun lowShelfBoostsLowFrequencies() {
+        val filter = EqualizerMath.lowShelf(48_000, 100f, 6f)
+        val dcGain = (filter.b0 + filter.b1 + filter.b2) /
+            (1f + filter.a1 + filter.a2)
+        assertTrue("Expected low shelf to boost DC/low frequencies", dcGain > 1.8f)
+    }
+
+    @Test
+    fun highShelfBoostsHighFrequencies() {
+        val filter = EqualizerMath.highShelf(48_000, 8_000f, 6f)
+        val nyquistGain = (filter.b0 - filter.b1 + filter.b2) /
+            (1f - filter.a1 + filter.a2)
+        assertTrue("Expected high shelf to boost Nyquist/high frequencies", nyquistGain > 1.8f)
+    }
+
+    @Test
+    fun toneEnhancerControlsClampToSafeRange() {
+        val processor = TenBandEqualizerProcessor()
+        processor.setBassDb(20f)
+        processor.setTrebleDb(-20f)
+        processor.setVocalDb(4f)
+        val settings = processor.snapshot()
+
+        assertEquals(9f, settings.bassDb)
+        assertEquals(-9f, settings.trebleDb)
+        assertEquals(4f, settings.vocalDb)
+    }
+
+    @Test
     fun boostsToneNearSelectedBandCenter() {
         val sampleRate = 48_000
         val frequency = 125.0

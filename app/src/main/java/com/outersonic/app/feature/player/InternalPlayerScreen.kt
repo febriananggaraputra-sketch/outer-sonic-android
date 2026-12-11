@@ -99,6 +99,9 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
     var equalizerProcessor by remember { mutableStateOf<TenBandEqualizerProcessor?>(null) }
     var equalizerEnabled by remember { mutableStateOf(true) }
     var equalizerGainsDb by remember { mutableStateOf(List(TenBandEqualizerProcessor.BAND_COUNT) { 0f }) }
+    var bassDb by remember { mutableFloatStateOf(0f) }
+    var trebleDb by remember { mutableFloatStateOf(0f) }
+    var vocalDb by remember { mutableFloatStateOf(0f) }
     var dspHasProcessedAudio by remember { mutableStateOf(false) }
 
     DisposableEffect(controllerFuture) {
@@ -111,6 +114,9 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
                     equalizerProcessor?.snapshot()?.let { settings ->
                         equalizerEnabled = settings.enabled
                         equalizerGainsDb = settings.gainsDb
+                        bassDb = settings.bassDb
+                        trebleDb = settings.trebleDb
+                        vocalDb = settings.vocalDb
                     }
                 } catch (exception: Exception) {
                     connectionError = exception.cause?.message ?: exception.message
@@ -361,7 +367,30 @@ fun InternalPlayerScreen(modifier: Modifier = Modifier) {
                 equalizerProcessor?.snapshot()?.let { settings ->
                     equalizerEnabled = settings.enabled
                     equalizerGainsDb = settings.gainsDb
+                    bassDb = settings.bassDb
+                    trebleDb = settings.trebleDb
+                    vocalDb = settings.vocalDb
                 }
+            }
+        )
+
+        ToneEnhancerCard(
+            processorAvailable = equalizerProcessor != null,
+            enabled = equalizerEnabled,
+            bassDb = bassDb,
+            trebleDb = trebleDb,
+            vocalDb = vocalDb,
+            onBassChange = { value ->
+                equalizerProcessor?.setBassDb(value)
+                bassDb = equalizerProcessor?.snapshot()?.bassDb ?: bassDb
+            },
+            onTrebleChange = { value ->
+                equalizerProcessor?.setTrebleDb(value)
+                trebleDb = equalizerProcessor?.snapshot()?.trebleDb ?: trebleDb
+            },
+            onVocalChange = { value ->
+                equalizerProcessor?.setVocalDb(value)
+                vocalDb = equalizerProcessor?.snapshot()?.vocalDb ?: vocalDb
             }
         )
 
@@ -610,6 +639,103 @@ private fun EqualizerCard(
                 style = MaterialTheme.typography.labelSmall
             )
         }
+    }
+}
+
+
+@Composable
+private fun ToneEnhancerCard(
+    processorAvailable: Boolean,
+    enabled: Boolean,
+    bassDb: Float,
+    trebleDb: Float,
+    vocalDb: Float,
+    onBassChange: (Float) -> Unit,
+    onTrebleChange: (Float) -> Unit,
+    onVocalChange: (Float) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                "TONE ENHANCERS",
+                color = SonicColors.electricCyan,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.3.sp
+            )
+            Text(
+                "Dedicated tone controls in addition to the 10-band equalizer.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+            ToneControl(
+                label = "Bass Booster",
+                detail = "Low shelf · 100 Hz",
+                value = bassDb,
+                enabled = processorAvailable && enabled,
+                onValueChange = onBassChange
+            )
+            ToneControl(
+                label = "Vocal Enhancement",
+                detail = "Presence focus · 2.5 kHz",
+                value = vocalDb,
+                enabled = processorAvailable && enabled,
+                onValueChange = onVocalChange
+            )
+            ToneControl(
+                label = "Treble Enhancement",
+                detail = "High shelf · 8 kHz",
+                value = trebleDb,
+                enabled = processorAvailable && enabled,
+                onValueChange = onTrebleChange
+            )
+            Text(
+                "Each control is a separate filter stage, adjustable from -9 to +9 dB. The master DSP switch bypasses all stages.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToneControl(
+    label: String,
+    detail: String,
+    value: Float,
+    enabled: Boolean,
+    onValueChange: (Float) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(label, color = SonicColors.textPrimary, style = MaterialTheme.typography.labelLarge)
+                Text(detail, color = SonicColors.textSecondary, style = MaterialTheme.typography.labelSmall)
+            }
+            Text(
+                String.format(java.util.Locale.US, "%+.1f dB", value),
+                color = SonicColors.electricCyan,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB..TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB,
+            steps = 35,
+            enabled = enabled
+        )
     }
 }
 
