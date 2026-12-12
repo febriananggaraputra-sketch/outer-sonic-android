@@ -37,10 +37,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -420,7 +422,7 @@ fun InternalPlayerScreen(
                             style = MaterialTheme.typography.bodySmall
                         )
                     } else {
-                        Slider(
+                        SyncedSlider(
                             value = if (isSeeking) seekPreviewMs else currentPositionMs.toFloat(),
                             onValueChange = { value ->
                                 isSeeking = true
@@ -1392,7 +1394,7 @@ private fun OsUltraCard(
                     style = MaterialTheme.typography.labelSmall
                 )
             }
-            Slider(
+            SyncedSlider(
                 value = intensityPercent.coerceIn(0f, 100f),
                 onValueChange = onIntensityChange,
                 valueRange = 0f..100f,
@@ -1921,7 +1923,7 @@ private fun EqualizerCard(
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
-                    Slider(
+                    SyncedSlider(
                         value = gain,
                         onValueChange = { onGainChange(index, it) },
                         valueRange = TenBandEqualizerProcessor.MIN_GAIN_DB..TenBandEqualizerProcessor.MAX_GAIN_DB,
@@ -2051,7 +2053,7 @@ private fun ParametricEqBandEditor(
             Text("${safe.frequencyHz.roundToInt()} Hz", color = SonicColors.electricCyan,
                 style = MaterialTheme.typography.labelSmall)
         }
-        Slider(
+        SyncedSlider(
             value = frequencyLog.coerceIn(frequencyLogRange.start, frequencyLogRange.endInclusive),
             onValueChange = { value -> onChange(safe.copy(frequencyHz = 10f.pow(value)).sanitized()) },
             valueRange = frequencyLogRange, steps = 79, enabled = enabled && safe.enabled
@@ -2062,7 +2064,7 @@ private fun ParametricEqBandEditor(
             Text(String.format(java.util.Locale.US, "%.2f", safe.q),
                 color = SonicColors.electricCyan, style = MaterialTheme.typography.labelSmall)
         }
-        Slider(
+        SyncedSlider(
             value = safe.q.coerceIn(qRange.start, qRange.endInclusive),
             onValueChange = { onChange(safe.copy(q = it).sanitized()) },
             valueRange = qRange, steps = if (safe.type == ParametricFilterType.PEAK) 96 else 13,
@@ -2073,7 +2075,7 @@ private fun ParametricEqBandEditor(
             Text(String.format(java.util.Locale.US, "%+.1f dB", safe.gainDb),
                 color = SonicColors.electricCyan, style = MaterialTheme.typography.labelSmall)
         }
-        Slider(
+        SyncedSlider(
             value = safe.gainDb,
             onValueChange = { onChange(safe.copy(gainDb = it).sanitized()) },
             valueRange = ParametricEqBand.MIN_GAIN_DB..ParametricEqBand.MAX_GAIN_DB,
@@ -2128,7 +2130,7 @@ private fun PreampHeadroomCard(
                 Text(String.format(java.util.Locale.US, "%+.1f dB", manualPreampDb),
                     color = SonicColors.electricCyan, style = MaterialTheme.typography.labelSmall)
             }
-            Slider(
+            SyncedSlider(
                 value = manualPreampDb.coerceIn(TenBandEqualizerProcessor.MIN_PREAMP_DB, TenBandEqualizerProcessor.MAX_PREAMP_DB),
                 onValueChange = onManualPreampChange,
                 valueRange = TenBandEqualizerProcessor.MIN_PREAMP_DB..TenBandEqualizerProcessor.MAX_PREAMP_DB,
@@ -2247,7 +2249,7 @@ private fun ToneControl(
                 style = MaterialTheme.typography.labelSmall
             )
         }
-        Slider(
+        SyncedSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB..TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB,
@@ -2255,6 +2257,43 @@ private fun ToneControl(
             enabled = enabled
         )
     }
+}
+
+
+@Composable
+private fun SyncedSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null
+) {
+    val boundedValue = value.coerceIn(valueRange.start, valueRange.endInclusive)
+    val sliderState = remember(valueRange, steps) {
+        SliderState(
+            value = boundedValue,
+            steps = steps,
+            trackRange = valueRange
+        )
+    }
+    val isDragging = sliderState.isDragging
+
+    SideEffect {
+        if (!isDragging) {
+            sliderState.value = boundedValue
+        }
+    }
+
+    Slider(
+        state = sliderState,
+        onValueChange = { newValue ->
+            sliderState.value = newValue
+            onValueChange(newValue.coerceIn(valueRange.start, valueRange.endInclusive))
+        },
+        onValueChangeFinished = onValueChangeFinished,
+        enabled = enabled
+    )
 }
 
 private fun createDocumentMediaItem(context: Context, uri: Uri): MediaItem {
