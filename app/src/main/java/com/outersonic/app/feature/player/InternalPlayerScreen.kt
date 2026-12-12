@@ -2281,7 +2281,12 @@ private fun SyncedSlider(
 
     SideEffect {
         if (!isDragging) {
+            // Keep preset/profile values exact; discrete snapping is for user input,
+            // not for values synchronized from the audio engine or saved settings.
+            val shouldAutoSnap = sliderState.shouldAutoSnap
+            sliderState.shouldAutoSnap = false
             sliderState.value = boundedValue
+            sliderState.shouldAutoSnap = shouldAutoSnap
         }
     }
 
