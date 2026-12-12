@@ -2,7 +2,6 @@ package com.outersonic.app.player
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.media.AudioDeviceInfo
 import android.media.AudioRouting
 import android.media.AudioTrack
 import android.os.Build
@@ -31,8 +30,8 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Owns the app's playback engine so audio can continue when the UI is not visible.
  *
- * The service provides a MediaSession notification and system media controls.
- * Outer Sonic DSP processors will be attached to the PCM output path in Stage 3.
+ * The service provides MediaSession controls, the supported PCM DSP chain,
+ * and route observation for the AudioTrack used by the Internal Player.
  */
 @UnstableApi
 class OuterSonicPlaybackService : MediaSessionService() {

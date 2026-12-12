@@ -396,13 +396,13 @@ fun InternalPlayerScreen(
             }
         }
 
-        AiPickupCard(
-            outputs = outputs,
         ActiveOutputRouteCard(
             isPlaying = isPlaying,
             routedOutputs = routedOutputs
         )
 
+        AiPickupCard(
+            outputs = outputs,
             selectedOutput = selectedOutput,
             recommendation = deviceRecommendation,
             savedProfile = savedDeviceProfile,
@@ -667,8 +667,6 @@ fun InternalPlayerScreen(
 
 
 @Composable
-private fun AiPickupCard(
-@Composable
 private fun ActiveOutputRouteCard(
     isPlaying: Boolean,
     routedOutputs: List<OutputDevice>?
@@ -730,6 +728,8 @@ private fun ActiveOutputRouteCard(
     }
 }
 
+@Composable
+private fun AiPickupCard(
     outputs: List<OutputDevice>,
     selectedOutput: OutputDevice?,
     recommendation: DeviceAudioProfile?,
