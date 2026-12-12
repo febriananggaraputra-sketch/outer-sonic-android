@@ -255,10 +255,12 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
                 0f
             }
 
+            val limiterPcmCeiling = (PEAK_LIMITER_CEILING * Short.MAX_VALUE).toInt()
             for (channel in 0 until channelCount) {
                 val limited = softClip(frameSamples[channel] * limiterGain)
-                val pcm = (limited * 32768f).roundToInt()
-                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                val pcmScale = if (limited >= 0f) Short.MAX_VALUE.toFloat() else 32768f
+                val pcm = (limited * pcmScale).roundToInt()
+                    .coerceIn(-limiterPcmCeiling, limiterPcmCeiling)
                 output.putShort(pcm.toShort())
             }
         }
