@@ -14,9 +14,10 @@ import kotlin.math.tanh
 /**
  * Conservative stereo virtualization for the Internal Player's PCM16 path.
  *
- * This processor widens the mid/side image and adds a very quiet, short
- * cross-channel reflection. It is not an HRTF renderer, head tracker, or
- * multichannel decoder. Unsupported formats are passed through by Media3.
+ * This processor widens only the stereo side signal and adds a very quiet,
+ * short delayed-side reflection. Center-panned mono content remains unchanged.
+ * It is not an HRTF renderer, head tracker, or multichannel decoder. Unsupported
+ * formats are passed through by Media3.
  */
 @UnstableApi
 class OsVirtualSurroundProcessor : BaseAudioProcessor() {
@@ -34,7 +35,6 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         private const val REQUIRED_CHANNEL_COUNT = 2
         private const val EARLY_REFLECTION_DELAY_MS = 5f
         private const val MAX_STEREO_WIDTH_ADDITION = 0.45f
-        private const val MAX_CROSSFEED = 0.035f
         private const val MAX_EARLY_REFLECTION = 0.025f
     }
 
@@ -63,10 +63,11 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
     }
 
     fun setIntensityPercent(intensityPercent: Float) {
-        val safeValue = intensityPercent.coerceIn(
-            MIN_INTENSITY_PERCENT,
-            MAX_INTENSITY_PERCENT
-        )
+        val safeValue = if (intensityPercent.isFinite()) {
+            intensityPercent.coerceIn(MIN_INTENSITY_PERCENT, MAX_INTENSITY_PERCENT)
+        } else {
+            DEFAULT_INTENSITY_PERCENT
+        }
         settings.updateAndGet { it.copy(intensityPercent = safeValue) }
     }
 
@@ -77,6 +78,8 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         sampleRate = inputAudioFormat.sampleRate
+        hasProcessedAudio = false
+        processedFrameCount = 0L
         supportsCurrentPcmFormat =
             inputAudioFormat.encoding == C.ENCODING_PCM_16BIT &&
                 inputAudioFormat.channelCount == REQUIRED_CHANNEL_COUNT &&
@@ -115,7 +118,6 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         val intensity = current.intensityPercent / MAX_INTENSITY_PERCENT
         val active = current.enabled && intensity > 0.0001f
         val stereoWidth = 1f + MAX_STEREO_WIDTH_ADDITION * intensity
-        val crossfeed = MAX_CROSSFEED * intensity
         val reflection = MAX_EARLY_REFLECTION * intensity
 
         val frameBytes = REQUIRED_CHANNEL_COUNT * Short.SIZE_BYTES
@@ -137,13 +139,13 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
             if (active) {
                 val mid = (left + right) * 0.5f
                 val side = (left - right) * 0.5f
-                val wideLeft = mid + side * stereoWidth
-                val wideRight = mid - side * stereoWidth
+                val delayedSide = (delayedLeft - delayedRight) * 0.5f
+                val wideSide = side * stereoWidth + delayedSide * reflection
 
-                val outputLeft = wideLeft * (1f - crossfeed) +
-                    wideRight * crossfeed + delayedRight * reflection
-                val outputRight = wideRight * (1f - crossfeed) +
-                    wideLeft * crossfeed + delayedLeft * reflection
+                // Spatial processing acts on the side component only. A
+                // centered mono signal (L == R) is therefore left unchanged.
+                val outputLeft = mid + wideSide
+                val outputRight = mid - wideSide
 
                 output.putShort(toPcm16(softClip(outputLeft)))
                 output.putShort(toPcm16(softClip(outputRight)))

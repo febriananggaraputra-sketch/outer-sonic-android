@@ -110,7 +110,7 @@ The route API is intended to identify the current routing of the playing `AudioT
 ## Stage 9 — OS Virtual Surround v1
 
 - A dedicated Media3 `BaseAudioProcessor` is inserted after the 10-band EQ in the Internal Player's PCM processor chain.
-- The first implementation is a conservative stereo virtualizer: mid/side widening, low-level cross-channel mixing, and a short (5 ms) early reflection.
+- The first implementation is a conservative stereo virtualizer: mid/side widening plus a low-level 5 ms delayed-side reflection. It intentionally leaves center-panned mono content unchanged.
 - The effect is opt-in and has an independent 0–100% intensity control. It is not coupled to the EQ master switch.
 - Only interleaved stereo PCM16 is processed. Mono, multichannel, unsupported encodings, and encoded passthrough are left to Media3's normal bypass path.
 - The UI reports the processor as active only after stereo PCM16 frames reach it.

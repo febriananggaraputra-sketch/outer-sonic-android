@@ -68,6 +68,12 @@ class OsVirtualSurroundProcessorTest {
 
         processor.setIntensityPercent(-10f)
         assertEquals(0f, processor.snapshot().intensityPercent)
+
+        processor.setIntensityPercent(Float.NaN)
+        assertEquals(
+            OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT,
+            processor.snapshot().intensityPercent
+        )
     }
 
     @Test
@@ -87,6 +93,63 @@ class OsVirtualSurroundProcessorTest {
             val sample = output.short.toInt()
             assertTrue(sample in Short.MIN_VALUE.toInt()..Short.MAX_VALUE.toInt())
         }
+    }
+
+
+    @Test
+    fun centeredMonoSignalRemainsUnchanged() {
+        val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+        val expected = ShortArray(128) { index ->
+            (if (index % 2 == 0) 12_000 else -12_000).toShort()
+        }
+        val input = ByteBuffer.allocateDirect(expected.size * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        expected.forEach { sample ->
+            input.putShort(sample)
+            input.putShort(sample)
+        }
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        repeat(expected.size) { index ->
+            assertEquals(expected[index], output.short)
+            assertEquals(expected[index], output.short)
+        }
+    }
+
+    @Test
+    fun zeroIntensityPreservesStereoPcmExactly() {
+        val processor = configuredProcessor(enabled = true, intensityPercent = 0f)
+        val expected = shortArrayOf(1_000, -2_000, 3_000, -4_000, 5_000, -6_000)
+        val input = ByteBuffer.allocateDirect(expected.size * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        expected.forEach(input::putShort)
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val actual = ShortArray(expected.size) { output.short }
+
+        assertTrue(expected.contentEquals(actual))
+    }
+
+    @Test
+    fun reconfigurationClearsPreviousProcessedStatus() {
+        val processor = configuredProcessor(enabled = true, intensityPercent = 50f)
+        val input = ByteBuffer.allocateDirect(4 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .putShort(1_000)
+            .putShort(-1_000)
+            .putShort(1_000)
+            .putShort(-1_000)
+        input.flip()
+        processor.queueInput(input)
+        assertTrue(processor.hasProcessedAudio)
+
+        processor.configure(AudioProcessor.AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT))
+        assertFalse(processor.hasProcessedAudio)
+        assertFalse(processor.supportsCurrentPcmFormat)
     }
 
     private fun configuredProcessor(
