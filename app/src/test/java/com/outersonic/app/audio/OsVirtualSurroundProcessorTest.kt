@@ -5,6 +5,12 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -272,6 +278,155 @@ class OsVirtualSurroundProcessorTest {
         processor.queueInput(nextInput)
 
         assertTrue(processor.hasAppliedEffect)
+    }
+
+
+    @Test
+    fun monoFoldDownPreservesOriginalMidChannelWhenSurroundIsEnabled() {
+        val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+        val sampleRate = 48_000
+        val frameCount = 4_800
+        val inputLeft = ShortArray(frameCount)
+        val inputRight = ShortArray(frameCount)
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+
+        repeat(frameCount) { frame ->
+            val time = frame.toDouble() / sampleRate
+            val left = (
+                7_000.0 * sin(2.0 * PI * 440.0 * time) +
+                    2_000.0 * sin(2.0 * PI * 2_200.0 * time)
+                ).roundToInt().toShort()
+            val right = (
+                5_000.0 * sin(2.0 * PI * 330.0 * time) -
+                    2_500.0 * sin(2.0 * PI * 1_100.0 * time)
+                ).roundToInt().toShort()
+            inputLeft[frame] = left
+            inputRight[frame] = right
+            input.putShort(left)
+            input.putShort(right)
+        }
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+
+        repeat(frameCount) { frame ->
+            val outputLeft = output.short.toInt()
+            val outputRight = output.short.toInt()
+            val inputMidSum = inputLeft[frame].toInt() + inputRight[frame].toInt()
+            val outputMidSum = outputLeft + outputRight
+            assertTrue(
+                "Mono fold-down must preserve the mid channel at frame $frame: " +
+                    "input=$inputMidSum, output=$outputMidSum",
+                abs(outputMidSum - inputMidSum) <= 2
+            )
+        }
+    }
+
+    @Test
+    fun sideResponseMatchesBoundedWideningAcrossTheAudioBand() {
+        val sampleRate = 48_000
+        val frameCount = sampleRate
+        val frequenciesHz = listOf(100.0, 250.0, 1_000.0, 5_000.0, 10_000.0)
+
+        frequenciesHz.forEach { frequencyHz ->
+            val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+            val inputSamples = ShortArray(frameCount)
+            val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+                .order(ByteOrder.nativeOrder())
+
+            repeat(frameCount) { frame ->
+                val phase = 2.0 * PI * frequencyHz * frame / sampleRate
+                val sample = (5_000.0 * sin(phase)).roundToInt().toShort()
+                inputSamples[frame] = sample
+                input.putShort(sample)
+                input.putShort((-sample.toInt()).toShort())
+            }
+            input.flip()
+
+            processor.queueInput(input)
+            val output = processor.getOutput().order(ByteOrder.nativeOrder())
+            val outputSamples = ShortArray(frameCount) {
+                val left = output.short
+                output.short // Consume the opposite-polarity right channel.
+                left
+            }
+            val analysisStartFrame = sampleRate / 5 // Ignore the initial delay-buffer fill.
+            val measuredGain = estimatePeakAmplitude(
+                outputSamples, sampleRate, frequencyHz, analysisStartFrame
+            ) / estimatePeakAmplitude(
+                inputSamples, sampleRate, frequencyHz, analysisStartFrame
+            )
+
+            // v1 uses 1.45x side width plus a 0.025x reflection delayed by 5 ms.
+            val delayPhase = 2.0 * PI * frequencyHz * 0.005
+            val expectedReal = 1.45 + 0.025 * cos(delayPhase)
+            val expectedImaginary = 0.025 * sin(delayPhase)
+            val expectedGain = sqrt(
+                expectedReal * expectedReal + expectedImaginary * expectedImaginary
+            )
+
+            assertEquals(
+                "Side response at $frequencyHz Hz should match the bounded v1 design",
+                expectedGain,
+                measuredGain,
+                0.0025
+            )
+            assertTrue(measuredGain in 1.42..1.48)
+        }
+    }
+
+    @Test
+    fun activeSurroundOutputStaysBelowItsPcm16SoftClipCeiling() {
+        val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+        val frameCount = 64
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(frameCount) {
+            input.putShort(32_760)
+            input.putShort((-32_760).toShort())
+        }
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val declaredCeiling = (0.995 * Short.MAX_VALUE * 32768.0 / 32767.0).roundToInt()
+        var maximumAbsoluteSample = 0
+
+        while (output.remaining() >= Short.SIZE_BYTES) {
+            maximumAbsoluteSample = maxOf(
+                maximumAbsoluteSample,
+                abs(output.short.toInt())
+            )
+        }
+
+        assertTrue(
+            "Active OS ULTRA output must remain under its documented PCM16 soft-clip ceiling",
+            maximumAbsoluteSample <= declaredCeiling
+        )
+    }
+
+    private fun estimatePeakAmplitude(
+        samples: ShortArray,
+        sampleRate: Int,
+        frequencyHz: Double,
+        startFrame: Int
+    ): Double {
+        val analysedFrames = samples.size - startFrame
+        var sineProjection = 0.0
+        var cosineProjection = 0.0
+
+        for (frame in startFrame until samples.size) {
+            val phase = 2.0 * PI * frequencyHz * frame / sampleRate
+            val sample = samples[frame].toDouble()
+            sineProjection += sample * sin(phase)
+            cosineProjection += sample * cos(phase)
+        }
+
+        return 2.0 / analysedFrames * sqrt(
+            sineProjection * sineProjection + cosineProjection * cosineProjection
+        )
     }
 
     private fun configuredProcessor(
