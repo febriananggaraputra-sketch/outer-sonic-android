@@ -49,7 +49,11 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         private set
 
     @Volatile
-    var hasProcessedAudio: Boolean = false
+    var hasReceivedPcmAudio: Boolean = false
+        private set
+
+    @Volatile
+    var hasAppliedEffect: Boolean = false
         private set
 
     @Volatile
@@ -60,6 +64,7 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
 
     fun setEnabled(enabled: Boolean) {
         settings.updateAndGet { it.copy(enabled = enabled) }
+        hasAppliedEffect = false
     }
 
     fun setIntensityPercent(intensityPercent: Float) {
@@ -69,6 +74,7 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
             DEFAULT_INTENSITY_PERCENT
         }
         settings.updateAndGet { it.copy(intensityPercent = safeValue) }
+        hasAppliedEffect = false
     }
 
     fun applyDeviceProfile(profile: DeviceAudioProfile) {
@@ -78,7 +84,8 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         sampleRate = inputAudioFormat.sampleRate
-        hasProcessedAudio = false
+        hasReceivedPcmAudio = false
+        hasAppliedEffect = false
         processedFrameCount = 0L
         supportsCurrentPcmFormat =
             inputAudioFormat.encoding == C.ENCODING_PCM_16BIT &&
@@ -162,7 +169,8 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
 
         if (framesProcessed > 0L) {
             processedFrameCount += framesProcessed
-            hasProcessedAudio = true
+            hasReceivedPcmAudio = true
+            if (active) hasAppliedEffect = true
         }
     }
 
@@ -170,7 +178,8 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         delayLeft.fill(0f)
         delayRight.fill(0f)
         delayCursor = 0
-        hasProcessedAudio = false
+        hasReceivedPcmAudio = false
+        hasAppliedEffect = false
     }
 
     override fun onReset() {
@@ -179,7 +188,8 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         delayRight = FloatArray(0)
         delayCursor = 0
         supportsCurrentPcmFormat = false
-        hasProcessedAudio = false
+        hasReceivedPcmAudio = false
+        hasAppliedEffect = false
         processedFrameCount = 0L
     }
 

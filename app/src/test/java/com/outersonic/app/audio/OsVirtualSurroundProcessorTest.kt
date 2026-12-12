@@ -27,7 +27,7 @@ class OsVirtualSurroundProcessorTest {
         val actual = ShortArray(expected.size) { output.short }
 
         assertTrue(expected.contentEquals(actual))
-        assertTrue(processor.hasProcessedAudio)
+        assertTrue(processor.hasReceivedPcmAudio)
     }
 
     @Test
@@ -145,11 +145,43 @@ class OsVirtualSurroundProcessorTest {
             .putShort(-1_000)
         input.flip()
         processor.queueInput(input)
-        assertTrue(processor.hasProcessedAudio)
+        assertTrue(processor.hasReceivedPcmAudio)
 
         processor.configure(AudioProcessor.AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT))
-        assertFalse(processor.hasProcessedAudio)
+        assertFalse(processor.hasReceivedPcmAudio)
         assertFalse(processor.supportsCurrentPcmFormat)
+    }
+
+
+    @Test
+    fun effectIsNotReportedAppliedUntilAnEnabledFrameArrives() {
+        val processor = configuredProcessor(enabled = false)
+        val input = ByteBuffer.allocateDirect(4 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .putShort(1_000)
+            .putShort(-1_000)
+            .putShort(1_000)
+            .putShort(-1_000)
+        input.flip()
+
+        processor.queueInput(input)
+        processor.getOutput()
+        assertTrue(processor.hasReceivedPcmAudio)
+        assertFalse(processor.hasAppliedEffect)
+
+        processor.setEnabled(true)
+        assertFalse(processor.hasAppliedEffect)
+
+        val nextInput = ByteBuffer.allocateDirect(4 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .putShort(1_000)
+            .putShort(-1_000)
+            .putShort(1_000)
+            .putShort(-1_000)
+        nextInput.flip()
+        processor.queueInput(nextInput)
+
+        assertTrue(processor.hasAppliedEffect)
     }
 
     private fun configuredProcessor(

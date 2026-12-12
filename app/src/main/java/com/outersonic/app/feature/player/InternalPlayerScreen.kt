@@ -117,7 +117,8 @@ fun InternalPlayerScreen(
     var surroundIntensityPercent by remember {
         mutableFloatStateOf(OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT)
     }
-    var surroundHasProcessedAudio by remember { mutableStateOf(false) }
+    var surroundHasReceivedPcmAudio by remember { mutableStateOf(false) }
+    var surroundHasAppliedEffect by remember { mutableStateOf(false) }
     var surroundSupportsStereoPcm by remember { mutableStateOf(false) }
     var equalizerGainsDb by remember { mutableStateOf(List(TenBandEqualizerProcessor.BAND_COUNT) { 0f }) }
     var bassDb by remember { mutableFloatStateOf(0f) }
@@ -242,7 +243,8 @@ fun InternalPlayerScreen(
             val actualDuration = connectedController.duration
             durationMs = if (actualDuration == C.TIME_UNSET) 0L else actualDuration.coerceAtLeast(0L)
             dspHasProcessedAudio = equalizerProcessor?.hasProcessedAudio == true
-            surroundHasProcessedAudio = virtualSurroundProcessor?.hasProcessedAudio == true
+            surroundHasReceivedPcmAudio = virtualSurroundProcessor?.hasReceivedPcmAudio == true
+            surroundHasAppliedEffect = virtualSurroundProcessor?.hasAppliedEffect == true
             surroundSupportsStereoPcm = virtualSurroundProcessor?.supportsCurrentPcmFormat == true
             routedOutputs = OuterSonicAudioEngine.routedOutputs
             delay(500L)
@@ -542,16 +544,19 @@ fun InternalPlayerScreen(
             isPlaying = isPlaying,
             enabled = surroundEnabled,
             intensityPercent = surroundIntensityPercent,
-            hasProcessedAudio = surroundHasProcessedAudio,
+            hasReceivedPcmAudio = surroundHasReceivedPcmAudio,
+            hasAppliedEffect = surroundHasAppliedEffect,
             supportsStereoPcm = surroundSupportsStereoPcm,
             onEnabledChange = { enabled ->
                 virtualSurroundProcessor?.setEnabled(enabled)
                 surroundEnabled = enabled
+                surroundHasAppliedEffect = false
             },
             onIntensityChange = { value ->
                 virtualSurroundProcessor?.setIntensityPercent(value)
                 surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent
                     ?: surroundIntensityPercent
+                surroundHasAppliedEffect = false
             }
         )
 
@@ -951,7 +956,8 @@ private fun VirtualSurroundCard(
     isPlaying: Boolean,
     enabled: Boolean,
     intensityPercent: Float,
-    hasProcessedAudio: Boolean,
+    hasReceivedPcmAudio: Boolean,
+    hasAppliedEffect: Boolean,
     supportsStereoPcm: Boolean,
     onEnabledChange: (Boolean) -> Unit,
     onIntensityChange: (Float) -> Unit
@@ -1023,11 +1029,14 @@ private fun VirtualSurroundCard(
                     !processorAvailable -> "Connecting to the audio engine…"
                     !isPlaying -> "Start Internal Player playback to verify the stereo PCM processing path."
                     !supportsStereoPcm -> "Waiting for stereo PCM16. Mono, multichannel, and compressed passthrough paths are bypassed."
-                    !hasProcessedAudio -> "Stereo PCM16 is configured; waiting for audio frames."
-                    enabled -> "Active: OS Virtual Surround has received stereo PCM16 frames."
+                    !hasReceivedPcmAudio -> "Stereo PCM16 is configured; waiting for audio frames."
+                    enabled && intensityPercent > 0f && hasAppliedEffect ->
+                        "Active: OS Virtual Surround has applied processing to stereo PCM16 frames."
+                    enabled && intensityPercent > 0f ->
+                        "Surround is enabled; waiting for the next PCM audio frames."
                     else -> "Stereo PCM16 has reached the processor; Virtual Surround is currently bypassed."
                 },
-                color = if (enabled && hasProcessedAudio && supportsStereoPcm) {
+                color = if (enabled && intensityPercent > 0f && hasAppliedEffect && supportsStereoPcm) {
                     SonicColors.turquoise
                 } else {
                     SonicColors.textSecondary
