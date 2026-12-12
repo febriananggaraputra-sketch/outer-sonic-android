@@ -50,6 +50,43 @@ class OsVirtualSurroundProcessorTest {
     }
 
     @Test
+    fun delayedSideReflectionArrivesAfterFiveMilliseconds() {
+        val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+        val frameCount = 241 // 240 frames at 48 kHz = 5 ms, plus the reflection frame.
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(frameCount) { frame ->
+            if (frame == 0) {
+                input.putShort(10_000)
+                input.putShort((-10_000).toShort())
+            } else {
+                input.putShort(0)
+                input.putShort(0)
+            }
+        }
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val samples = ShortArray(frameCount * 2) { output.short }
+
+        assertEquals(0, samples[239 * 2].toInt())
+        assertTrue("Expected a delayed left-side reflection", samples[240 * 2] in 249..251)
+        assertTrue("Expected the reflection to remain stereo-opposed", samples[240 * 2 + 1] in -251..-249)
+    }
+
+    @Test
+    fun multichannelPcmIsNotAdvertisedAsSupported() {
+        val processor = OsVirtualSurroundProcessor()
+        val result = processor.configure(
+            AudioProcessor.AudioFormat(48_000, 6, C.ENCODING_PCM_16BIT)
+        )
+
+        assertEquals(AudioProcessor.AudioFormat.NOT_SET, result)
+        assertFalse(processor.supportsCurrentPcmFormat)
+    }
+
+    @Test
     fun monoPcmIsNotAdvertisedAsSupported() {
         val processor = OsVirtualSurroundProcessor()
         val result = processor.configure(
@@ -97,10 +134,15 @@ class OsVirtualSurroundProcessorTest {
 
 
     @Test
-    fun centeredMonoSignalRemainsUnchanged() {
+    fun centeredMonoSignalRemainsBitExactAtFullScale() {
         val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
         val expected = ShortArray(128) { index ->
-            (if (index % 2 == 0) 12_000 else -12_000).toShort()
+            when (index % 4) {
+                0 -> Short.MAX_VALUE
+                1 -> Short.MIN_VALUE
+                2 -> 12_000
+                else -> -12_000
+            }.toShort()
         }
         val input = ByteBuffer.allocateDirect(expected.size * 2 * Short.SIZE_BYTES)
             .order(ByteOrder.nativeOrder())
@@ -132,6 +174,8 @@ class OsVirtualSurroundProcessorTest {
         val actual = ShortArray(expected.size) { output.short }
 
         assertTrue(expected.contentEquals(actual))
+        assertTrue(processor.hasReceivedPcmAudio)
+        assertFalse(processor.hasAppliedEffect)
     }
 
     @Test

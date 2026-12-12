@@ -149,13 +149,18 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
                 val delayedSide = (delayedLeft - delayedRight) * 0.5f
                 val wideSide = side * stereoWidth + delayedSide * reflection
 
-                // Spatial processing acts on the side component only. A
-                // centered mono signal (L == R) is therefore left unchanged.
-                val outputLeft = mid + wideSide
-                val outputRight = mid - wideSide
+                // A centered mono frame with no pending side reflection has
+                // no spatial component. Preserve it bit-exactly, including peaks.
+                if (leftShort == rightShort && delayedSide == 0f) {
+                    output.putShort(leftShort)
+                    output.putShort(rightShort)
+                } else {
+                    val outputLeft = mid + wideSide
+                    val outputRight = mid - wideSide
 
-                output.putShort(toPcm16(softClip(outputLeft)))
-                output.putShort(toPcm16(softClip(outputRight)))
+                    output.putShort(toPcm16(softClip(outputLeft)))
+                    output.putShort(toPcm16(softClip(outputRight)))
+                }
             } else {
                 // Preserve exact PCM values while the effect is bypassed.
                 output.putShort(leftShort)
