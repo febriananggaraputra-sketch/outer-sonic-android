@@ -17,6 +17,42 @@ import org.junit.Test
 class TenBandEqualizerProcessorTest {
 
     @Test
+    fun inPlaceCoefficientBuildersMatchReferenceBiquads() {
+        val sampleRate = 48_000
+        val mutable = MutableBiquad()
+        listOf(
+            Triple(125f, 6f, 1f),
+            Triple(2_500f, -9f, 0.85f),
+            Triple(8_000f, 3f, 1.5f)
+        ).forEach { (frequency, gain, q) ->
+            EqualizerMath.peakingInto(sampleRate, frequency, gain, q, mutable)
+            val expected = EqualizerMath.peaking(sampleRate, frequency, gain, q)
+            assertEquals(expected.b0, mutable.b0, 0.000001f)
+            assertEquals(expected.b1, mutable.b1, 0.000001f)
+            assertEquals(expected.b2, mutable.b2, 0.000001f)
+            assertEquals(expected.a1, mutable.a1, 0.000001f)
+            assertEquals(expected.a2, mutable.a2, 0.000001f)
+        }
+        listOf(100f to 6f, 8_000f to -6f).forEach { (frequency, gain) ->
+            EqualizerMath.lowShelfInto(sampleRate, frequency, gain, 1f, mutable)
+            val expectedLow = EqualizerMath.lowShelf(sampleRate, frequency, gain)
+            assertEquals(expectedLow.b0, mutable.b0, 0.000001f)
+            assertEquals(expectedLow.b1, mutable.b1, 0.000001f)
+            assertEquals(expectedLow.b2, mutable.b2, 0.000001f)
+            assertEquals(expectedLow.a1, mutable.a1, 0.000001f)
+            assertEquals(expectedLow.a2, mutable.a2, 0.000001f)
+
+            EqualizerMath.highShelfInto(sampleRate, frequency, gain, 1f, mutable)
+            val expectedHigh = EqualizerMath.highShelf(sampleRate, frequency, gain)
+            assertEquals(expectedHigh.b0, mutable.b0, 0.000001f)
+            assertEquals(expectedHigh.b1, mutable.b1, 0.000001f)
+            assertEquals(expectedHigh.b2, mutable.b2, 0.000001f)
+            assertEquals(expectedHigh.a1, mutable.a1, 0.000001f)
+            assertEquals(expectedHigh.a2, mutable.a2, 0.000001f)
+        }
+    }
+
+    @Test
     fun zeroGainReturnsIdentityCoefficients() {
         val result = EqualizerMath.peaking(48_000, 1_000f, 0f, 1f)
         assertEquals(Biquad.IDENTITY, result)
