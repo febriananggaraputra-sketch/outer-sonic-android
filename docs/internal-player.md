@@ -116,4 +116,4 @@ The route API is intended to identify the current routing of the playing `AudioT
 - The UI reports the processor as active only after stereo PCM16 frames reach it.
 - Device profiles now store the surround toggle and intensity. Profile schema v2 still reads existing v1 profiles; older profiles load with surround disabled.
 - This version is stereo virtualization, not HRTF/binaural rendering, head tracking, or a 5.1-channel decoder. Physical listening tests are required before tuning the default intensity or claiming device-specific quality.
-- Unit tests cover bit-exact bypass, anti-phase side widening, the 5 ms delayed-side reflection, bit-exact steady centered-mono preservation (including full-scale samples), unsupported mono/multichannel bypass, intensity bounds, applied-effect reporting, and PCM16 output safety.
+- Unit tests cover bit-exact bypass, anti-phase side widening, 5 ms delayed-side reflection at 48 kHz and 44.1 kHz across input-buffer boundaries, bit-exact steady centered-mono preservation (including full-scale samples), unsupported mono/multichannel/float-PCM bypass, intensity bounds, applied-effect reporting, and PCM16 output safety.

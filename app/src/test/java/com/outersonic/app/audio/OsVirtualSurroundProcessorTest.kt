@@ -76,6 +76,51 @@ class OsVirtualSurroundProcessorTest {
     }
 
     @Test
+    fun delayedSideReflectionPersistsAcrossBuffersAt44100Hz() {
+        val processor = OsVirtualSurroundProcessor()
+        processor.setEnabled(true)
+        processor.setIntensityPercent(100f)
+        processor.configure(
+            AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT)
+        )
+        processor.flush()
+
+        val impulse = ByteBuffer.allocateDirect(2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .putShort(10_000)
+            .putShort((-10_000).toShort())
+        impulse.flip()
+        processor.queueInput(impulse)
+        processor.getOutput()
+
+        // The delayed impulse must survive the boundary between input buffers.
+        val followingFrames = 221 // round(44,100 * 5 ms) = 221 frames.
+        val silence = ByteBuffer.allocateDirect(followingFrames * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(followingFrames * 2) { silence.putShort(0) }
+        silence.flip()
+
+        processor.queueInput(silence)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val samples = ShortArray(followingFrames * 2) { output.short }
+
+        assertEquals(0, samples[219 * 2].toInt())
+        assertTrue("Expected 44.1 kHz delayed reflection across buffers", samples[220 * 2] in 249..251)
+        assertTrue(samples[220 * 2 + 1] in -251..-249)
+    }
+
+    @Test
+    fun stereoFloatPcmIsNotAdvertisedAsSupported() {
+        val processor = OsVirtualSurroundProcessor()
+        val result = processor.configure(
+            AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT)
+        )
+
+        assertEquals(AudioProcessor.AudioFormat.NOT_SET, result)
+        assertFalse(processor.supportsCurrentPcmFormat)
+    }
+
+    @Test
     fun multichannelPcmIsNotAdvertisedAsSupported() {
         val processor = OsVirtualSurroundProcessor()
         val result = processor.configure(
