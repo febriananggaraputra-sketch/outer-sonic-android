@@ -29,7 +29,8 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         val trebleDb: Float = 0f,
         val vocalDb: Float = 0f,
         val preampDb: Float = 0f,
-        val autoHeadroomEnabled: Boolean = true
+        val autoHeadroomEnabled: Boolean = true,
+        internal val calculatedAutoHeadroomDb: Float = 0f
     )
 
     companion object {
@@ -57,8 +58,13 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     }
 
     private val settings = AtomicReference(Settings())
-    private var sampleRate = 0
+    private val settingsUpdateLock = Any()
+    @Volatile private var sampleRate = 0
     private var channelCount = 0
+    private var headroomCosOmega = DoubleArray(0)
+    private var headroomSinOmega = DoubleArray(0)
+    private var headroomCosDoubleOmega = DoubleArray(0)
+    private var headroomSinDoubleOmega = DoubleArray(0)
     private var states: Array<Array<FilterState>> = emptyArray()
     private var enhancerStates: Array<Array<FilterState>> = emptyArray()
     private var coefficients = Array(BAND_COUNT) { MutableBiquad() }
@@ -109,47 +115,47 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     fun snapshot(): Settings = settings.get()
 
     fun setEnabled(enabled: Boolean) {
-        settings.updateAndGet { it.copy(enabled = enabled) }
+        updateSettings { it.copy(enabled = enabled) }
     }
 
     fun setBandGainDb(index: Int, gainDb: Float) {
         require(index in 0 until BAND_COUNT)
         val safeGain = clampFiniteGain(gainDb, MIN_GAIN_DB, MAX_GAIN_DB)
-        settings.updateAndGet { old ->
+        updateSettings { old ->
             old.copy(gainsDb = old.gainsDb.toMutableList().also { it[index] = safeGain })
         }
     }
 
     fun setBassDb(gainDb: Float) {
         val safe = clampFiniteGain(gainDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
-        settings.updateAndGet { it.copy(bassDb = safe) }
+        updateSettings { it.copy(bassDb = safe) }
     }
 
     fun setTrebleDb(gainDb: Float) {
         val safe = clampFiniteGain(gainDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
-        settings.updateAndGet { it.copy(trebleDb = safe) }
+        updateSettings { it.copy(trebleDb = safe) }
     }
 
     fun setVocalDb(gainDb: Float) {
         val safe = clampFiniteGain(gainDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
-        settings.updateAndGet { it.copy(vocalDb = safe) }
+        updateSettings { it.copy(vocalDb = safe) }
     }
 
     fun setPreampDb(gainDb: Float) {
         val safe = clampFiniteGain(gainDb, MIN_PREAMP_DB, MAX_PREAMP_DB)
-        settings.updateAndGet { it.copy(preampDb = safe) }
+        updateSettings(recalculateHeadroom = false) { it.copy(preampDb = safe) }
     }
 
     fun setAutoHeadroomEnabled(enabled: Boolean) {
-        settings.updateAndGet { it.copy(autoHeadroomEnabled = enabled) }
+        updateSettings(recalculateHeadroom = false) { it.copy(autoHeadroomEnabled = enabled) }
     }
 
     fun applyPreset(preset: EqualizerPreset) {
-        settings.set(Settings(enabled = true, gainsDb = preset.gainsDb))
+        updateSettings { Settings(enabled = true, gainsDb = preset.gainsDb) }
     }
 
     fun applyDeviceProfile(profile: DeviceAudioProfile) {
-        settings.set(
+        updateSettings {
             Settings(
                 enabled = profile.enabled,
                 gainsDb = List(BAND_COUNT) { index ->
@@ -162,24 +168,61 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
                 preampDb = clampFiniteGain(profile.preampDb, MIN_PREAMP_DB, MAX_PREAMP_DB),
                 autoHeadroomEnabled = profile.autoHeadroomEnabled
             )
-        )
+        }
     }
 
     fun resetToFlat() {
-        settings.set(Settings())
+        updateSettings { Settings() }
+    }
+
+    /**
+     * Publishes an immutable settings snapshot. The combined response is scanned
+     * during settings changes/configuration, never from queueInput().
+     */
+    private fun updateSettings(
+        recalculateHeadroom: Boolean = true,
+        transform: (Settings) -> Settings
+    ) {
+        synchronized(settingsUpdateLock) {
+            val previous = settings.get()
+            val updated = transform(previous)
+            val headroom = if (recalculateHeadroom && supportsCurrentPcmFormat) {
+                calculateAutoHeadroomDb(updated, sampleRate)
+            } else if (recalculateHeadroom) {
+                0f
+            } else {
+                previous.calculatedAutoHeadroomDb
+            }
+            val published = updated.copy(calculatedAutoHeadroomDb = headroom)
+            settings.set(published)
+            autoHeadroomDb = headroom
+        }
     }
 
     private fun clampFiniteGain(value: Float, min: Float, max: Float): Float =
         if (value.isFinite()) value.coerceIn(min, max) else 0f
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        sampleRate = inputAudioFormat.sampleRate
-        channelCount = inputAudioFormat.channelCount
+        val initialSettings = synchronized(settingsUpdateLock) {
+            sampleRate = inputAudioFormat.sampleRate
+            channelCount = inputAudioFormat.channelCount
+            supportsCurrentPcmFormat =
+                inputAudioFormat.encoding == C.ENCODING_PCM_16BIT &&
+                    channelCount > 0 && sampleRate > 0
+            rebuildHeadroomFrequencyGrid(if (supportsCurrentPcmFormat) sampleRate else 0)
+            val current = settings.get()
+            val headroom = if (supportsCurrentPcmFormat) {
+                calculateAutoHeadroomDb(current, sampleRate)
+            } else {
+                0f
+            }
+            current.copy(calculatedAutoHeadroomDb = headroom).also {
+                settings.set(it)
+                autoHeadroomDb = headroom
+            }
+        }
         hasProcessedAudio = false
         processedFrameCount = 0L
-        supportsCurrentPcmFormat =
-            inputAudioFormat.encoding == C.ENCODING_PCM_16BIT &&
-                channelCount > 0 && sampleRate > 0
 
         if (!supportsCurrentPcmFormat) {
             states = emptyArray()
@@ -189,6 +232,8 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             smoothedCoefficients = emptyArray()
             smoothedGainsDb = FloatArray(BAND_COUNT)
             processingBands = BooleanArray(BAND_COUNT)
+            effectivePreampDb = 0f
+            targetPreampLinear = 1f
             return AudioProcessor.AudioFormat.NOT_SET
         }
 
@@ -223,7 +268,6 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         cachedEffectivePreampDb = Float.NaN
         targetPreampLinear = 1f
         smoothedPreampLinear = 1f
-        val initialSettings = settings.get()
         updateCoefficients(initialSettings)
         for (band in 0 until BAND_COUNT) {
             smoothedGainsDb[band] = if (initialSettings.enabled) {
@@ -366,7 +410,16 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     }
 
     override fun onReset() {
-        sampleRate = 0
+        synchronized(settingsUpdateLock) {
+            sampleRate = 0
+            headroomCosOmega = DoubleArray(0)
+            headroomSinOmega = DoubleArray(0)
+            headroomCosDoubleOmega = DoubleArray(0)
+            headroomSinDoubleOmega = DoubleArray(0)
+            val current = settings.get()
+            settings.set(current.copy(calculatedAutoHeadroomDb = 0f))
+            autoHeadroomDb = 0f
+        }
         channelCount = 0
         states = emptyArray()
         enhancerStates = emptyArray()
@@ -410,7 +463,6 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
 
     private fun updateCoefficients(current: Settings) {
         if (sampleRate <= 0) return
-        var coefficientsChanged = false
         for (band in 0 until BAND_COUNT) {
             val gain = if (current.enabled) current.gainsDb[band] else 0f
             if (gain != cachedGains[band]) {
@@ -419,7 +471,6 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
                 )
                 activeBands[band] = abs(gain) >= 0.001f && !coefficients[band].isIdentity()
                 cachedGains[band] = gain
-                coefficientsChanged = true
             }
         }
 
@@ -428,7 +479,6 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             EqualizerMath.lowShelfInto(sampleRate, BASS_SHELF_HZ, bass, 1f, bassCoefficient)
             bassActive = abs(bass) >= 0.001f && !bassCoefficient.isIdentity()
             cachedBassDb = bass
-            coefficientsChanged = true
         }
 
         val treble = if (current.enabled) current.trebleDb else 0f
@@ -436,7 +486,6 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             EqualizerMath.highShelfInto(sampleRate, TREBLE_SHELF_HZ, treble, 1f, trebleCoefficient)
             trebleActive = abs(treble) >= 0.001f && !trebleCoefficient.isIdentity()
             cachedTrebleDb = treble
-            coefficientsChanged = true
         }
 
         val vocal = if (current.enabled) current.vocalDb else 0f
@@ -446,12 +495,11 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             )
             vocalActive = abs(vocal) >= 0.001f && !vocalCoefficient.isIdentity()
             cachedVocalDb = vocal
-            coefficientsChanged = true
         }
 
-        if (coefficientsChanged) autoHeadroomDb = calculateAutoHeadroomDb()
+        autoHeadroomDb = current.calculatedAutoHeadroomDb
         val nextEffectivePreampDb = if (current.enabled) {
-            current.preampDb + if (current.autoHeadroomEnabled) autoHeadroomDb else 0f
+            current.preampDb + if (current.autoHeadroomEnabled) current.calculatedAutoHeadroomDb else 0f
         } else {
             0f
         }
@@ -524,26 +572,93 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         return if (abs(target - next) <= 0.000001f) target else next
     }
 
-    private fun calculateAutoHeadroomDb(): Float {
-        if (sampleRate <= 0) return 0f
+    private fun rebuildHeadroomFrequencyGrid(forSampleRate: Int) {
+        if (forSampleRate <= 0) {
+            headroomCosOmega = DoubleArray(0)
+            headroomSinOmega = DoubleArray(0)
+            headroomCosDoubleOmega = DoubleArray(0)
+            headroomSinDoubleOmega = DoubleArray(0)
+            return
+        }
         val minFrequency = 20.0
-        val maxFrequency = minOf(20_000.0, sampleRate * 0.475)
-        if (maxFrequency <= minFrequency) return 0f
+        val maxFrequency = minOf(20_000.0, forSampleRate * 0.475)
+        if (maxFrequency <= minFrequency) {
+            headroomCosOmega = DoubleArray(0)
+            headroomSinOmega = DoubleArray(0)
+            headroomCosDoubleOmega = DoubleArray(0)
+            headroomSinDoubleOmega = DoubleArray(0)
+            return
+        }
+        val count = HEADROOM_SCAN_POINTS + 1
+        val cosOmega = DoubleArray(count)
+        val sinOmega = DoubleArray(count)
+        val cosDoubleOmega = DoubleArray(count)
+        val sinDoubleOmega = DoubleArray(count)
+        val logRange = ln(maxFrequency / minFrequency)
+        for (index in 0 until count) {
+            val frequency = minFrequency * exp(logRange * index / HEADROOM_SCAN_POINTS)
+            val omega = 2.0 * PI * frequency / forSampleRate
+            cosOmega[index] = cos(omega)
+            sinOmega[index] = sin(omega)
+            cosDoubleOmega[index] = cos(2.0 * omega)
+            sinDoubleOmega[index] = sin(2.0 * omega)
+        }
+        headroomCosOmega = cosOmega
+        headroomSinOmega = sinOmega
+        headroomCosDoubleOmega = cosDoubleOmega
+        headroomSinDoubleOmega = sinDoubleOmega
+    }
+
+    private fun magnitudeAtHeadroomPoint(filter: Biquad, index: Int): Double {
+        val cosine = headroomCosOmega[index]
+        val sine = headroomSinOmega[index]
+        val cosine2 = headroomCosDoubleOmega[index]
+        val sine2 = headroomSinDoubleOmega[index]
+        val numeratorReal = filter.b0 + filter.b1 * cosine + filter.b2 * cosine2
+        val numeratorImaginary = -(filter.b1 * sine + filter.b2 * sine2)
+        val denominatorReal = 1.0 + filter.a1 * cosine + filter.a2 * cosine2
+        val denominatorImaginary = -(filter.a1 * sine + filter.a2 * sine2)
+        val numeratorSquared = numeratorReal * numeratorReal + numeratorImaginary * numeratorImaginary
+        val denominatorSquared = denominatorReal * denominatorReal + denominatorImaginary * denominatorImaginary
+        if (denominatorSquared < 1e-18) return 1e9
+        return sqrt(numeratorSquared / denominatorSquared)
+    }
+
+    private fun calculateAutoHeadroomDb(current: Settings, sampleRate: Int): Float {
+        if (!current.enabled || sampleRate <= 0 || headroomCosOmega.isEmpty()) return 0f
+        val bandCoefficients = Array(BAND_COUNT) { index ->
+            val gain = current.gainsDb.getOrNull(index)
+                ?.let { clampFiniteGain(it, MIN_GAIN_DB, MAX_GAIN_DB) } ?: 0f
+            if (abs(gain) >= 0.001f) {
+                EqualizerMath.peaking(sampleRate, FREQUENCIES_HZ[index], gain, 1f)
+            } else {
+                Biquad.IDENTITY
+            }
+        }
+        val bass = clampFiniteGain(current.bassDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
+        val treble = clampFiniteGain(current.trebleDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
+        val vocal = clampFiniteGain(current.vocalDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
+        val bassFilter = if (abs(bass) >= 0.001f) {
+            EqualizerMath.lowShelf(sampleRate, BASS_SHELF_HZ, bass)
+        } else Biquad.IDENTITY
+        val trebleFilter = if (abs(treble) >= 0.001f) {
+            EqualizerMath.highShelf(sampleRate, TREBLE_SHELF_HZ, treble)
+        } else Biquad.IDENTITY
+        val vocalFilter = if (abs(vocal) >= 0.001f) {
+            EqualizerMath.peaking(sampleRate, VOCAL_CENTER_HZ, vocal, VOCAL_FILTER_Q)
+        } else Biquad.IDENTITY
 
         var maximumGainDb = 0.0
-        val logRange = ln(maxFrequency / minFrequency)
-        for (index in 0..HEADROOM_SCAN_POINTS) {
-            val frequency = minFrequency * exp(logRange * index / HEADROOM_SCAN_POINTS)
+        for (index in headroomCosOmega.indices) {
             var magnitude = 1.0
-            if (bassActive) magnitude *= bassCoefficient.magnitudeAt(sampleRate, frequency)
+            if (abs(bass) >= 0.001f) magnitude *= magnitudeAtHeadroomPoint(bassFilter, index)
             for (band in 0 until BAND_COUNT) {
-                if (activeBands[band]) {
-                    magnitude *= coefficients[band].magnitudeAt(sampleRate, frequency)
+                if (bandCoefficients[band] != Biquad.IDENTITY) {
+                    magnitude *= magnitudeAtHeadroomPoint(bandCoefficients[band], index)
                 }
             }
-            if (vocalActive) magnitude *= vocalCoefficient.magnitudeAt(sampleRate, frequency)
-            if (trebleActive) magnitude *= trebleCoefficient.magnitudeAt(sampleRate, frequency)
-
+            if (abs(vocal) >= 0.001f) magnitude *= magnitudeAtHeadroomPoint(vocalFilter, index)
+            if (abs(treble) >= 0.001f) magnitude *= magnitudeAtHeadroomPoint(trebleFilter, index)
             if (magnitude.isFinite() && magnitude > 0.0) {
                 val gainDb = 20.0 * log10(magnitude)
                 if (gainDb > maximumGainDb) maximumGainDb = gainDb

@@ -211,6 +211,21 @@ class TenBandEqualizerProcessorTest {
     }
 
     @Test
+    fun unsupportedFormatKeepsAutomaticHeadroomNeutralAfterSettingChanges() {
+        val processor = TenBandEqualizerProcessor()
+        val result = processor.configure(
+            AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT)
+        )
+        assertEquals(AudioProcessor.AudioFormat.NOT_SET, result)
+
+        processor.setBandGainDb(2, 12f)
+        processor.setBassDb(6f)
+
+        assertEquals(0f, processor.autoHeadroomDb, 0.0001f)
+        assertEquals(0f, processor.snapshot().calculatedAutoHeadroomDb, 0.0001f)
+    }
+
+    @Test
     fun unsupportedFormatReconfigurationClearsPreviousProcessingStatus() {
         val processor = TenBandEqualizerProcessor()
         processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
@@ -422,6 +437,28 @@ class TenBandEqualizerProcessorTest {
         processor.getOutput()
         assertEquals(0f, processor.autoHeadroomDb, 0.05f)
         assertEquals(0f, processor.effectivePreampDb, 0.05f)
+    }
+
+    @Test
+    fun automaticHeadroomIsPublishedWhenFilterSettingsChange() {
+        val processor = TenBandEqualizerProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+
+        processor.setBandGainDb(2, 8f)
+        processor.setBandGainDb(3, 6f)
+        processor.setBassDb(4f)
+
+        val expectedHeadroom = processor.snapshot().calculatedAutoHeadroomDb
+        assertTrue("Headroom should be ready before the next PCM buffer", expectedHeadroom < -1f)
+        assertEquals(expectedHeadroom, processor.autoHeadroomDb, 0.0001f)
+
+        processor.setPreampDb(-6f)
+        assertEquals(
+            "Manual preamp changes must preserve the filter-response estimate",
+            expectedHeadroom,
+            processor.autoHeadroomDb,
+            0.0001f
+        )
     }
 
     @Test
