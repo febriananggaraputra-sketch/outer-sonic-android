@@ -73,6 +73,8 @@ import com.outersonic.app.audio.DeviceAudioProfileKey
 import com.outersonic.app.audio.DeviceAudioProfileRecommender
 import com.outersonic.app.audio.DeviceAudioProfileStore
 import com.outersonic.app.audio.EqualizerPreset
+import com.outersonic.app.audio.PresetAvailability
+import com.outersonic.app.audio.PresetTier
 import com.outersonic.app.audio.OuterSonicAudioEngine
 import com.outersonic.app.audio.OsVirtualSurroundProcessor
 import com.outersonic.app.audio.ParametricEqBand
