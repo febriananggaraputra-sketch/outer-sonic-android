@@ -69,6 +69,7 @@ import com.outersonic.app.audio.DeviceAudioProfileRecommender
 import com.outersonic.app.audio.DeviceAudioProfileStore
 import com.outersonic.app.audio.EqualizerPreset
 import com.outersonic.app.audio.OuterSonicAudioEngine
+import com.outersonic.app.audio.OsVirtualSurroundProcessor
 import com.outersonic.app.audio.TenBandEqualizerProcessor
 import com.outersonic.app.device.OutputDevice
 import com.outersonic.app.player.OuterSonicPlaybackService
@@ -110,7 +111,14 @@ fun InternalPlayerScreen(
     var streamUrl by remember { mutableStateOf("") }
     var streamValidationError by remember { mutableStateOf<String?>(null) }
     var equalizerProcessor by remember { mutableStateOf<TenBandEqualizerProcessor?>(null) }
+    var virtualSurroundProcessor by remember { mutableStateOf<OsVirtualSurroundProcessor?>(null) }
     var equalizerEnabled by remember { mutableStateOf(true) }
+    var surroundEnabled by remember { mutableStateOf(false) }
+    var surroundIntensityPercent by remember {
+        mutableFloatStateOf(OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT)
+    }
+    var surroundHasProcessedAudio by remember { mutableStateOf(false) }
+    var surroundSupportsStereoPcm by remember { mutableStateOf(false) }
     var equalizerGainsDb by remember { mutableStateOf(List(TenBandEqualizerProcessor.BAND_COUNT) { 0f }) }
     var bassDb by remember { mutableFloatStateOf(0f) }
     var trebleDb by remember { mutableFloatStateOf(0f) }
@@ -153,6 +161,11 @@ fun InternalPlayerScreen(
                     controller = controllerFuture.get()
                     connectionError = null
                     equalizerProcessor = OuterSonicAudioEngine.processor
+                    virtualSurroundProcessor = OuterSonicAudioEngine.virtualSurroundProcessor
+                    virtualSurroundProcessor?.snapshot()?.let { settings ->
+                        surroundEnabled = settings.enabled
+                        surroundIntensityPercent = settings.intensityPercent
+                    }
                     equalizerProcessor?.snapshot()?.let { settings ->
                         equalizerEnabled = settings.enabled
                         equalizerGainsDb = settings.gainsDb
@@ -220,7 +233,7 @@ fun InternalPlayerScreen(
         }
     }
 
-    LaunchedEffect(controller, equalizerProcessor) {
+    LaunchedEffect(controller, equalizerProcessor, virtualSurroundProcessor) {
         val connectedController = controller ?: return@LaunchedEffect
         while (true) {
             if (!isSeeking) {
@@ -229,6 +242,8 @@ fun InternalPlayerScreen(
             val actualDuration = connectedController.duration
             durationMs = if (actualDuration == C.TIME_UNSET) 0L else actualDuration.coerceAtLeast(0L)
             dspHasProcessedAudio = equalizerProcessor?.hasProcessedAudio == true
+            surroundHasProcessedAudio = virtualSurroundProcessor?.hasProcessedAudio == true
+            surroundSupportsStereoPcm = virtualSurroundProcessor?.supportsCurrentPcmFormat == true
             routedOutputs = OuterSonicAudioEngine.routedOutputs
             delay(500L)
         }
@@ -416,6 +431,7 @@ fun InternalPlayerScreen(
                 val processor = equalizerProcessor
                 if (output != null && profile != null && processor != null) {
                     processor.applyDeviceProfile(profile)
+                    virtualSurroundProcessor?.applyDeviceProfile(profile)
                     profileStore.save(output, profile)
                     savedDeviceProfile = profile
                     processor.snapshot().let { settings ->
@@ -425,6 +441,10 @@ fun InternalPlayerScreen(
                         trebleDb = settings.trebleDb
                         vocalDb = settings.vocalDb
                     }
+                    virtualSurroundProcessor?.snapshot()?.let { settings ->
+                        surroundEnabled = settings.enabled
+                        surroundIntensityPercent = settings.intensityPercent
+                    }
                     lastAppliedProfileName = profile.name
                 }
             },
@@ -433,12 +453,17 @@ fun InternalPlayerScreen(
                 val processor = equalizerProcessor
                 if (profile != null && processor != null) {
                     processor.applyDeviceProfile(profile)
+                    virtualSurroundProcessor?.applyDeviceProfile(profile)
                     processor.snapshot().let { settings ->
                         equalizerEnabled = settings.enabled
                         equalizerGainsDb = settings.gainsDb
                         bassDb = settings.bassDb
                         trebleDb = settings.trebleDb
                         vocalDb = settings.vocalDb
+                    }
+                    virtualSurroundProcessor?.snapshot()?.let { settings ->
+                        surroundEnabled = settings.enabled
+                        surroundIntensityPercent = settings.intensityPercent
                     }
                     lastAppliedProfileName = profile.name
                 }
@@ -457,7 +482,9 @@ fun InternalPlayerScreen(
                         bassDb = settings.bassDb,
                         trebleDb = settings.trebleDb,
                         vocalDb = settings.vocalDb,
-                        enabled = settings.enabled
+                        enabled = settings.enabled,
+                        surroundEnabled = virtualSurroundProcessor?.snapshot()?.enabled ?: false,
+                        surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent ?: 40f
                     )
                     profileStore.save(output, customProfile)
                     savedDeviceProfile = customProfile
@@ -507,6 +534,24 @@ fun InternalPlayerScreen(
             onVocalChange = { value ->
                 equalizerProcessor?.setVocalDb(value)
                 vocalDb = equalizerProcessor?.snapshot()?.vocalDb ?: vocalDb
+            }
+        )
+
+        VirtualSurroundCard(
+            processorAvailable = virtualSurroundProcessor != null,
+            isPlaying = isPlaying,
+            enabled = surroundEnabled,
+            intensityPercent = surroundIntensityPercent,
+            hasProcessedAudio = surroundHasProcessedAudio,
+            supportsStereoPcm = surroundSupportsStereoPcm,
+            onEnabledChange = { enabled ->
+                virtualSurroundProcessor?.setEnabled(enabled)
+                surroundEnabled = enabled
+            },
+            onIntensityChange = { value ->
+                virtualSurroundProcessor?.setIntensityPercent(value)
+                surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent
+                    ?: surroundIntensityPercent
             }
         )
 
@@ -896,6 +941,99 @@ private fun AiPickupCard(
                     style = MaterialTheme.typography.labelSmall
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun VirtualSurroundCard(
+    processorAvailable: Boolean,
+    isPlaying: Boolean,
+    enabled: Boolean,
+    intensityPercent: Float,
+    hasProcessedAudio: Boolean,
+    supportsStereoPcm: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    onIntensityChange: (Float) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        "OS VIRTUAL SURROUND",
+                        color = SonicColors.electricCyan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.3.sp
+                    )
+                    Text(
+                        "Stereo spatial processor",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                androidx.compose.material3.Switch(
+                    checked = enabled,
+                    onCheckedChange = onEnabledChange,
+                    enabled = processorAvailable
+                )
+            }
+
+            Text(
+                "Virtual stereo widening with a subtle 5 ms cross-channel reflection. " +
+                    "Designed for headphones and stereo playback; this version is not an HRTF renderer " +
+                    "or a 5.1-channel decoder.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("INTENSITY", color = SonicColors.textPrimary, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    "${intensityPercent.roundToInt()}%",
+                    color = SonicColors.electricCyan,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            Slider(
+                value = intensityPercent.coerceIn(0f, 100f),
+                onValueChange = onIntensityChange,
+                valueRange = 0f..100f,
+                steps = 9,
+                enabled = processorAvailable
+            )
+
+            Text(
+                when {
+                    !processorAvailable -> "Connecting to the audio engine…"
+                    !isPlaying -> "Start Internal Player playback to verify the stereo PCM processing path."
+                    !supportsStereoPcm -> "Waiting for stereo PCM16. Mono, multichannel, and compressed passthrough paths are bypassed."
+                    !hasProcessedAudio -> "Stereo PCM16 is configured; waiting for audio frames."
+                    enabled -> "Active: OS Virtual Surround has received stereo PCM16 frames."
+                    else -> "Stereo PCM16 has reached the processor; Virtual Surround is currently bypassed."
+                },
+                color = if (enabled && hasProcessedAudio && supportsStereoPcm) {
+                    SonicColors.turquoise
+                } else {
+                    SonicColors.textSecondary
+                },
+                style = MaterialTheme.typography.labelSmall
+            )
         }
     }
 }

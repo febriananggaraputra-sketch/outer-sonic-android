@@ -70,6 +70,8 @@ class DeviceAudioProfileStore(context: Context) {
         return JSONObject().apply {
             put("schemaVersion", SCHEMA_VERSION)
             put("enabled", profile.enabled)
+            put("surroundEnabled", profile.surroundEnabled)
+            put("surroundIntensityPercent", profile.surroundIntensityPercent.coerceIn(0f, 100f))
             put("id", profile.id)
             put("name", profile.name)
             put("description", profile.description)
@@ -84,7 +86,7 @@ class DeviceAudioProfileStore(context: Context) {
     private fun decode(encoded: String): DeviceAudioProfile? = runCatching {
         val json = JSONObject(encoded)
         val version = json.optInt("schemaVersion", -1)
-        require(version == SCHEMA_VERSION) { "Unsupported device profile schema: $version" }
+        require(version in 1..SCHEMA_VERSION) { "Unsupported device profile schema: $version" }
 
         val gains = json.getJSONArray("equalizerGainsDb")
         require(gains.length() == EQUALIZER_BAND_COUNT) { "Invalid equalizer band count" }
@@ -110,13 +112,18 @@ class DeviceAudioProfileStore(context: Context) {
                 TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB,
                 TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB
             ),
-            enabled = json.optBoolean("enabled", true)
+            enabled = json.optBoolean("enabled", true),
+            surroundEnabled = json.optBoolean("surroundEnabled", false),
+            surroundIntensityPercent = json.optDouble(
+                "surroundIntensityPercent",
+                OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT.toDouble()
+            ).toFloat().coerceIn(0f, 100f)
         )
     }.getOrNull()
 
     companion object {
         private const val PREFERENCES_NAME = "outer_sonic_device_audio_profiles"
-        private const val SCHEMA_VERSION = 1
+        private const val SCHEMA_VERSION = 2
         private const val EQUALIZER_BAND_COUNT = 10
     }
 }

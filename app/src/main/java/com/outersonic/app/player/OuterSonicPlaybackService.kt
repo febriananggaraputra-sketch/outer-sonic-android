@@ -22,6 +22,7 @@ import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.outersonic.app.audio.OuterSonicAudioEngine
+import com.outersonic.app.audio.OsVirtualSurroundProcessor
 import com.outersonic.app.audio.TenBandEqualizerProcessor
 import com.outersonic.app.device.OutputDevice
 import com.outersonic.app.device.OutputDeviceKindMapper
@@ -38,14 +39,18 @@ class OuterSonicPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var equalizerProcessor: TenBandEqualizerProcessor? = null
+    private var virtualSurroundProcessor: OsVirtualSurroundProcessor? = null
 
     override fun onCreate() {
         super.onCreate()
         OuterSonicAudioEngine.updateRoutedOutputs(null)
 
         val processor = TenBandEqualizerProcessor()
+        val surroundProcessor = OsVirtualSurroundProcessor()
         equalizerProcessor = processor
+        virtualSurroundProcessor = surroundProcessor
         OuterSonicAudioEngine.attach(processor)
+        OuterSonicAudioEngine.attachVirtualSurround(surroundProcessor)
 
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -59,7 +64,7 @@ class OuterSonicPlaybackService : MediaSessionService() {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(false)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                    .setAudioProcessors(arrayOf(processor))
+                    .setAudioProcessors(arrayOf(processor, surroundProcessor))
                     .setAudioOutputProvider(outputProvider)
                     .build()
             }
@@ -84,8 +89,10 @@ class OuterSonicPlaybackService : MediaSessionService() {
         }
         mediaSession = null
         OuterSonicAudioEngine.detach(equalizerProcessor)
+        OuterSonicAudioEngine.detachVirtualSurround(virtualSurroundProcessor)
         OuterSonicAudioEngine.updateRoutedOutputs(null)
         equalizerProcessor = null
+        virtualSurroundProcessor = null
         super.onDestroy()
     }
 }

@@ -400,6 +400,10 @@ object OuterSonicAudioEngine {
     var routedOutputs: List<OutputDevice>? = null
         private set
 
+    @Volatile
+    var virtualSurroundProcessor: OsVirtualSurroundProcessor? = null
+        private set
+
     fun updateRoutedOutputs(outputs: List<OutputDevice>?) {
         routedOutputs = outputs?.toList()
     }
@@ -410,5 +414,13 @@ object OuterSonicAudioEngine {
 
     fun detach(processor: TenBandEqualizerProcessor?) {
         if (this.processor === processor) this.processor = null
+    }
+
+    fun attachVirtualSurround(processor: OsVirtualSurroundProcessor) {
+        virtualSurroundProcessor = processor
+    }
+
+    fun detachVirtualSurround(processor: OsVirtualSurroundProcessor?) {
+        if (virtualSurroundProcessor === processor) virtualSurroundProcessor = null
     }
 }

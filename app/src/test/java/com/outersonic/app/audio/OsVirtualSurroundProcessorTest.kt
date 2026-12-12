@@ -1,0 +1,103 @@
+package com.outersonic.app.audio
+
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@UnstableApi
+class OsVirtualSurroundProcessorTest {
+
+    @Test
+    fun bypassPreservesStereoPcmExactly() {
+        val processor = configuredProcessor(enabled = false)
+        val expected = shortArrayOf(0, 1, -1, 4_000, -4_000, 20_000, -20_000, 12_345)
+        val input = ByteBuffer.allocateDirect(expected.size * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        expected.forEach(input::putShort)
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val actual = ShortArray(expected.size) { output.short }
+
+        assertTrue(expected.contentEquals(actual))
+        assertTrue(processor.hasProcessedAudio)
+    }
+
+    @Test
+    fun fullIntensityWidensAnAntiPhaseStereoSignal() {
+        val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+        val input = ByteBuffer.allocateDirect(64 * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(64) {
+            input.putShort(10_000.toShort())
+            input.putShort((-10_000).toShort())
+        }
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val firstLeft = output.short.toInt()
+
+        assertTrue("Expected the stereo side component to widen", firstLeft > 10_000)
+        assertTrue(processor.processedFrameCount >= 64L)
+    }
+
+    @Test
+    fun monoPcmIsNotAdvertisedAsSupported() {
+        val processor = OsVirtualSurroundProcessor()
+        val result = processor.configure(
+            AudioProcessor.AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT)
+        )
+
+        assertEquals(AudioProcessor.AudioFormat.NOT_SET, result)
+        assertFalse(processor.supportsCurrentPcmFormat)
+    }
+
+    @Test
+    fun intensityIsClampedToSupportedRange() {
+        val processor = OsVirtualSurroundProcessor()
+        processor.setIntensityPercent(150f)
+        assertEquals(100f, processor.snapshot().intensityPercent)
+
+        processor.setIntensityPercent(-10f)
+        assertEquals(0f, processor.snapshot().intensityPercent)
+    }
+
+    @Test
+    fun outputRemainsWithinPcm16RangeAtMaximumLevel() {
+        val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+        val input = ByteBuffer.allocateDirect(32 * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(32) {
+            input.putShort(32_000.toShort())
+            input.putShort((-32_000).toShort())
+        }
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        while (output.remaining() >= Short.SIZE_BYTES) {
+            val sample = output.short.toInt()
+            assertTrue(sample in Short.MIN_VALUE.toInt()..Short.MAX_VALUE.toInt())
+        }
+    }
+
+    private fun configuredProcessor(
+        enabled: Boolean,
+        intensityPercent: Float = OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT
+    ): OsVirtualSurroundProcessor {
+        val processor = OsVirtualSurroundProcessor()
+        processor.setEnabled(enabled)
+        processor.setIntensityPercent(intensityPercent)
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        return processor
+    }
+}

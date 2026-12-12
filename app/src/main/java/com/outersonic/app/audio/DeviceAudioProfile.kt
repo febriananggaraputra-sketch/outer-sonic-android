@@ -18,7 +18,9 @@ data class DeviceAudioProfile(
     val bassDb: Float,
     val trebleDb: Float,
     val vocalDb: Float,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val surroundEnabled: Boolean = false,
+    val surroundIntensityPercent: Float = 40f
 )
 
 object DeviceAudioProfileRecommender {

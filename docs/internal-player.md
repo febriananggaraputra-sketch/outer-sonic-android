@@ -105,3 +105,15 @@ The route API is intended to identify the current routing of the playing `AudioT
 
 - A route-owner token prevents delayed callbacks from a released AudioTrack from clearing or replacing the route published by a newer track.
 - Pure unit tests cover matching independent of transient Android device ID, and safe handling of multiple routes, duplicate inventory matches, and missing matches.
+
+
+## Stage 9 — OS Virtual Surround v1
+
+- A dedicated Media3 `BaseAudioProcessor` is inserted after the 10-band EQ in the Internal Player's PCM processor chain.
+- The first implementation is a conservative stereo virtualizer: mid/side widening, low-level cross-channel mixing, and a short (5 ms) early reflection.
+- The effect is opt-in and has an independent 0–100% intensity control. It is not coupled to the EQ master switch.
+- Only interleaved stereo PCM16 is processed. Mono, multichannel, unsupported encodings, and encoded passthrough are left to Media3's normal bypass path.
+- The UI reports the processor as active only after stereo PCM16 frames reach it.
+- Device profiles now store the surround toggle and intensity. Profile schema v2 still reads existing v1 profiles; older profiles load with surround disabled.
+- This version is stereo virtualization, not HRTF/binaural rendering, head tracking, or a 5.1-channel decoder. Physical listening tests are required before tuning the default intensity or claiming device-specific quality.
+- Unit tests cover bit-exact bypass, stereo side widening, mono bypass, intensity bounds, and PCM16 output safety.

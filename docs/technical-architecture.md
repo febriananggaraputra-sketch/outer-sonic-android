@@ -198,3 +198,8 @@ Decisions to document as ADRs before implementation:
 - Cloud/backend provider and data regions.
 - Billing and entitlement implementation.
 - External-app compatibility adapter design.
+
+
+## 11. OS Virtual Surround v1 boundary
+
+The first implementation is limited to the Internal Player's interleaved stereo PCM16 path. It uses bounded mid/side width with low-level cross-channel early reflection. It does not synthesize a discrete 5.1 layout, perform HRTF convolution, use head tracking, or claim Dolby processing. Mono, multichannel, unsupported PCM formats, and encoded passthrough remain on the normal unprocessed path. The feature is opt-in, with active status reported only after frames reach the processor. Further HRTF or room-modeling work requires listening evaluation, latency checks, and device-specific validation.
