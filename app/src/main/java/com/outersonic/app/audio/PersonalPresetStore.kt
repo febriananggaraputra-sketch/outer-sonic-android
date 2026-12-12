@@ -90,10 +90,30 @@ data class PersonalAudioPreset(
  * It never exports settings or syncs them to a remote service. Writes use a
  * single JSON document in SharedPreferences and validate every loaded value.
  */
+internal interface PersonalPresetPreferences {
+    fun readString(key: String): String?
+    fun writeString(key: String, value: String)
+}
+
 @UnstableApi
-class PersonalPresetStore(context: Context) {
-    private val preferences: SharedPreferences = context.applicationContext
-        .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+class PersonalPresetStore internal constructor(
+    private val preferences: PersonalPresetPreferences
+) {
+    constructor(context: Context) : this(
+        SharedPreferencesPresetPreferences(
+            context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+        )
+    )
+
+    private class SharedPreferencesPresetPreferences(
+        private val delegate: SharedPreferences
+    ) : PersonalPresetPreferences {
+        override fun readString(key: String): String? = delegate.getString(key, null)
+
+        override fun writeString(key: String, value: String) {
+            delegate.edit().putString(key, value).apply()
+        }
+    }
 
     fun loadAll(): List<PersonalAudioPreset> = readAll()
         .sortedWith(compareByDescending<PersonalAudioPreset> { it.isFavorite }
@@ -192,7 +212,7 @@ class PersonalPresetStore(context: Context) {
     }
 
     private fun readAll(): List<PersonalAudioPreset> {
-        val stored = preferences.getString(KEY_PRESETS, null) ?: return emptyList()
+        val stored = preferences.readString(KEY_PRESETS) ?: return emptyList()
         return runCatching {
             val array = JSONArray(stored)
             buildList {
@@ -208,7 +228,7 @@ class PersonalPresetStore(context: Context) {
     private fun writeAll(presets: List<PersonalAudioPreset>) {
         val array = JSONArray()
         presets.take(MAX_PRESETS).forEach { preset -> array.put(encode(preset)) }
-        preferences.edit().putString(KEY_PRESETS, array.toString()).apply()
+        preferences.writeString(KEY_PRESETS, array.toString())
     }
 
     private fun encode(preset: PersonalAudioPreset): JSONObject {

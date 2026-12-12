@@ -25,6 +25,7 @@ The Android application currently contains:
 - Five-band PEQ (PEAK, LOW SHELF, HIGH SHELF) with frequency, Q/shelf slope, gain, smoothing, and combined auto-headroom.
 - Separate low-shelf Bass Booster, 2.5 kHz Vocal Enhancement, and high-shelf Treble Enhancement.
 - Preset Studio catalogue: 12 original Free presets and 12 Premium previews with tier, category, required-module, availability, version, and validation metadata. Premium entries remain locked until billing exists.
+- Personal Presets: save, apply, rename, duplicate, favorite, categorize, and delete up to 50 local presets containing the complete Internal Player EQ/tone/preamp/headroom/PEQ state. Cloud sync and import/export remain planned.
 - Bypass and output soft-clipping protection in the PCM chain.
 - AI Pickup v1: a deterministic, on-device device-category recommendation engine using Android-reported output type and product name.
 - Local per-output profile storage for recommended or custom EQ/tone settings, including master bypass state.
@@ -39,7 +40,6 @@ AI Pickup profiles are conservative starting curves, not measured calibration. F
 - Broad PCM encoding support and performance profiling.
 - Adaptive Integration for compatible external audio sessions; the current route observer is limited to Outer Sonic's own Internal Player.
 - Physical listening and routing validation of OS Virtual Surround across supported output devices; HRTF/binaural processing, head tracking, and true multichannel rendering are not implemented.
-- Personal presets can now be saved locally, applied, renamed, duplicated, favorited, categorized, and deleted. Cloud sync and import/export remain planned.
 - Cloud sync, accounts, subscriptions, and premium entitlements.
 - Signed release APK/AAB and release validation.
 

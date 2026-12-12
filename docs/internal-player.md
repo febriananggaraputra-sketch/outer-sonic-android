@@ -145,4 +145,5 @@ The route API is intended to identify the current routing of the playing `AudioT
 - Storage is app-private SharedPreferences with a versioned JSON document; it is offline-first and limited to 50 local presets.
 - Users can save the current sound, apply a saved preset, rename, duplicate, favorite, categorize, and delete.
 - Values are sanitized to DSP bounds on save/load/apply. Personal presets are not device-calibration profiles and do not include OS ULTRA spatial state.
+- Unit tests cover store CRUD and JSON round-trip using an in-memory preferences adapter, alongside settings sanitization and processor-snapshot round-trip. The actual Android SharedPreferences adapter still needs real-device persistence smoke testing.
 - Cloud sync, account backup, and import/export are not implemented in this increment.

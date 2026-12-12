@@ -51,7 +51,7 @@
 
 Every built-in entry carries a stable ID, tier, category, required DSP modules, availability state, version, and validation status. Current built-in vectors are marked “Candidate · not measured”. Automated tests validate vector shape, finite values, DSP bounds, unique IDs/labels, tier counts, and that Premium, Planned, and Personal-only entries cannot be selected through the current built-in preset processor.
 
-Personal preset unit tests cover settings sanitization and round-tripping the complete settings snapshot to processor settings. Direct Android SharedPreferences persistence and CRUD behavior still need dedicated instrumentation-level coverage; the current unit tests do not claim to verify storage behavior on a physical Android runtime.
+Unit tests cover Personal Preset CRUD and JSON encode/decode through an in-memory preferences adapter, plus settings sanitization and processor-snapshot round-trip. These tests exercise the store's persistence logic, not Android's actual SharedPreferences implementation; real-device persistence still needs a dedicated Android runtime smoke test.
 
 Automatic headroom remains part of the existing DSP chain when an eligible preset is applied. A successful CI run verifies only the configured build, lint, unit-test, and debug APK assembly tasks; it does not prove acoustic quality or output-device correction.
 
@@ -60,5 +60,5 @@ Automatic headroom remains part of the existing DSP chain when an eligible prese
 - Cloud sync and account backup for personal presets.
 - Import/export with schema validation.
 - Play Billing entitlement, purchase, and purchase restoration.
-- Dedicated instrumentation tests for SharedPreferences persistence and CRUD behavior.
+- On-device or instrumentation smoke tests for the Android SharedPreferences adapter and persistence across app restarts.
 - Measured combined-response reports and level-matched listening validation before preset recipes are marketed as tested.
