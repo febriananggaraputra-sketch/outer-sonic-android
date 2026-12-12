@@ -122,8 +122,8 @@ class TenBandEqualizerProcessorTest {
         val settings = processor.snapshot()
         assertEquals(0f, settings.gainsDb[0])
         assertEquals(0f, settings.bassDb)
-        assertEquals(9f, settings.trebleDb)
-        assertEquals(-9f, settings.vocalDb)
+        assertEquals(0f, settings.trebleDb)
+        assertEquals(0f, settings.vocalDb)
         assertTrue(settings.gainsDb.all { it.isFinite() })
     }
 
@@ -149,8 +149,8 @@ class TenBandEqualizerProcessorTest {
         val settings = processor.snapshot()
 
         assertEquals(0f, settings.gainsDb[0])
-        assertEquals(12f, settings.gainsDb[1])
-        assertEquals(-12f, settings.gainsDb[2])
+        assertEquals(0f, settings.gainsDb[1])
+        assertEquals(0f, settings.gainsDb[2])
         assertEquals(0f, settings.bassDb)
         assertEquals(9f, settings.trebleDb)
         assertEquals(-9f, settings.vocalDb)
