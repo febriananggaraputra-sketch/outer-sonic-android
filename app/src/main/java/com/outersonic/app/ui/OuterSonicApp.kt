@@ -1,6 +1,7 @@
 package com.outersonic.app.ui
 
 import androidx.media3.common.util.UnstableApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.outersonic.app.R
 import com.outersonic.app.device.AndroidOutputDeviceReader
 import com.outersonic.app.device.OutputDevice
 import com.outersonic.app.feature.player.InternalPlayerScreen
@@ -207,7 +209,13 @@ private fun BrandHeader() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        FrequencyAccent()
+        Image(
+            painter = painterResource(id = R.drawable.outer_sonic_logo),
+            contentDescription = "Outer Sonic logo",
+            modifier = Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+        )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = "OUTER SONIC",
@@ -236,30 +244,6 @@ private fun BrandHeader() {
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun FrequencyAccent() {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(SonicColors.surfaceElevated)
-            .padding(horizontal = 9.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        listOf(10.dp, 19.dp, 28.dp, 19.dp, 12.dp).forEachIndexed { index, height ->
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(height)
-                    .clip(CircleShape)
-                    .background(
-                        if (index == 2) SonicColors.ice else SonicColors.electricCyan
-                    )
             )
         }
     }

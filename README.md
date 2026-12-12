@@ -16,6 +16,7 @@
 The Android application currently contains:
 
 - Jetpack Compose app shell, Home, Player, and Device Center navigation.
+- Approved Outer Sonic logo packaged as the Android adaptive launcher icon and Home brand mark.
 - Android output inventory using `AudioManager`, with automatic refresh when Android reports output endpoints added or removed.
 - Internal Player route observation from the `AudioTrack` created by Media3, including routing-change callbacks and the route reported during playback.
 - Media3 Internal Player for supported local audio/video and compatible direct media URLs.
