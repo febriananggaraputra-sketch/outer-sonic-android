@@ -46,7 +46,7 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 - AI Pickup v1 local profile recommender.
 - Profile persistence, custom profiles, and route-change handling.
 
-**Status:** Android output inventory and conservative on-device recommendations are implemented in progress. The user chooses an output reported by Android and applies the recommended curve to Internal Player. Persistence and route-change automation remain.
+**Status:** Android output inventory, conservative on-device recommendations, local per-output profile persistence, and AudioTrack route observation are implemented in the active feature branch. When one available output uniquely matches the reported AudioTrack route, AI Pickup selects that output as its recommendation target; it does not automatically apply a profile. Personal Presets also support local save/apply/rename/duplicate/favorite/categorize/delete (up to 50 entries). Real Android SharedPreferences persistence and physical route/profile behavior still need device smoke testing.
 
 **Exit criteria**
 - Presets persist and restore correctly.
@@ -54,6 +54,12 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 - Recommendations identify the metadata used and disclose uncertainty.
 - No unsupported acoustic calibration claims.
 - Physical tests include phone speaker, wired headphones, Bluetooth earbuds/TWS (including AirPods Pro), Bluetooth speakers, and USB DAC.
+
+## Cross-cutting UX track — Sound Studio workspaces (Issue #7)
+
+**Status:** The Internal Player screen now has four focused in-screen workspaces: Player, Sound, Presets, and Tools. Each workspace groups the controls that belong together, and the 48 dp navigation buttons keep the sections directly reachable. Playback, Media3 observation, and parent-level DSP state remain alive while switching workspaces.
+
+**Still required:** dedicated Compose navigation/UI journey tests, TalkBack and dynamic-type checks, landscape/compact-screen validation, and performance/accessibility checks in CI. This UI milestone is not a release gate pass and does not replace physical audio/device testing.
 
 ## Stage 5 — Adaptive Integration
 **Deliverables**

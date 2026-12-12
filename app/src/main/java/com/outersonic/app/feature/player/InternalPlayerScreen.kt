@@ -95,6 +95,13 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
+private enum class StudioSection(val label: String) {
+    PLAYER("PLAY"),
+    SOUND("SOUND"),
+    PRESETS("PRESETS"),
+    TOOLS("TOOLS")
+}
+
 @UnstableApi
 @Composable
 fun InternalPlayerScreen(
@@ -148,6 +155,7 @@ fun InternalPlayerScreen(
     var autoHeadroomEnabled by remember { mutableStateOf(true) }
     var effectivePreampDb by remember { mutableFloatStateOf(0f) }
     var limiterGainReductionDb by remember { mutableFloatStateOf(0f) }
+    var selectedStudioSection by remember { mutableStateOf(StudioSection.PLAYER) }
     var selectedOutputKey by remember {
         mutableStateOf(outputs.firstOrNull()?.let(DeviceAudioProfileKey::forOutput))
     }
@@ -328,468 +336,552 @@ fun InternalPlayerScreen(
 
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(
-                text = "INTERNAL PLAYER",
+                text = "SOUND WORKSPACE",
                 color = SonicColors.turquoise,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.7.sp
             )
             Text(
-                text = "Your media, one player.",
+                text = "Your sound, organized.",
                 color = SonicColors.textPrimary,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Local audio, video, and compatible direct streams.",
+                text = "Choose a focused workspace for playback, EQ, presets, or device tools.",
                 color = SonicColors.textSecondary,
                 style = MaterialTheme.typography.bodySmall
             )
         }
 
-        if (hasVideoTrack && controller != null) {
-            AndroidView(
-                factory = { viewContext ->
-                    PlayerView(viewContext).apply {
-                        useController = false
-                        player = controller
+        StudioSectionNavigation(
+            selected = selectedStudioSection,
+            onSelected = { selectedStudioSection = it }
+        )
+
+
+        when (selectedStudioSection) {
+            StudioSection.PLAYER -> {
+            if (hasVideoTrack && controller != null) {
+                AndroidView(
+                    factory = { viewContext ->
+                        PlayerView(viewContext).apply {
+                            useController = false
+                            player = controller
+                        }
+                    },
+                    update = { playerView ->
+                        playerView.player = controller
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(205.dp)
+                )
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "NOW PLAYING",
+                        color = SonicColors.electricCyan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.4.sp
+                    )
+                    Text(
+                        text = currentTitle,
+                        color = SonicColors.textPrimary,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (controller == null) {
+                        Text(
+                            text = connectionError ?: "Connecting to playback service…",
+                            color = SonicColors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        Slider(
+                            value = if (isSeeking) seekPreviewMs else currentPositionMs.toFloat(),
+                            onValueChange = { value ->
+                                isSeeking = true
+                                seekPreviewMs = value
+                            },
+                            onValueChangeFinished = {
+                                controller?.seekTo(seekPreviewMs.toLong())
+                                currentPositionMs = seekPreviewMs.toLong()
+                                isSeeking = false
+                            },
+                            valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                            enabled = durationMs > 0L
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(formatTime(currentPositionMs), color = SonicColors.textSecondary, fontSize = 11.sp)
+                            Text(formatTime(durationMs), color = SonicColors.textSecondary, fontSize = 11.sp)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            TextButton(
+                                onClick = { controller?.seekToPreviousMediaItem() },
+                                enabled = controller?.hasPreviousMediaItem() == true
+                            ) { Text("PREV", color = SonicColors.textPrimary) }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Button(
+                                onClick = {
+                                    controller?.let { player ->
+                                        if (player.isPlaying) player.pause() else player.play()
+                                    }
+                                },
+                                enabled = controller != null,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SonicColors.electricCyan,
+                                    contentColor = SonicColors.background
+                                )
+                            ) {
+                                Text(if (isPlaying) "PAUSE" else "PLAY", fontWeight = FontWeight.Bold)
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            TextButton(
+                                onClick = { controller?.seekToNextMediaItem() },
+                                enabled = controller?.hasNextMediaItem() == true
+                            ) { Text("NEXT", color = SonicColors.textPrimary) }
+                        }
                     }
+                }
+            }
+
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = { audioPicker.launch(arrayOf("audio/*")) },
+                    enabled = controller != null,
+                    modifier = Modifier.weight(1f).height(50.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SonicColors.electricCyan,
+                        contentColor = SonicColors.background
+                    ),
+                    shape = RoundedCornerShape(15.dp)
+                ) {
+                    Text("Open audio", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = { videoPicker.launch(arrayOf("video/*")) },
+                    enabled = controller != null,
+                    modifier = Modifier.weight(1f).height(50.dp),
+                    shape = RoundedCornerShape(15.dp)
+                ) {
+                    Text("Open video", color = SonicColors.electricCyan, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    streamValidationError = null
+                    streamUrl = ""
+                    showStreamDialog = true
                 },
-                update = { playerView ->
-                    playerView.player = controller
-                },
+                enabled = controller != null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(205.dp)
-            )
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .height(50.dp),
+                shape = RoundedCornerShape(15.dp)
             ) {
-                Text(
-                    text = "NOW PLAYING",
-                    color = SonicColors.electricCyan,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.4.sp
-                )
-                Text(
-                    text = currentTitle,
-                    color = SonicColors.textPrimary,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (controller == null) {
+                Text("Play direct HTTPS stream", color = SonicColors.electricCyan, fontWeight = FontWeight.Bold)
+            }
+
+            playbackError?.let { error ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = SonicColors.surface),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
                     Text(
-                        text = connectionError ?: "Connecting to playback service…",
+                        text = "Playback error: $error",
+                        modifier = Modifier.padding(14.dp),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = SonicColors.surface),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(15.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("PLAYBACK STATUS", color = SonicColors.turquoise, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Media3 playback service with audio focus and background media controls.",
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
-                } else {
-                    Slider(
-                        value = if (isSeeking) seekPreviewMs else currentPositionMs.toFloat(),
-                        onValueChange = { value ->
-                            isSeeking = true
-                            seekPreviewMs = value
+                    Text(
+                        text = when {
+                            equalizerProcessor == null -> "DSP / EQ: connecting to the audio engine."
+                            dspHasProcessedAudio && equalizerEnabled -> "DSP / EQ: the 10-band processor has received PCM audio."
+                            dspHasProcessedAudio -> "DSP: PCM path detected; the 10-band EQ is bypassed."
+                            isPlaying -> "DSP / EQ: waiting for supported PCM audio. Passthrough or unsupported formats may bypass EQ."
+                            else -> "DSP / EQ engine is attached. Start a track to verify live PCM processing."
                         },
-                        onValueChangeFinished = {
-                            controller?.seekTo(seekPreviewMs.toLong())
-                            currentPositionMs = seekPreviewMs.toLong()
-                            isSeeking = false
-                        },
-                        valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-                        enabled = durationMs > 0L
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(formatTime(currentPositionMs), color = SonicColors.textSecondary, fontSize = 11.sp)
-                        Text(formatTime(durationMs), color = SonicColors.textSecondary, fontSize = 11.sp)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        TextButton(
-                            onClick = { controller?.seekToPreviousMediaItem() },
-                            enabled = controller?.hasPreviousMediaItem() == true
-                        ) { Text("PREV", color = SonicColors.textPrimary) }
+                }
+            }
 
-                        Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Direct-stream support is for media URLs the player can access (progressive media, HLS, or DASH). It does not extract or bypass content from Spotify, YouTube, or other platform pages.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+            }
 
-                        Button(
-                            onClick = {
-                                controller?.let { player ->
-                                    if (player.isPlaying) player.pause() else player.play()
-                                }
+            StudioSection.SOUND -> {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SonicColors.surface)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            "DSP SIGNAL STATUS",
+                            color = SonicColors.turquoise,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp
+                        )
+                        Text(
+                            text = when {
+                                equalizerProcessor == null -> "Connecting to the Internal Player audio processor."
+                                dspHasProcessedAudio && equalizerEnabled ->
+                                    "Active: supported PCM audio has reached the EQ processing chain."
+                                dspHasProcessedAudio ->
+                                    "Supported PCM audio is reaching the processor; the EQ is currently bypassed."
+                                isPlaying ->
+                                    "Playback is active. Waiting for supported PCM16 frames; passthrough or unsupported formats may bypass DSP."
+                                else ->
+                                    "Start Internal Player playback to verify the live PCM16 processing path."
                             },
-                            enabled = controller != null,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SonicColors.electricCyan,
-                                contentColor = SonicColors.background
-                            )
-                        ) {
-                            Text(if (isPlaying) "PAUSE" else "PLAY", fontWeight = FontWeight.Bold)
+                            color = SonicColors.textPrimary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Sound processing applies to supported PCM16 playback in Outer Sonic's Internal Player only.",
+                            color = SonicColors.textSecondary,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        equalizerProcessor?.applyPreset(EqualizerPreset.FLAT_REFERENCE)
+                        equalizerProcessor?.snapshot()?.let { settings ->
+                            equalizerEnabled = settings.enabled
+                            equalizerGainsDb = settings.gainsDb
+                            parametricFilters = settings.parametricFilters
+                            bassDb = settings.bassDb
+                            trebleDb = settings.trebleDb
+                            vocalDb = settings.vocalDb
+                            preampDb = settings.preampDb
+                            autoHeadroomEnabled = settings.autoHeadroomEnabled
                         }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        TextButton(
-                            onClick = { controller?.seekToNextMediaItem() },
-                            enabled = controller?.hasNextMediaItem() == true
-                        ) { Text("NEXT", color = SonicColors.textPrimary) }
-                    }
-                }
-            }
-        }
-
-        ActiveOutputRouteCard(
-            isPlaying = isPlaying,
-            routedOutputs = routedOutputs
-        )
-
-        AiPickupCard(
-            outputs = outputs,
-            selectedOutput = selectedOutput,
-            recommendation = deviceRecommendation,
-            savedProfile = savedDeviceProfile,
-            processorAvailable = equalizerProcessor != null,
-            lastAppliedProfileName = lastAppliedProfileName,
-            onSelectOutput = { output ->
-                selectedOutputKey = DeviceAudioProfileKey.forOutput(output)
-                lastAppliedProfileName = null
-            },
-            onRefreshOutputs = onRefreshOutputs,
-            onApplyProfile = {
-                val output = selectedOutput
-                val profile = deviceRecommendation
-                val processor = equalizerProcessor
-                if (output != null && profile != null && processor != null) {
-                    processor.applyDeviceProfile(profile)
-                    virtualSurroundProcessor?.applyDeviceProfile(profile)
-                    profileStore.save(output, profile)
-                    savedDeviceProfile = profile
-                    processor.snapshot().let { settings ->
-                        equalizerEnabled = settings.enabled
-                        equalizerGainsDb = settings.gainsDb
-                        bassDb = settings.bassDb
-                        trebleDb = settings.trebleDb
-                        vocalDb = settings.vocalDb
-                        preampDb = settings.preampDb
-                        autoHeadroomEnabled = settings.autoHeadroomEnabled
-                        parametricFilters = settings.parametricFilters
-                    }
-                    virtualSurroundProcessor?.snapshot()?.let { settings ->
-                        surroundEnabled = settings.enabled
-                        surroundIntensityPercent = settings.intensityPercent
-                    }
-                    surroundHasAppliedEffect = false
-                    lastAppliedProfileName = profile.name
-                }
-            },
-            onApplySavedProfile = {
-                val profile = savedDeviceProfile
-                val processor = equalizerProcessor
-                if (profile != null && processor != null) {
-                    processor.applyDeviceProfile(profile)
-                    virtualSurroundProcessor?.applyDeviceProfile(profile)
-                    processor.snapshot().let { settings ->
-                        equalizerEnabled = settings.enabled
-                        equalizerGainsDb = settings.gainsDb
-                        bassDb = settings.bassDb
-                        trebleDb = settings.trebleDb
-                        vocalDb = settings.vocalDb
-                        preampDb = settings.preampDb
-                        autoHeadroomEnabled = settings.autoHeadroomEnabled
-                        parametricFilters = settings.parametricFilters
-                    }
-                    virtualSurroundProcessor?.snapshot()?.let { settings ->
-                        surroundEnabled = settings.enabled
-                        surroundIntensityPercent = settings.intensityPercent
-                    }
-                    surroundHasAppliedEffect = false
-                    lastAppliedProfileName = profile.name
-                }
-            },
-            onSaveCurrentProfile = {
-                val output = selectedOutput
-                val processor = equalizerProcessor
-                if (output != null && processor != null) {
-                    val settings = processor.snapshot()
-                    val customProfile = DeviceAudioProfile(
-                        id = "custom-" + DeviceAudioProfileKey.forOutput(output),
-                        name = "My Profile — " + output.name,
-                        description = "Your saved equalizer and tone-enhancer settings for this output.",
-                        reason = "Saved locally on this device. Android output name: " + output.name,
-                        equalizerGainsDb = settings.gainsDb,
-                        bassDb = settings.bassDb,
-                        trebleDb = settings.trebleDb,
-                        vocalDb = settings.vocalDb,
-                        preampDb = settings.preampDb,
-                        autoHeadroomEnabled = settings.autoHeadroomEnabled,
-                        parametricFilters = settings.parametricFilters,
-                        enabled = settings.enabled,
-                        surroundEnabled = virtualSurroundProcessor?.snapshot()?.enabled ?: false,
-                        surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent ?: 40f
-                    )
-                    profileStore.save(output, customProfile)
-                    savedDeviceProfile = customProfile
-                    lastAppliedProfileName = customProfile.name
-                }
-            }
-        )
-
-        PresetLibraryCard(
-            processorAvailable = equalizerProcessor != null,
-            gainsDb = equalizerGainsDb,
-            onPresetSelected = { preset ->
-                equalizerProcessor?.applyPreset(preset)
-                equalizerProcessor?.snapshot()?.let { settings ->
-                    equalizerEnabled = settings.enabled
-                    equalizerGainsDb = settings.gainsDb
-                    bassDb = settings.bassDb
-                    trebleDb = settings.trebleDb
-                    vocalDb = settings.vocalDb
-                    preampDb = settings.preampDb
-                    autoHeadroomEnabled = settings.autoHeadroomEnabled
-                    parametricFilters = settings.parametricFilters
-                }
-            }
-        )
-
-        PersonalPresetLibraryCard(
-            presets = personalPresets,
-            processorAvailable = equalizerProcessor != null,
-            message = personalPresetMessage,
-            onSaveCurrent = {
-                personalPresetNameDraft = "My Sound"
-                personalPresetCategoryDraft = PresetCategory.DAILY
-                personalPresetDialogError = null
-                showSavePersonalPresetDialog = true
-            },
-            onApply = { preset ->
-                equalizerProcessor?.applySettingsSnapshot(preset.settings.toProcessorSettings())
-                equalizerProcessor?.snapshot()?.let { settings ->
-                    equalizerEnabled = settings.enabled
-                    equalizerGainsDb = settings.gainsDb
-                    parametricFilters = settings.parametricFilters
-                    bassDb = settings.bassDb
-                    trebleDb = settings.trebleDb
-                    vocalDb = settings.vocalDb
-                    preampDb = settings.preampDb
-                    autoHeadroomEnabled = settings.autoHeadroomEnabled
-                }
-                personalPresetMessage = "Applied: ${preset.name}"
-            },
-            onFavorite = { preset ->
-                personalPresets = personalPresetStore.setFavorite(preset.id, !preset.isFavorite)
-                personalPresetMessage = if (preset.isFavorite) "Removed from favorites." else "Added to favorites."
-            },
-            onCategoryChange = { preset, category ->
-                personalPresets = personalPresetStore.updateCategory(preset.id, category)
-                personalPresetMessage = "Category updated."
-            },
-            onRename = { preset ->
-                presetToRename = preset
-                personalPresetNameDraft = preset.name
-                personalPresetDialogError = null
-                showRenamePersonalPresetDialog = true
-            },
-            onDuplicate = { preset ->
-                runCatching { personalPresetStore.duplicate(preset.id) }
-                    .onSuccess {
-                        personalPresets = personalPresetStore.loadAll()
-                        personalPresetMessage = "Preset duplicated."
-                    }
-                    .onFailure {
-                        personalPresetMessage = it.message ?: "Could not duplicate preset."
-                    }
-            },
-            onDelete = { preset -> presetToDelete = preset }
-        )
-
-        EqualizerCard(
-            processorAvailable = equalizerProcessor != null,
-            enabled = equalizerEnabled,
-            gainsDb = equalizerGainsDb,
-            onEnabledChange = { enabled ->
-                equalizerProcessor?.setEnabled(enabled)
-                equalizerEnabled = enabled
-            },
-            onGainChange = { index, gain ->
-                equalizerProcessor?.setBandGainDb(index, gain)
-                equalizerGainsDb = equalizerProcessor?.snapshot()?.gainsDb ?: equalizerGainsDb
-            }
-        )
-
-        ParametricEqCard(
-            processorAvailable = equalizerProcessor != null,
-            masterEnabled = equalizerEnabled,
-            filters = parametricFilters,
-            onFilterChange = { index, filter ->
-                equalizerProcessor?.setParametricFilter(index, filter)
-                parametricFilters = equalizerProcessor?.snapshot()?.parametricFilters ?: parametricFilters
-            }
-        )
-
-        PreampHeadroomCard(
-            processorAvailable = equalizerProcessor != null,
-            enabled = equalizerEnabled,
-            manualPreampDb = preampDb,
-            autoHeadroomEnabled = autoHeadroomEnabled,
-            effectivePreampDb = effectivePreampDb,
-            limiterGainReductionDb = limiterGainReductionDb,
-            onManualPreampChange = { value ->
-                equalizerProcessor?.setPreampDb(value)
-                preampDb = equalizerProcessor?.snapshot()?.preampDb ?: preampDb
-            },
-            onAutoHeadroomChange = { enabled ->
-                equalizerProcessor?.setAutoHeadroomEnabled(enabled)
-                autoHeadroomEnabled = equalizerProcessor?.snapshot()?.autoHeadroomEnabled ?: autoHeadroomEnabled
-            }
-        )
-
-        ToneEnhancerCard(
-            processorAvailable = equalizerProcessor != null,
-            enabled = equalizerEnabled,
-            bassDb = bassDb,
-            trebleDb = trebleDb,
-            vocalDb = vocalDb,
-            onBassChange = { value ->
-                equalizerProcessor?.setBassDb(value)
-                bassDb = equalizerProcessor?.snapshot()?.bassDb ?: bassDb
-            },
-            onTrebleChange = { value ->
-                equalizerProcessor?.setTrebleDb(value)
-                trebleDb = equalizerProcessor?.snapshot()?.trebleDb ?: trebleDb
-            },
-            onVocalChange = { value ->
-                equalizerProcessor?.setVocalDb(value)
-                vocalDb = equalizerProcessor?.snapshot()?.vocalDb ?: vocalDb
-            }
-        )
-
-        OsUltraCard(
-            processorAvailable = virtualSurroundProcessor != null,
-            isPlaying = isPlaying,
-            enabled = surroundEnabled,
-            intensityPercent = surroundIntensityPercent,
-            hasReceivedPcmAudio = surroundHasReceivedPcmAudio,
-            hasAppliedEffect = surroundHasAppliedEffect,
-            supportsStereoPcm = surroundSupportsStereoPcm,
-            onEnabledChange = { enabled ->
-                virtualSurroundProcessor?.setEnabled(enabled)
-                surroundEnabled = enabled
-                surroundHasAppliedEffect = false
-            },
-            onIntensityChange = { value ->
-                virtualSurroundProcessor?.setIntensityPercent(value)
-                surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent
-                    ?: surroundIntensityPercent
-                surroundHasAppliedEffect = false
-            }
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Button(
-                onClick = { audioPicker.launch(arrayOf("audio/*")) },
-                enabled = controller != null,
-                modifier = Modifier.weight(1f).height(50.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = SonicColors.electricCyan,
-                    contentColor = SonicColors.background
-                ),
-                shape = RoundedCornerShape(15.dp)
-            ) {
-                Text("Open audio", fontWeight = FontWeight.Bold)
-            }
-            OutlinedButton(
-                onClick = { videoPicker.launch(arrayOf("video/*")) },
-                enabled = controller != null,
-                modifier = Modifier.weight(1f).height(50.dp),
-                shape = RoundedCornerShape(15.dp)
-            ) {
-                Text("Open video", color = SonicColors.electricCyan, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        OutlinedButton(
-            onClick = {
-                streamValidationError = null
-                streamUrl = ""
-                showStreamDialog = true
-            },
-            enabled = controller != null,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(15.dp)
-        ) {
-            Text("Play direct HTTPS stream", color = SonicColors.electricCyan, fontWeight = FontWeight.Bold)
-        }
-
-        playbackError?.let { error ->
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SonicColors.surface),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Text(
-                    text = "Playback error: $error",
-                    modifier = Modifier.padding(14.dp),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = SonicColors.surface),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(15.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text("PLAYBACK STATUS", color = SonicColors.turquoise, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    text = "Media3 playback service with audio focus and background media controls.",
-                    color = SonicColors.textSecondary,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    text = when {
-                        equalizerProcessor == null -> "DSP / EQ: connecting to the audio engine."
-                        dspHasProcessedAudio && equalizerEnabled -> "DSP / EQ: the 10-band processor has received PCM audio."
-                        dspHasProcessedAudio -> "DSP: PCM path detected; the 10-band EQ is bypassed."
-                        isPlaying -> "DSP / EQ: waiting for supported PCM audio. Passthrough or unsupported formats may bypass EQ."
-                        else -> "DSP / EQ engine is attached. Start a track to verify live PCM processing."
                     },
-                    color = SonicColors.textSecondary,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                    enabled = equalizerProcessor != null,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("RESET EQ TO FLAT", fontWeight = FontWeight.Bold)
+                }
+            EqualizerCard(
+                processorAvailable = equalizerProcessor != null,
+                enabled = equalizerEnabled,
+                gainsDb = equalizerGainsDb,
+                onEnabledChange = { enabled ->
+                    equalizerProcessor?.setEnabled(enabled)
+                    equalizerEnabled = enabled
+                },
+                onGainChange = { index, gain ->
+                    equalizerProcessor?.setBandGainDb(index, gain)
+                    equalizerGainsDb = equalizerProcessor?.snapshot()?.gainsDb ?: equalizerGainsDb
+                }
+            )
+
+            ParametricEqCard(
+                processorAvailable = equalizerProcessor != null,
+                masterEnabled = equalizerEnabled,
+                filters = parametricFilters,
+                onFilterChange = { index, filter ->
+                    equalizerProcessor?.setParametricFilter(index, filter)
+                    parametricFilters = equalizerProcessor?.snapshot()?.parametricFilters ?: parametricFilters
+                }
+            )
+
+            PreampHeadroomCard(
+                processorAvailable = equalizerProcessor != null,
+                enabled = equalizerEnabled,
+                manualPreampDb = preampDb,
+                autoHeadroomEnabled = autoHeadroomEnabled,
+                effectivePreampDb = effectivePreampDb,
+                limiterGainReductionDb = limiterGainReductionDb,
+                onManualPreampChange = { value ->
+                    equalizerProcessor?.setPreampDb(value)
+                    preampDb = equalizerProcessor?.snapshot()?.preampDb ?: preampDb
+                },
+                onAutoHeadroomChange = { enabled ->
+                    equalizerProcessor?.setAutoHeadroomEnabled(enabled)
+                    autoHeadroomEnabled = equalizerProcessor?.snapshot()?.autoHeadroomEnabled ?: autoHeadroomEnabled
+                }
+            )
+
+            ToneEnhancerCard(
+                processorAvailable = equalizerProcessor != null,
+                enabled = equalizerEnabled,
+                bassDb = bassDb,
+                trebleDb = trebleDb,
+                vocalDb = vocalDb,
+                onBassChange = { value ->
+                    equalizerProcessor?.setBassDb(value)
+                    bassDb = equalizerProcessor?.snapshot()?.bassDb ?: bassDb
+                },
+                onTrebleChange = { value ->
+                    equalizerProcessor?.setTrebleDb(value)
+                    trebleDb = equalizerProcessor?.snapshot()?.trebleDb ?: trebleDb
+                },
+                onVocalChange = { value ->
+                    equalizerProcessor?.setVocalDb(value)
+                    vocalDb = equalizerProcessor?.snapshot()?.vocalDb ?: vocalDb
+                }
+            )
+
+
+            }
+
+            StudioSection.PRESETS -> {
+            PresetLibraryCard(
+                processorAvailable = equalizerProcessor != null,
+                gainsDb = equalizerGainsDb,
+                onPresetSelected = { preset ->
+                    equalizerProcessor?.applyPreset(preset)
+                    equalizerProcessor?.snapshot()?.let { settings ->
+                        equalizerEnabled = settings.enabled
+                        equalizerGainsDb = settings.gainsDb
+                        bassDb = settings.bassDb
+                        trebleDb = settings.trebleDb
+                        vocalDb = settings.vocalDb
+                        preampDb = settings.preampDb
+                        autoHeadroomEnabled = settings.autoHeadroomEnabled
+                        parametricFilters = settings.parametricFilters
+                    }
+                }
+            )
+
+            PersonalPresetLibraryCard(
+                presets = personalPresets,
+                processorAvailable = equalizerProcessor != null,
+                message = personalPresetMessage,
+                onSaveCurrent = {
+                    personalPresetNameDraft = "My Sound"
+                    personalPresetCategoryDraft = PresetCategory.DAILY
+                    personalPresetDialogError = null
+                    showSavePersonalPresetDialog = true
+                },
+                onApply = { preset ->
+                    equalizerProcessor?.applySettingsSnapshot(preset.settings.toProcessorSettings())
+                    equalizerProcessor?.snapshot()?.let { settings ->
+                        equalizerEnabled = settings.enabled
+                        equalizerGainsDb = settings.gainsDb
+                        parametricFilters = settings.parametricFilters
+                        bassDb = settings.bassDb
+                        trebleDb = settings.trebleDb
+                        vocalDb = settings.vocalDb
+                        preampDb = settings.preampDb
+                        autoHeadroomEnabled = settings.autoHeadroomEnabled
+                    }
+                    personalPresetMessage = "Applied: ${preset.name}"
+                },
+                onFavorite = { preset ->
+                    personalPresets = personalPresetStore.setFavorite(preset.id, !preset.isFavorite)
+                    personalPresetMessage = if (preset.isFavorite) "Removed from favorites." else "Added to favorites."
+                },
+                onCategoryChange = { preset, category ->
+                    personalPresets = personalPresetStore.updateCategory(preset.id, category)
+                    personalPresetMessage = "Category updated."
+                },
+                onRename = { preset ->
+                    presetToRename = preset
+                    personalPresetNameDraft = preset.name
+                    personalPresetDialogError = null
+                    showRenamePersonalPresetDialog = true
+                },
+                onDuplicate = { preset ->
+                    runCatching { personalPresetStore.duplicate(preset.id) }
+                        .onSuccess {
+                            personalPresets = personalPresetStore.loadAll()
+                            personalPresetMessage = "Preset duplicated."
+                        }
+                        .onFailure {
+                            personalPresetMessage = it.message ?: "Could not duplicate preset."
+                        }
+                },
+                onDelete = { preset -> presetToDelete = preset }
+            )
+
+
+            }
+
+            StudioSection.TOOLS -> {
+            ActiveOutputRouteCard(
+                isPlaying = isPlaying,
+                routedOutputs = routedOutputs
+            )
+
+            AiPickupCard(
+                outputs = outputs,
+                selectedOutput = selectedOutput,
+                recommendation = deviceRecommendation,
+                savedProfile = savedDeviceProfile,
+                processorAvailable = equalizerProcessor != null,
+                lastAppliedProfileName = lastAppliedProfileName,
+                onSelectOutput = { output ->
+                    selectedOutputKey = DeviceAudioProfileKey.forOutput(output)
+                    lastAppliedProfileName = null
+                },
+                onRefreshOutputs = onRefreshOutputs,
+                onApplyProfile = {
+                    val output = selectedOutput
+                    val profile = deviceRecommendation
+                    val processor = equalizerProcessor
+                    if (output != null && profile != null && processor != null) {
+                        processor.applyDeviceProfile(profile)
+                        virtualSurroundProcessor?.applyDeviceProfile(profile)
+                        profileStore.save(output, profile)
+                        savedDeviceProfile = profile
+                        processor.snapshot().let { settings ->
+                            equalizerEnabled = settings.enabled
+                            equalizerGainsDb = settings.gainsDb
+                            bassDb = settings.bassDb
+                            trebleDb = settings.trebleDb
+                            vocalDb = settings.vocalDb
+                            preampDb = settings.preampDb
+                            autoHeadroomEnabled = settings.autoHeadroomEnabled
+                            parametricFilters = settings.parametricFilters
+                        }
+                        virtualSurroundProcessor?.snapshot()?.let { settings ->
+                            surroundEnabled = settings.enabled
+                            surroundIntensityPercent = settings.intensityPercent
+                        }
+                        surroundHasAppliedEffect = false
+                        lastAppliedProfileName = profile.name
+                    }
+                },
+                onApplySavedProfile = {
+                    val profile = savedDeviceProfile
+                    val processor = equalizerProcessor
+                    if (profile != null && processor != null) {
+                        processor.applyDeviceProfile(profile)
+                        virtualSurroundProcessor?.applyDeviceProfile(profile)
+                        processor.snapshot().let { settings ->
+                            equalizerEnabled = settings.enabled
+                            equalizerGainsDb = settings.gainsDb
+                            bassDb = settings.bassDb
+                            trebleDb = settings.trebleDb
+                            vocalDb = settings.vocalDb
+                            preampDb = settings.preampDb
+                            autoHeadroomEnabled = settings.autoHeadroomEnabled
+                            parametricFilters = settings.parametricFilters
+                        }
+                        virtualSurroundProcessor?.snapshot()?.let { settings ->
+                            surroundEnabled = settings.enabled
+                            surroundIntensityPercent = settings.intensityPercent
+                        }
+                        surroundHasAppliedEffect = false
+                        lastAppliedProfileName = profile.name
+                    }
+                },
+                onSaveCurrentProfile = {
+                    val output = selectedOutput
+                    val processor = equalizerProcessor
+                    if (output != null && processor != null) {
+                        val settings = processor.snapshot()
+                        val customProfile = DeviceAudioProfile(
+                            id = "custom-" + DeviceAudioProfileKey.forOutput(output),
+                            name = "My Profile — " + output.name,
+                            description = "Your saved equalizer and tone-enhancer settings for this output.",
+                            reason = "Saved locally on this device. Android output name: " + output.name,
+                            equalizerGainsDb = settings.gainsDb,
+                            bassDb = settings.bassDb,
+                            trebleDb = settings.trebleDb,
+                            vocalDb = settings.vocalDb,
+                            preampDb = settings.preampDb,
+                            autoHeadroomEnabled = settings.autoHeadroomEnabled,
+                            parametricFilters = settings.parametricFilters,
+                            enabled = settings.enabled,
+                            surroundEnabled = virtualSurroundProcessor?.snapshot()?.enabled ?: false,
+                            surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent ?: 40f
+                        )
+                        profileStore.save(output, customProfile)
+                        savedDeviceProfile = customProfile
+                        lastAppliedProfileName = customProfile.name
+                    }
+                }
+            )
+
+
+            OsUltraCard(
+                processorAvailable = virtualSurroundProcessor != null,
+                isPlaying = isPlaying,
+                enabled = surroundEnabled,
+                intensityPercent = surroundIntensityPercent,
+                hasReceivedPcmAudio = surroundHasReceivedPcmAudio,
+                hasAppliedEffect = surroundHasAppliedEffect,
+                supportsStereoPcm = surroundSupportsStereoPcm,
+                onEnabledChange = { enabled ->
+                    virtualSurroundProcessor?.setEnabled(enabled)
+                    surroundEnabled = enabled
+                    surroundHasAppliedEffect = false
+                },
+                onIntensityChange = { value ->
+                    virtualSurroundProcessor?.setIntensityPercent(value)
+                    surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent
+                        ?: surroundIntensityPercent
+                    surroundHasAppliedEffect = false
+                }
+            )
+
+
             }
         }
 
-        Text(
-            text = "Direct-stream support is for media URLs the player can access (progressive media, HLS, or DASH). It does not extract or bypass content from Spotify, YouTube, or other platform pages.",
-            color = SonicColors.textSecondary,
-            style = MaterialTheme.typography.labelSmall
-        )
     }
 
 
@@ -1356,6 +1448,50 @@ private fun SoundStudioBrandHeader() {
         Spacer(modifier = Modifier.weight(1f))
         Text("PLAYER", color = SonicColors.electricCyan, fontSize = 10.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+    }
+}
+
+@Composable
+private fun StudioSectionNavigation(
+    selected: StudioSection,
+    onSelected: (StudioSection) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        StudioSection.entries.forEach { section ->
+            val isSelected = section == selected
+            Button(
+                onClick = { onSelected(section) },
+                modifier = Modifier.weight(1f).height(48.dp),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = 2.dp,
+                    vertical = 0.dp
+                ),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isSelected) {
+                        SonicColors.electricCyan.copy(alpha = 0.16f)
+                    } else {
+                        SonicColors.surface
+                    },
+                    contentColor = if (isSelected) {
+                        SonicColors.electricCyan
+                    } else {
+                        SonicColors.textSecondary
+                    }
+                )
+            ) {
+                Text(
+                    section.label,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

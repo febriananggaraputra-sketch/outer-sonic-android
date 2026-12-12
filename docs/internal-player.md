@@ -120,13 +120,17 @@ The route API is intended to identify the current routing of the playing `AudioT
 - Unit tests cover bit-exact bypass, anti-phase side widening, 5 ms delayed-side reflection at 48 kHz and 44.1 kHz across input-buffer boundaries, bit-exact steady centered-mono preservation (including full-scale samples), unsupported mono/multichannel/float-PCM bypass, intensity bounds, applied-effect reporting, and PCM16 output safety.
 
 
-## Sound Studio UI — built-in preset library
+## Sound Studio UI — focused workspaces
 
 - The product-facing player experience is named **Sound Studio** and uses the Outer Sonic graphite/cyan identity.
-- The preset library is a dedicated section, separate from the 10-band slider controls.
-- Eleven built-in presets currently load explicit 10-band EQ gain curves: Flat, Bass+, Deep Bass, Pop, Rock, Jazz, Classical, Acoustic, Vocal, Podcast, and Bright.
-- The OS Virtual Surround v1 control panel is presented to users as **OS ULTRA**. Its DSP limits remain unchanged: supported stereo PCM16 only, mid/side widening and a low-level 5 ms delayed-side reflection; it is not Dolby processing, HRTF/binaural rendering, or a discrete 5.1 decoder.
-- User-created preset library management (save, rename, duplicate, and delete) remains planned and is not exposed as a completed feature in this UI update.
+- The Internal Player screen is organized into four in-screen workspaces: **Player**, **Sound**, **Presets**, and **Tools**. The navigation uses 48 dp minimum-height buttons.
+- Player owns video preview, now-playing transport, local audio/video selection, direct compatible HTTPS media URLs, and playback status.
+- Sound owns the graphic EQ, five-band Parametric EQ, preamp/auto-headroom/limiter status, Bass/Treble/Vocal controls, and an explicit Reset EQ to Flat action.
+- Presets owns the 12 original selectable Free recipes, 12 Premium locked previews, and the local Personal Presets library (save/apply/rename/duplicate/favorite/categorize/delete, maximum 50).
+- Tools owns the AudioTrack-reported active route, AI Pickup recommendations/profile actions, and OS ULTRA controls.
+- Workspace changes only alter which cards are displayed. The parent Internal Player remains composed, so its Media3 controller, playback observation, DSP references, and settings state stay alive while the user switches workspaces.
+- OS Virtual Surround v1 remains presented as **OS ULTRA**. Its DSP limits are unchanged: supported stereo PCM16 only, mid/side widening and a low-level 5 ms delayed-side reflection; it is not Dolby processing, HRTF/binaural rendering, or a discrete 5.1 decoder.
+- Unit CI validates compilation, lint and existing unit tests. Compose navigation journeys, TalkBack, dynamic type, landscape, and compact-screen behavior still require dedicated UI/instrumentation and device checks.
 
 ## Stage 10 — Five-band parametric EQ v1
 
