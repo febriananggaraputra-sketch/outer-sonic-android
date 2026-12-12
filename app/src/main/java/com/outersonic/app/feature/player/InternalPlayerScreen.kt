@@ -1516,6 +1516,7 @@ private fun PresetTile(
 }
 
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun PersonalPresetLibraryCard(
     presets: List<PersonalAudioPreset>,
@@ -1584,6 +1585,7 @@ private fun PersonalPresetLibraryCard(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun PersonalPresetTile(
     preset: PersonalAudioPreset,
