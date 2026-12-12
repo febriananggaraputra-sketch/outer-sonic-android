@@ -80,6 +80,10 @@ import com.outersonic.app.audio.OsVirtualSurroundProcessor
 import com.outersonic.app.audio.ParametricEqBand
 import com.outersonic.app.audio.ParametricEqDefaults
 import com.outersonic.app.audio.ParametricFilterType
+import com.outersonic.app.audio.PersonalAudioPreset
+import com.outersonic.app.audio.PersonalPresetSettings
+import com.outersonic.app.audio.PersonalPresetStore
+import com.outersonic.app.audio.PresetCategory
 import com.outersonic.app.audio.TenBandEqualizerProcessor
 import com.outersonic.app.device.OutputDevice
 import com.outersonic.app.player.OuterSonicPlaybackService
@@ -100,6 +104,7 @@ fun InternalPlayerScreen(
 ) {
     val context = LocalContext.current
     val profileStore = remember(context) { DeviceAudioProfileStore(context) }
+    val personalPresetStore = remember(context) { PersonalPresetStore(context) }
     val sessionToken = remember(context) {
         SessionToken(context, ComponentName(context, OuterSonicPlaybackService::class.java))
     }
@@ -148,6 +153,17 @@ fun InternalPlayerScreen(
     }
     var lastAppliedProfileName by remember { mutableStateOf<String?>(null) }
     var savedDeviceProfile by remember { mutableStateOf<DeviceAudioProfile?>(null) }
+    var personalPresets by remember(personalPresetStore) {
+        mutableStateOf(personalPresetStore.loadAll())
+    }
+    var showSavePersonalPresetDialog by remember { mutableStateOf(false) }
+    var showRenamePersonalPresetDialog by remember { mutableStateOf(false) }
+    var personalPresetNameDraft by remember { mutableStateOf("") }
+    var personalPresetCategoryDraft by remember { mutableStateOf(PresetCategory.DAILY) }
+    var personalPresetDialogError by remember { mutableStateOf<String?>(null) }
+    var personalPresetMessage by remember { mutableStateOf<String?>(null) }
+    var presetToRename by remember { mutableStateOf<PersonalAudioPreset?>(null) }
+    var presetToDelete by remember { mutableStateOf<PersonalAudioPreset?>(null) }
     var dspHasProcessedAudio by remember { mutableStateOf(false) }
     var routedOutputs by remember {
         mutableStateOf(OuterSonicAudioEngine.routedOutputs)
@@ -552,6 +568,57 @@ fun InternalPlayerScreen(
             }
         )
 
+        PersonalPresetLibraryCard(
+            presets = personalPresets,
+            processorAvailable = equalizerProcessor != null,
+            message = personalPresetMessage,
+            onSaveCurrent = {
+                personalPresetNameDraft = "My Sound"
+                personalPresetCategoryDraft = PresetCategory.DAILY
+                personalPresetDialogError = null
+                showSavePersonalPresetDialog = true
+            },
+            onApply = { preset ->
+                equalizerProcessor?.applySettingsSnapshot(preset.settings.toProcessorSettings())
+                equalizerProcessor?.snapshot()?.let { settings ->
+                    equalizerEnabled = settings.enabled
+                    equalizerGainsDb = settings.gainsDb
+                    parametricFilters = settings.parametricFilters
+                    bassDb = settings.bassDb
+                    trebleDb = settings.trebleDb
+                    vocalDb = settings.vocalDb
+                    preampDb = settings.preampDb
+                    autoHeadroomEnabled = settings.autoHeadroomEnabled
+                }
+                personalPresetMessage = "Applied: ${preset.name}"
+            },
+            onFavorite = { preset ->
+                personalPresets = personalPresetStore.setFavorite(preset.id, !preset.isFavorite)
+                personalPresetMessage = if (preset.isFavorite) "Removed from favorites." else "Added to favorites."
+            },
+            onCategoryChange = { preset, category ->
+                personalPresets = personalPresetStore.updateCategory(preset.id, category)
+                personalPresetMessage = "Category updated."
+            },
+            onRename = { preset ->
+                presetToRename = preset
+                personalPresetNameDraft = preset.name
+                personalPresetDialogError = null
+                showRenamePersonalPresetDialog = true
+            },
+            onDuplicate = { preset ->
+                runCatching { personalPresetStore.duplicate(preset.id) }
+                    .onSuccess {
+                        personalPresets = personalPresetStore.loadAll()
+                        personalPresetMessage = "Preset duplicated."
+                    }
+                    .onFailure {
+                        personalPresetMessage = it.message ?: "Could not duplicate preset."
+                    }
+            },
+            onDelete = { preset -> presetToDelete = preset }
+        )
+
         EqualizerCard(
             processorAvailable = equalizerProcessor != null,
             enabled = equalizerEnabled,
@@ -722,6 +789,141 @@ fun InternalPlayerScreen(
             text = "Direct-stream support is for media URLs the player can access (progressive media, HLS, or DASH). It does not extract or bypass content from Spotify, YouTube, or other platform pages.",
             color = SonicColors.textSecondary,
             style = MaterialTheme.typography.labelSmall
+        )
+    }
+
+
+    if (showSavePersonalPresetDialog) {
+        AlertDialog(
+            onDismissRequest = { showSavePersonalPresetDialog = false },
+            title = { Text("Save personal preset") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = personalPresetNameDraft,
+                        onValueChange = {
+                            personalPresetNameDraft = it
+                            personalPresetDialogError = null
+                        },
+                        label = { Text("Preset name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    PersonalPresetCategoryPicker(
+                        selected = personalPresetCategoryDraft,
+                        onSelected = {
+                            personalPresetCategoryDraft = it
+                            personalPresetDialogError = null
+                        }
+                    )
+                    personalPresetDialogError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(
+                        "Saved only on this device. Includes graphic EQ, tone, preamp, headroom and parametric filters.",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val processor = equalizerProcessor
+                        if (processor == null) {
+                            personalPresetDialogError = "Audio processor is not ready."
+                        } else {
+                            runCatching {
+                                personalPresetStore.create(
+                                    name = personalPresetNameDraft,
+                                    category = personalPresetCategoryDraft,
+                                    settings = PersonalPresetSettings.from(processor.snapshot())
+                                )
+                            }.onSuccess {
+                                personalPresets = personalPresetStore.loadAll()
+                                personalPresetMessage = "Personal preset saved."
+                                showSavePersonalPresetDialog = false
+                            }.onFailure {
+                                personalPresetDialogError = it.message ?: "Could not save preset."
+                            }
+                        }
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSavePersonalPresetDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showRenamePersonalPresetDialog) {
+        AlertDialog(
+            onDismissRequest = { showRenamePersonalPresetDialog = false },
+            title = { Text("Rename personal preset") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = personalPresetNameDraft,
+                        onValueChange = {
+                            personalPresetNameDraft = it
+                            personalPresetDialogError = null
+                        },
+                        label = { Text("Preset name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    personalPresetDialogError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val target = presetToRename
+                        if (target == null) {
+                            showRenamePersonalPresetDialog = false
+                        } else {
+                            runCatching {
+                                personalPresetStore.rename(target.id, personalPresetNameDraft)
+                            }.onSuccess {
+                                personalPresets = personalPresetStore.loadAll()
+                                personalPresetMessage = "Preset renamed."
+                                showRenamePersonalPresetDialog = false
+                                presetToRename = null
+                            }.onFailure {
+                                personalPresetDialogError = it.message ?: "Could not rename preset."
+                            }
+                        }
+                    }
+                ) { Text("Save name") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showRenamePersonalPresetDialog = false
+                    presetToRename = null
+                }) { Text("Cancel") }
+            }
+        )
+    }
+
+    presetToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { presetToDelete = null },
+            title = { Text("Delete personal preset?") },
+            text = { Text("Delete \"${target.name}\" from this device? This cannot be undone.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        personalPresets = personalPresetStore.delete(target.id)
+                        personalPresetMessage = "Preset deleted."
+                        presetToDelete = null
+                    }
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { presetToDelete = null }) { Text("Cancel") }
+            }
         )
     }
 
@@ -1309,6 +1511,180 @@ private fun PresetTile(
                 )
             }
             PresetSpectrumPreview(preset.gainsDb, selected)
+        }
+    }
+}
+
+
+@Composable
+private fun PersonalPresetLibraryCard(
+    presets: List<PersonalAudioPreset>,
+    processorAvailable: Boolean,
+    message: String?,
+    onSaveCurrent: () -> Unit,
+    onApply: (PersonalAudioPreset) -> Unit,
+    onFavorite: (PersonalAudioPreset) -> Unit,
+    onCategoryChange: (PersonalAudioPreset, PresetCategory) -> Unit,
+    onRename: (PersonalAudioPreset) -> Unit,
+    onDuplicate: (PersonalAudioPreset) -> Unit,
+    onDelete: (PersonalAudioPreset) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("PERSONAL PRESETS", color = SonicColors.electricCyan, fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                Text("Your saved sound signatures", color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("${presets.size}/${PersonalPresetStore.MAX_PRESETS} saved locally",
+                    color = SonicColors.textSecondary, style = MaterialTheme.typography.labelSmall)
+            }
+            OutlinedButton(
+                onClick = onSaveCurrent,
+                enabled = processorAvailable && presets.size < PersonalPresetStore.MAX_PRESETS,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("SAVE CURRENT SOUND") }
+            message?.let {
+                Text(it, color = SonicColors.turquoise, style = MaterialTheme.typography.labelSmall)
+            }
+            if (presets.isEmpty()) {
+                Text(
+                    "No personal presets yet. Shape your sound above, then save it here.",
+                    color = SonicColors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                presets.forEach { preset ->
+                    PersonalPresetTile(
+                        preset = preset,
+                        processorAvailable = processorAvailable,
+                        onApply = { onApply(preset) },
+                        onFavorite = { onFavorite(preset) },
+                        onCategoryChange = { onCategoryChange(preset, it) },
+                        onRename = { onRename(preset) },
+                        onDuplicate = { onDuplicate(preset) },
+                        onDelete = { onDelete(preset) }
+                    )
+                }
+            }
+            Text(
+                "Personal presets stay on this device. Cloud sync and import/export are not enabled.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun PersonalPresetTile(
+    preset: PersonalAudioPreset,
+    processorAvailable: Boolean,
+    onApply: () -> Unit,
+    onFavorite: () -> Unit,
+    onCategoryChange: (PresetCategory) -> Unit,
+    onRename: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var categoryMenuExpanded by remember(preset.id) { mutableStateOf(false) }
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SonicColors.surface)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(preset.name, color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${preset.category.label} · ${preset.settings.gainsDb.size}-band recipe",
+                    color = SonicColors.textSecondary,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            if (preset.isFavorite) {
+                Text("FAVORITE", color = SonicColors.turquoise, fontSize = 8.sp,
+                    fontWeight = FontWeight.ExtraBold)
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            OutlinedButton(
+                onClick = onApply,
+                enabled = processorAvailable,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(10.dp)
+            ) { Text("APPLY") }
+            TextButton(onClick = onFavorite, modifier = Modifier.weight(1f)) {
+                Text(if (preset.isFavorite) "UNFAVORITE" else "FAVORITE")
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                TextButton(onClick = { categoryMenuExpanded = true }) { Text("CATEGORY") }
+                DropdownMenu(
+                    expanded = categoryMenuExpanded,
+                    onDismissRequest = { categoryMenuExpanded = false }
+                ) {
+                    PresetCategory.entries.filter { it != PresetCategory.PERSONAL }.forEach { category ->
+                        DropdownMenuItem(
+                            text = { Text(category.label) },
+                            onClick = {
+                                categoryMenuExpanded = false
+                                onCategoryChange(category)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            TextButton(onClick = onRename, modifier = Modifier.weight(1f)) { Text("RENAME") }
+            TextButton(onClick = onDuplicate, modifier = Modifier.weight(1f)) { Text("DUPLICATE") }
+            TextButton(onClick = onDelete, modifier = Modifier.weight(1f)) { Text("DELETE") }
+        }
+    }
+}
+
+@Composable
+private fun PersonalPresetCategoryPicker(
+    selected: PresetCategory,
+    onSelected: (PresetCategory) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text("CATEGORY: ${selected.label}")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            PresetCategory.entries.filter { it != PresetCategory.PERSONAL }.forEach { category ->
+                DropdownMenuItem(
+                    text = { Text(category.label) },
+                    onClick = {
+                        expanded = false
+                        onSelected(category)
+                    }
+                )
+            }
         }
     }
 }

@@ -139,3 +139,10 @@ The route API is intended to identify the current routing of the playing `AudioT
 - This development build exposes the controls while production Premium entitlement/billing remains unimplemented. Processing remains limited to supported PCM16 playback inside Outer Sonic.
 - Unit tests cover PEAK response, low/high shelf response, parameter bounds, smoothing, combined headroom, and application of device profiles.
 
+## Personal presets — local v1
+
+- Personal presets store the full Internal Player EQ state: enabled/bypass, 10 graphic-EQ gains, Bass, Treble, Vocal, preamp, auto-headroom preference, and five parametric filters.
+- Storage is app-private SharedPreferences with a versioned JSON document; it is offline-first and limited to 50 local presets.
+- Users can save the current sound, apply a saved preset, rename, duplicate, favorite, categorize, and delete.
+- Values are sanitized to DSP bounds on save/load/apply. Personal presets are not device-calibration profiles and do not include OS ULTRA spatial state.
+- Cloud sync, account backup, and import/export are not implemented in this increment.

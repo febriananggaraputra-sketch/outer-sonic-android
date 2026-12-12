@@ -182,6 +182,25 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         updateSettings { Settings(enabled = true, gainsDb = preset.gainsDb) }
     }
 
+    fun applySettingsSnapshot(snapshot: Settings) {
+        val safeSettings = Settings(
+            enabled = snapshot.enabled,
+            gainsDb = List(BAND_COUNT) { index ->
+                snapshot.gainsDb.getOrNull(index)
+                    ?.let { clampFiniteGain(it, MIN_GAIN_DB, MAX_GAIN_DB) } ?: 0f
+            },
+            bassDb = clampFiniteGain(snapshot.bassDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
+            trebleDb = clampFiniteGain(snapshot.trebleDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
+            vocalDb = clampFiniteGain(snapshot.vocalDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
+            preampDb = clampFiniteGain(snapshot.preampDb, MIN_PREAMP_DB, MAX_PREAMP_DB),
+            autoHeadroomEnabled = snapshot.autoHeadroomEnabled,
+            parametricFilters = List(PARAMETRIC_BAND_COUNT) { index ->
+                snapshot.parametricFilters.getOrNull(index)?.sanitized() ?: ParametricEqBand()
+            }
+        )
+        updateSettings { safeSettings }
+    }
+
     fun applyDeviceProfile(profile: DeviceAudioProfile) {
         updateSettings {
             Settings(

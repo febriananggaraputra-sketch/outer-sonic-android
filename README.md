@@ -39,7 +39,7 @@ AI Pickup profiles are conservative starting curves, not measured calibration. F
 - Broad PCM encoding support and performance profiling.
 - Adaptive Integration for compatible external audio sessions; the current route observer is limited to Outer Sonic's own Internal Player.
 - Physical listening and routing validation of OS Virtual Surround across supported output devices; HRTF/binaural processing, head tracking, and true multichannel rendering are not implemented.
-- Personal preset management (save, rename, duplicate, favorite, categorize, and delete) remains the next Preset Studio increment.
+- Personal presets can now be saved locally, applied, renamed, duplicated, favorited, categorized, and deleted. Cloud sync and import/export remain planned.
 - Cloud sync, accounts, subscriptions, and premium entitlements.
 - Signed release APK/AAB and release validation.
 
