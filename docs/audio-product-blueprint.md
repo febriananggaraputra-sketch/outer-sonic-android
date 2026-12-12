@@ -117,7 +117,7 @@ Preset families must remain distinct:
 
 A preset must include ID, name, tier, category, 10-band curve or parametric filters, tone values, headroom requirement, required DSP modules, version, description, and test status. Stronger gains are not automatically better. The complete filter cascade must be analyzed before release and its automatic preamp/headroom must be derived from response measurement, not guessed from a slider maximum.
 
-The current app's 11 built-in presets are an initial working catalogue. The 12+12 target collection is proposed and must not be represented as already implemented until the code, entitlement, and tests exist.
+The active development branch now contains 12 original Free recipes and 12 Premium catalogue entries. Premium entries are visible as locked previews and cannot be applied because production Play Billing entitlement is not implemented. Night Listening remains planned until volume-aware equal-loudness support is validated; Live Stage and Cinema Spatial remain planned until a validated OS ULTRA renderer exists; Custom Signature is a Personal-preset workflow placeholder, not a baked curve. All recipe vectors are candidate starting points, not measured headphone correction. Personal preset create/save/rename/duplicate/favorite/categorize/delete remains a follow-up.
 
 ## 7. Audio engine roadmap
 

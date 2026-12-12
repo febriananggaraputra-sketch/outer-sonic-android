@@ -1161,7 +1161,11 @@ private fun PresetLibraryCard(
     gainsDb: List<Float>,
     onPresetSelected: (EqualizerPreset) -> Unit
 ) {
-    val selectedPreset = EqualizerPreset.entries.firstOrNull { it.gainsDb == gainsDb }
+    val selectedPreset = EqualizerPreset.entries.firstOrNull {
+        it.isSelectable && it.gainsDb == gainsDb
+    }
+    val freePresets = EqualizerPreset.entries.filter { it.tier == PresetTier.FREE }
+    val premiumPresets = EqualizerPreset.entries.filter { it.tier == PresetTier.PREMIUM }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1172,56 +1176,137 @@ private fun PresetLibraryCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("PRESET STUDIO", color = SonicColors.electricCyan, fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("Original Outer Sonic sound recipes", color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("12 Free presets · 12 Premium previews", color = SonicColors.turquoise,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+
+            PresetSection(
+                title = "FREE · EVERYDAY LISTENING",
+                presets = freePresets,
+                processorAvailable = processorAvailable,
+                selectedPreset = selectedPreset,
+                onPresetSelected = onPresetSelected
+            )
+
+            PresetSection(
+                title = "PREMIUM · ADVANCED COLLECTION",
+                presets = premiumPresets,
+                processorAvailable = processorAvailable,
+                selectedPreset = selectedPreset,
+                onPresetSelected = onPresetSelected
+            )
+
+            Text(
+                "These are original candidate EQ recipes, not measured headphone corrections. Premium cards are locked previews: billing and purchase/unlock are not available in this build. Planned spatial and volume-aware recipes cannot be applied.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                "Select an available Free preset to load its curve into the 10-band equalizer. Manual adjustments and bypass remain available.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun PresetSection(
+    title: String,
+    presets: List<EqualizerPreset>,
+    processorAvailable: Boolean,
+    selectedPreset: EqualizerPreset?,
+    onPresetSelected: (EqualizerPreset) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, color = SonicColors.electricCyan, fontSize = 10.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.0.sp)
+        presets.chunked(2).forEach { presetRow ->
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                presetRow.forEach { preset ->
+                    PresetTile(
+                        modifier = Modifier.weight(1f),
+                        preset = preset,
+                        selected = selectedPreset == preset,
+                        processorAvailable = processorAvailable,
+                        onClick = { onPresetSelected(preset) }
+                    )
+                }
+                if (presetRow.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetTile(
+    modifier: Modifier,
+    preset: EqualizerPreset,
+    selected: Boolean,
+    processorAvailable: Boolean,
+    onClick: () -> Unit
+) {
+    val canApply = processorAvailable && preset.isSelectable
+    val stateLabel = when {
+        selected -> "SELECTED"
+        preset.tier == PresetTier.PREMIUM -> "PREMIUM · LOCKED"
+        preset.availability == PresetAvailability.PLANNED -> "PLANNED"
+        preset.availability == PresetAvailability.PERSONAL_ONLY -> "PERSONAL"
+        else -> "FREE"
+    }
+    Card(
+        modifier = modifier.clickable(enabled = canApply, onClick = onClick),
+        shape = RoundedCornerShape(15.dp),
+        border = BorderStroke(
+            1.dp,
+            if (selected) SonicColors.electricCyan else SonicColors.border
+        ),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) SonicColors.electricCyan.copy(alpha = 0.10f)
+            else SonicColors.surface
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("PRESET LIBRARY", color = SonicColors.electricCyan, fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Text("Choose your sound signature", color = SonicColors.textPrimary,
-                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                }
-                Text("${EqualizerPreset.entries.size} BUILT-IN", color = SonicColors.turquoise,
-                    fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                Text(
+                    preset.label,
+                    modifier = Modifier.weight(1f),
+                    color = if (selected) SonicColors.electricCyan else SonicColors.textPrimary,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-
-            EqualizerPreset.entries.chunked(2).forEach { presetRow ->
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    presetRow.forEach { preset ->
-                        val selected = selectedPreset == preset
-                        Card(
-                            modifier = Modifier.weight(1f).clickable(enabled = processorAvailable) {
-                                onPresetSelected(preset)
-                            },
-                            shape = RoundedCornerShape(15.dp),
-                            border = BorderStroke(1.dp, if (selected) SonicColors.electricCyan else SonicColors.border),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (selected) SonicColors.electricCyan.copy(alpha = 0.10f)
-                                else SonicColors.surface
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(preset.label, modifier = Modifier.weight(1f),
-                                        color = if (selected) SonicColors.electricCyan else SonicColors.textPrimary,
-                                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    if (selected) Text("SELECTED", color = SonicColors.electricCyan,
-                                        fontSize = 8.sp, fontWeight = FontWeight.ExtraBold)
-                                }
-                                Text(preset.description, color = SonicColors.textSecondary,
-                                    fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                PresetSpectrumPreview(preset.gainsDb, selected)
-                            }
-                        }
-                    }
-                    if (presetRow.size == 1) Spacer(modifier = Modifier.weight(1f))
-                }
+            Text(
+                stateLabel,
+                color = if (preset.isSelectable) SonicColors.turquoise else SonicColors.textSecondary,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                "${preset.category.label} · ${preset.description}",
+                color = SonicColors.textSecondary,
+                fontSize = 10.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (preset.availability != PresetAvailability.AVAILABLE) {
+                Text(
+                    preset.availability.label,
+                    color = SonicColors.textSecondary,
+                    fontSize = 9.sp
+                )
             }
-
-            Text("Select a preset to load its curve into the 10-band equalizer. Manual adjustments are always available below.",
-                color = SonicColors.textSecondary, style = MaterialTheme.typography.labelSmall)
+            PresetSpectrumPreview(preset.gainsDb, selected)
         }
     }
 }

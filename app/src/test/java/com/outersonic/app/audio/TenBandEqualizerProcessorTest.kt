@@ -393,12 +393,17 @@ class TenBandEqualizerProcessorTest {
         assertTrue("Expected the 125 Hz band boost to raise RMS", outputRms > inputRms * 1.6)
     }
     @Test
-    fun builtInPresetLibraryContainsCompleteSafeEqualizerCurves() {
-        assertEquals(11, EqualizerPreset.entries.size)
+    fun builtInPresetLibraryContainsTwelveFreeAndTwelvePremiumRecipes() {
+        assertEquals(24, EqualizerPreset.entries.size)
+        assertEquals(12, EqualizerPreset.entries.count { it.tier == PresetTier.FREE })
+        assertEquals(12, EqualizerPreset.entries.count { it.tier == PresetTier.PREMIUM })
+        assertEquals(EqualizerPreset.entries.size, EqualizerPreset.entries.map { it.id }.distinct().size)
         assertEquals(EqualizerPreset.entries.size, EqualizerPreset.entries.map { it.label }.distinct().size)
 
         EqualizerPreset.entries.forEach { preset ->
             assertEquals(TenBandEqualizerProcessor.BAND_COUNT, preset.gainsDb.size)
+            assertTrue(preset.requiredModules.isNotEmpty())
+            assertEquals(1, preset.version)
             assertTrue(
                 preset.gainsDb.all {
                     it.isFinite() &&
@@ -406,6 +411,29 @@ class TenBandEqualizerProcessorTest {
                 }
             )
         }
+        assertTrue(EqualizerPreset.entries.filter { it.tier == PresetTier.FREE }.all { it.isSelectable })
+        assertTrue(EqualizerPreset.entries.filter { it.tier == PresetTier.PREMIUM }.none { it.isSelectable })
+        assertEquals(
+            PresetAvailability.PLANNED,
+            EqualizerPreset.NIGHT_LISTENING.availability
+        )
+        assertEquals(
+            PresetAvailability.PLANNED,
+            EqualizerPreset.LIVE_STAGE.availability
+        )
+        assertEquals(
+            PresetAvailability.PLANNED,
+            EqualizerPreset.CINEMA_SPATIAL.availability
+        )
+        assertEquals(
+            PresetAvailability.PERSONAL_ONLY,
+            EqualizerPreset.CUSTOM_SIGNATURE.availability
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun premiumPreviewCannotBeAppliedWithoutEntitlementImplementation() {
+        TenBandEqualizerProcessor().applyPreset(EqualizerPreset.STUDIO_REFERENCE)
     }
 
     @Test

@@ -176,6 +176,9 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     }
 
     fun applyPreset(preset: EqualizerPreset) {
+        require(preset.isSelectable) {
+            "Only available Free presets can be applied in this build."
+        }
         updateSettings { Settings(enabled = true, gainsDb = preset.gainsDb) }
     }
 
@@ -874,23 +877,6 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     }
 }
 
-enum class EqualizerPreset(
-    val label: String,
-    val description: String,
-    val gainsDb: List<Float>
-) {
-    FLAT("Flat", "Neutral reference", listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
-    BASS_BOOST("Bass+", "More low-end body", listOf(5f, 4f, 3f, 1f, 0f, 0f, 0f, 0f, 0f, 0f)),
-    DEEP_BASS("Deep Bass", "Sub-bass weight", listOf(7f, 6f, 4f, 2f, 0f, -1f, -1f, 0f, 0f, 0f)),
-    POP("Pop", "Punchy, polished balance", listOf(1f, 2f, 3f, 3f, 1f, 0f, 1f, 2f, 2f, 1f)),
-    ROCK("Rock", "Guitar and drum presence", listOf(4f, 3f, 1f, -1f, -1f, 1f, 3f, 4f, 4f, 3f)),
-    JAZZ("Jazz", "Warm mids, smooth highs", listOf(3f, 2f, 1f, 2f, -1f, 0f, 1f, 2f, 3f, 3f)),
-    CLASSICAL("Classical", "Open instrumental detail", listOf(3f, 2f, 1f, 0f, 0f, -1f, 0f, 1f, 2f, 3f)),
-    ACOUSTIC("Acoustic", "Natural strings and vocals", listOf(1f, 0f, 1f, 2f, 3f, 2f, 1f, 0f, 1f, 1f)),
-    VOCAL("Vocal", "Clear voice presence", listOf(-2f, -1f, 0f, 1f, 3f, 4f, 3f, 1f, 0f, -1f)),
-    PODCAST("Podcast", "Speech-first clarity", listOf(-2f, -1f, 1f, 2f, 4f, 4f, 2f, 1f, 0f, -1f)),
-    BRIGHT("Bright", "Crisp upper detail", listOf(-1f, 0f, 0f, -1f, 0f, 1f, 2f, 3f, 4f, 3f))
-}
 
 internal data class Biquad(
     val b0: Float,
