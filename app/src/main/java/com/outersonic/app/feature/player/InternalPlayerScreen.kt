@@ -1474,7 +1474,7 @@ internal fun StudioSectionNavigation(
             Button(
                 onClick = { onSelected(section) },
                 modifier = Modifier.weight(1f).height(48.dp).semantics {
-                    selected = isSelected
+                    this.selected = isSelected
                     role = Role.Tab
                 },
                 shape = RoundedCornerShape(12.dp),
