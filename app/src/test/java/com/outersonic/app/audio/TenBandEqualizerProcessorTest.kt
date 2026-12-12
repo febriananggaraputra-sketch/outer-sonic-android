@@ -35,33 +35,32 @@ class TenBandEqualizerProcessorTest {
     }
 
     @Test
-    fun smoothedBiquadTransitionsRemainStableAndReachTheirTarget() {
+    fun smoothedGainParameterTrajectoryProducesStableBiquadCoefficients() {
         val sampleRate = 48_000
-        val target = EqualizerMath.peaking(sampleRate, 125f, 12f, 1f)
-        val smoother = MutableBiquad(Biquad.IDENTITY)
+        val intervalFrames = sampleRate / 1_000
         val alpha = (1.0 - kotlin.math.exp(
-            -1.0 / (TenBandEqualizerProcessor.PARAMETER_SMOOTHING_MS / 1_000.0 * sampleRate)
+            -intervalFrames.toDouble() /
+                (TenBandEqualizerProcessor.PARAMETER_SMOOTHING_MS.toDouble() / 1_000.0 * sampleRate)
         )).toFloat()
+        var gainDb = 0f
+        var firstStep = 0f
 
-        smoother.smoothToward(target, alpha)
-        assertTrue("A parameter update should not jump directly to its target", abs(smoother.b0 - target.b0) > 0.0001f)
-        assertTrue("Intermediate filter coefficients must remain stable", smoother.isStable())
-
-        repeat(sampleRate) {
-            smoother.smoothToward(target, alpha)
-            assertTrue("Every intermediate filter must remain stable", smoother.isStable())
+        repeat(1_000) { step ->
+            val next = gainDb + (12f - gainDb) * alpha
+            gainDb = if (abs(12f - next) <= 0.001f) 12f else next
+            val filter = EqualizerMath.peaking(sampleRate, 125f, gainDb, 1f)
+            assertTrue(
+                "Biquad denominator must stay within the Schur stability region",
+                filter.a2 > -1f &&
+                    filter.a2 < 1f &&
+                    1f + filter.a1 + filter.a2 > 0f &&
+                    1f - filter.a1 + filter.a2 > 0f
+            )
+            if (step == 0) firstStep = gainDb
         }
-        assertEquals(target.b0, smoother.b0, 0.00001f)
-        assertEquals(target.b1, smoother.b1, 0.00001f)
-        assertEquals(target.b2, smoother.b2, 0.00001f)
-        assertEquals(target.a1, smoother.a1, 0.00001f)
-        assertEquals(target.a2, smoother.a2, 0.00001f)
 
-        repeat(sampleRate) {
-            smoother.smoothToward(Biquad.IDENTITY, alpha)
-            assertTrue("Return-to-flat interpolation must remain stable", smoother.isStable())
-        }
-        assertTrue(smoother.isIdentity())
+        assertTrue("The gain parameter should begin with a gradual step", firstStep in 0f..1f)
+        assertEquals(12f, gainDb, 0.001f)
     }
 
     @Test
@@ -98,6 +97,60 @@ class TenBandEqualizerProcessorTest {
         processor.queueInput(input)
         val output = processor.getOutput().order(ByteOrder.nativeOrder())
         return ShortArray(output.remaining() / Short.SIZE_BYTES) { output.short }
+    }
+
+    @Test
+    fun graphicEqChangesAreSmoothedInTheLivePcmChain() {
+        val sampleRate = 48_000
+        val frequencyHz = 125.0
+        val processor = TenBandEqualizerProcessor()
+        processor.setAutoHeadroomEnabled(false)
+        processor.configure(AudioProcessor.AudioFormat(sampleRate, 1, C.ENCODING_PCM_16BIT))
+        processor.flush()
+
+        val warmFrames = 3_840 // Ten cycles at 125 Hz.
+        val warmInput = ShortArray(warmFrames) { index ->
+            (5_000.0 * sin(2.0 * PI * frequencyHz * index / sampleRate)).toInt().toShort()
+        }
+        processPcm16(processor, warmInput)
+
+        processor.setBandGainDb(2, 12f)
+        val transitionFrames = 4_800
+        val transitionInput = ShortArray(transitionFrames) { index ->
+            (5_000.0 * sin(2.0 * PI * frequencyHz * (warmFrames + index) / sampleRate))
+                .toInt().toShort()
+        }
+        val transitionOutput = processPcm16(processor, transitionInput)
+
+        val earlyInputRms = rms(transitionInput, 0, 48)
+        val earlyOutputRms = rms(transitionOutput, 0, 48)
+        val settledInputRms = rms(transitionInput, transitionFrames - 960, transitionFrames)
+        val settledOutputRms = rms(transitionOutput, transitionFrames - 960, transitionFrames)
+
+        assertTrue("The first millisecond should not jump to the full EQ boost", earlyOutputRms < earlyInputRms * 1.5)
+        assertTrue("The EQ should approach its target after the smoothing interval", settledOutputRms > settledInputRms * 2.5)
+    }
+
+    private fun processPcm16(
+        processor: TenBandEqualizerProcessor,
+        samples: ShortArray
+    ): ShortArray {
+        val input = ByteBuffer.allocateDirect(samples.size * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        samples.forEach(input::putShort)
+        input.flip()
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        return ShortArray(output.remaining() / Short.SIZE_BYTES) { output.short }
+    }
+
+    private fun rms(samples: ShortArray, start: Int, end: Int): Double {
+        var energy = 0.0
+        for (index in start until end) {
+            val sample = samples[index].toDouble()
+            energy += sample * sample
+        }
+        return sqrt(energy / (end - start))
     }
 
     @Test

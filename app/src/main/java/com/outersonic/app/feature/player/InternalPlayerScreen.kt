@@ -1306,6 +1306,7 @@ private fun EqualizerCard(
 }
 
 
+@UnstableApi
 @Composable
 private fun PreampHeadroomCard(
     processorAvailable: Boolean,
