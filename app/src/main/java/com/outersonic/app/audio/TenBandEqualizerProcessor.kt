@@ -46,6 +46,7 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         const val MAX_PREAMP_DB = 12f
         const val PEAK_LIMITER_CEILING = 0.95f
         const val PEAK_LIMITER_RELEASE_MS = 80f
+        const val PARAMETER_SMOOTHING_MS = 20f
         const val AUTO_HEADROOM_MARGIN_DB = 1f
         private const val AUTO_HEADROOM_MIN_DB = -48.0
         private const val HEADROOM_SCAN_POINTS = 256
@@ -61,11 +62,20 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     private var states: Array<Array<FilterState>> = emptyArray()
     private var enhancerStates: Array<Array<FilterState>> = emptyArray()
     private var coefficients = Array(BAND_COUNT) { Biquad.IDENTITY }
+    private var smoothedCoefficients = Array(BAND_COUNT) { MutableBiquad(Biquad.IDENTITY) }
     private var activeBands = BooleanArray(BAND_COUNT)
+    private var processingBands = BooleanArray(BAND_COUNT)
     private var cachedGains = FloatArray(BAND_COUNT) { Float.NaN }
     private var bassCoefficient = Biquad.IDENTITY
     private var trebleCoefficient = Biquad.IDENTITY
     private var vocalCoefficient = Biquad.IDENTITY
+    private var smoothedBassCoefficient = MutableBiquad(Biquad.IDENTITY)
+    private var smoothedTrebleCoefficient = MutableBiquad(Biquad.IDENTITY)
+    private var smoothedVocalCoefficient = MutableBiquad(Biquad.IDENTITY)
+    private var parameterSmoothingAlpha = 0f
+    private var targetPreampLinear = 1f
+    private var smoothedPreampLinear = 1f
+    private var cachedEffectivePreampDb = Float.NaN
     private var bassActive = false
     private var trebleActive = false
     private var vocalActive = false
@@ -168,12 +178,20 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         if (!supportsCurrentPcmFormat) {
             states = emptyArray()
             enhancerStates = emptyArray()
+            frameSamples = FloatArray(0)
+            smoothedCoefficients = emptyArray()
+            processingBands = BooleanArray(0)
             return AudioProcessor.AudioFormat.NOT_SET
         }
 
         states = Array(channelCount) { Array(BAND_COUNT) { FilterState() } }
         enhancerStates = Array(channelCount) { Array(3) { FilterState() } }
         frameSamples = FloatArray(channelCount)
+        processingBands = BooleanArray(BAND_COUNT)
+        smoothedCoefficients = Array(BAND_COUNT) { MutableBiquad(Biquad.IDENTITY) }
+        parameterSmoothingAlpha = (
+            1.0 - exp(-1.0 / (PARAMETER_SMOOTHING_MS.toDouble() / 1_000.0 * sampleRate))
+        ).toFloat()
         limiterGain = 1f
         limiterReleaseCoefficient = exp(
             -1.0 / (PEAK_LIMITER_RELEASE_MS.toDouble() / 1_000.0 * sampleRate)
@@ -188,7 +206,18 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         cachedBassDb = Float.NaN
         cachedTrebleDb = Float.NaN
         cachedVocalDb = Float.NaN
+        cachedEffectivePreampDb = Float.NaN
+        targetPreampLinear = 1f
+        smoothedPreampLinear = 1f
         updateCoefficients(settings.get())
+        for (band in 0 until BAND_COUNT) {
+            smoothedCoefficients[band].set(coefficients[band])
+            processingBands[band] = activeBands[band]
+        }
+        smoothedBassCoefficient.set(bassCoefficient)
+        smoothedTrebleCoefficient.set(trebleCoefficient)
+        smoothedVocalCoefficient.set(vocalCoefficient)
+        smoothedPreampLinear = targetPreampLinear
         return inputAudioFormat
     }
 
@@ -211,6 +240,8 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         if (!current.enabled) {
             output.put(input)
             output.flip()
+            states.forEach { channel -> channel.forEach { it.reset() } }
+            enhancerStates.forEach { channel -> channel.forEach { it.reset() } }
             limiterGain = 1f
             limiterGainReductionDb = 0f
             processedFrameCount += (remaining / frameBytes).toLong()
@@ -218,20 +249,46 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             return
         }
 
-        val preampLinear = 10.0.pow(effectivePreampDb.toDouble() / 20.0).toFloat()
+        val limiterPcmCeiling = (PEAK_LIMITER_CEILING * Short.MAX_VALUE).toInt()
         while (input.remaining() >= frameBytes) {
+            smoothedPreampLinear = smoothValue(
+                smoothedPreampLinear,
+                targetPreampLinear,
+                parameterSmoothingAlpha
+            )
+            for (band in 0 until BAND_COUNT) {
+                smoothedCoefficients[band].smoothToward(
+                    coefficients[band],
+                    parameterSmoothingAlpha
+                )
+                processingBands[band] =
+                    activeBands[band] || !smoothedCoefficients[band].isIdentity()
+            }
+            smoothedBassCoefficient.smoothToward(bassCoefficient, parameterSmoothingAlpha)
+            smoothedTrebleCoefficient.smoothToward(trebleCoefficient, parameterSmoothingAlpha)
+            smoothedVocalCoefficient.smoothToward(vocalCoefficient, parameterSmoothingAlpha)
+            val processBass = bassActive || !smoothedBassCoefficient.isIdentity()
+            val processTreble = trebleActive || !smoothedTrebleCoefficient.isIdentity()
+            val processVocal = vocalActive || !smoothedVocalCoefficient.isIdentity()
+
             var framePeak = 0f
             for (channel in 0 until channelCount) {
                 var sample = input.short.toFloat() / 32768f
-                sample *= preampLinear
-                if (bassActive) sample = enhancerStates[channel][0].process(sample, bassCoefficient)
+                sample *= smoothedPreampLinear
+                if (processBass) {
+                    sample = enhancerStates[channel][0].process(sample, smoothedBassCoefficient)
+                }
                 for (band in 0 until BAND_COUNT) {
-                    if (activeBands[band]) {
-                        sample = states[channel][band].process(sample, coefficients[band])
+                    if (processingBands[band]) {
+                        sample = states[channel][band].process(sample, smoothedCoefficients[band])
                     }
                 }
-                if (vocalActive) sample = enhancerStates[channel][1].process(sample, vocalCoefficient)
-                if (trebleActive) sample = enhancerStates[channel][2].process(sample, trebleCoefficient)
+                if (processVocal) {
+                    sample = enhancerStates[channel][1].process(sample, smoothedVocalCoefficient)
+                }
+                if (processTreble) {
+                    sample = enhancerStates[channel][2].process(sample, smoothedTrebleCoefficient)
+                }
                 frameSamples[channel] = sample
                 framePeak = maxOf(framePeak, abs(sample))
             }
@@ -255,7 +312,6 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
                 0f
             }
 
-            val limiterPcmCeiling = (PEAK_LIMITER_CEILING * Short.MAX_VALUE).toInt()
             for (channel in 0 until channelCount) {
                 val limited = softClip(frameSamples[channel] * limiterGain)
                 val pcmScale = if (limited >= 0f) Short.MAX_VALUE.toFloat() else 32768f
@@ -286,6 +342,15 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         states = emptyArray()
         enhancerStates = emptyArray()
         frameSamples = FloatArray(0)
+        smoothedCoefficients = emptyArray()
+        processingBands = BooleanArray(0)
+        smoothedBassCoefficient.set(Biquad.IDENTITY)
+        smoothedTrebleCoefficient.set(Biquad.IDENTITY)
+        smoothedVocalCoefficient.set(Biquad.IDENTITY)
+        parameterSmoothingAlpha = 0f
+        targetPreampLinear = 1f
+        smoothedPreampLinear = 1f
+        cachedEffectivePreampDb = Float.NaN
         limiterGain = 1f
         limiterReleaseCoefficient = 0f
         autoHeadroomDb = 0f
@@ -347,11 +412,21 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         }
 
         if (coefficientsChanged) autoHeadroomDb = calculateAutoHeadroomDb()
-        effectivePreampDb = if (current.enabled) {
+        val nextEffectivePreampDb = if (current.enabled) {
             current.preampDb + if (current.autoHeadroomEnabled) autoHeadroomDb else 0f
         } else {
             0f
         }
+        effectivePreampDb = nextEffectivePreampDb
+        if (nextEffectivePreampDb != cachedEffectivePreampDb) {
+            targetPreampLinear = 10.0.pow(nextEffectivePreampDb.toDouble() / 20.0).toFloat()
+            cachedEffectivePreampDb = nextEffectivePreampDb
+        }
+    }
+
+    private fun smoothValue(current: Float, target: Float, alpha: Float): Float {
+        val next = current + (target - current) * alpha
+        return if (abs(target - next) <= 0.000001f) target else next
     }
 
     private fun calculateAutoHeadroomDb(): Float {
@@ -403,7 +478,7 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         private var z1 = 0f
         private var z2 = 0f
 
-        fun process(input: Float, c: Biquad): Float {
+        fun process(input: Float, c: MutableBiquad): Float {
             val output = c.b0 * input + z1
             z1 = c.b1 * input - c.a1 * output + z2
             z2 = c.b2 * input - c.a2 * output
@@ -461,6 +536,64 @@ internal data class Biquad(
 
     companion object {
         val IDENTITY = Biquad(1f, 0f, 0f, 0f, 0f)
+    }
+}
+
+/**
+ * Mutable coefficient holder for sample-by-sample smoothing.
+ *
+ * The denominator coefficients are linearly interpolated only between stable
+ * real biquads; the second-order Schur stability region is convex, so this
+ * interpolation keeps intermediate filters stable without allocating per sample.
+ */
+internal class MutableBiquad(initial: Biquad) {
+    var b0: Float = initial.b0
+        private set
+    var b1: Float = initial.b1
+        private set
+    var b2: Float = initial.b2
+        private set
+    var a1: Float = initial.a1
+        private set
+    var a2: Float = initial.a2
+        private set
+
+    fun set(source: Biquad) {
+        b0 = source.b0
+        b1 = source.b1
+        b2 = source.b2
+        a1 = source.a1
+        a2 = source.a2
+    }
+
+    fun smoothToward(target: Biquad, alpha: Float) {
+        val step = alpha.coerceIn(0f, 1f)
+        b0 += (target.b0 - b0) * step
+        b1 += (target.b1 - b1) * step
+        b2 += (target.b2 - b2) * step
+        a1 += (target.a1 - a1) * step
+        a2 += (target.a2 - a2) * step
+
+        val largestDifference = maxOf(
+            abs(target.b0 - b0),
+            abs(target.b1 - b1),
+            abs(target.b2 - b2),
+            abs(target.a1 - a1),
+            abs(target.a2 - a2)
+        )
+        if (largestDifference <= COEFFICIENT_SNAP_EPSILON) set(target)
+    }
+
+    fun isIdentity(): Boolean =
+        b0 == 1f && b1 == 0f && b2 == 0f && a1 == 0f && a2 == 0f
+
+    fun isStable(): Boolean =
+        a2 > -1f && a2 < 1f &&
+            1f + a1 + a2 > 0f &&
+            1f - a1 + a2 > 0f
+
+    companion object {
+        private const val COEFFICIENT_SNAP_EPSILON = 0.000001f
     }
 }
 

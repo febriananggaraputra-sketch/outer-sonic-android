@@ -6,7 +6,9 @@ import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,6 +32,72 @@ class TenBandEqualizerProcessorTest {
             assertTrue(result.a1.isFinite())
             assertTrue(result.a2.isFinite())
         }
+    }
+
+    @Test
+    fun smoothedBiquadTransitionsRemainStableAndReachTheirTarget() {
+        val sampleRate = 48_000
+        val target = EqualizerMath.peaking(sampleRate, 125f, 12f, 1f)
+        val smoother = MutableBiquad(Biquad.IDENTITY)
+        val alpha = (1.0 - kotlin.math.exp(
+            -1.0 / (TenBandEqualizerProcessor.PARAMETER_SMOOTHING_MS / 1_000.0 * sampleRate)
+        )).toFloat()
+
+        smoother.smoothToward(target, alpha)
+        assertTrue("A parameter update should not jump directly to its target", abs(smoother.b0 - target.b0) > 0.0001f)
+        assertTrue("Intermediate filter coefficients must remain stable", smoother.isStable())
+
+        repeat(sampleRate) {
+            smoother.smoothToward(target, alpha)
+            assertTrue("Every intermediate filter must remain stable", smoother.isStable())
+        }
+        assertEquals(target.b0, smoother.b0, 0.00001f)
+        assertEquals(target.b1, smoother.b1, 0.00001f)
+        assertEquals(target.b2, smoother.b2, 0.00001f)
+        assertEquals(target.a1, smoother.a1, 0.00001f)
+        assertEquals(target.a2, smoother.a2, 0.00001f)
+
+        repeat(sampleRate) {
+            smoother.smoothToward(Biquad.IDENTITY, alpha)
+            assertTrue("Return-to-flat interpolation must remain stable", smoother.isStable())
+        }
+        assertTrue(smoother.isIdentity())
+    }
+
+    @Test
+    fun preampChangesAreSmoothedAcrossAudioFrames() {
+        val processor = TenBandEqualizerProcessor()
+        processor.setAutoHeadroomEnabled(false)
+        processor.configure(AudioProcessor.AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT))
+        processor.flush()
+
+        val baseline = processConstantPcm(processor, 3_000, 64)
+        assertTrue(baseline.all { it in 2_990..3_010 })
+
+        processor.setPreampDb(12f)
+        val ramped = processConstantPcm(processor, 3_000, 4_800)
+        assertTrue(
+            "The first audio frame should remain close to the previous gain",
+            abs(ramped.first() - 3_000) < 200
+        )
+        assertTrue(
+            "The gain should approach the new preamp value over the smoothing window",
+            ramped.last() > 11_000
+        )
+    }
+
+    private fun processConstantPcm(
+        processor: TenBandEqualizerProcessor,
+        sample: Int,
+        frameCount: Int
+    ): ShortArray {
+        val input = ByteBuffer.allocateDirect(frameCount * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(frameCount) { input.putShort(sample.toShort()) }
+        input.flip()
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        return ShortArray(output.remaining() / Short.SIZE_BYTES) { output.short }
     }
 
     @Test
