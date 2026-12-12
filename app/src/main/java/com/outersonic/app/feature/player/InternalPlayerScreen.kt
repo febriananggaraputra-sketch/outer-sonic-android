@@ -76,6 +76,7 @@ import com.outersonic.app.player.OuterSonicPlaybackService
 import com.outersonic.app.ui.theme.SonicColors
 import java.util.concurrent.Executor
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 @UnstableApi
 @Composable
