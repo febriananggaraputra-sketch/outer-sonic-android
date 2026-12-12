@@ -7,6 +7,9 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
+private fun safePersonalGain(value: Float, minimum: Float, maximum: Float): Float =
+    if (value.isFinite()) value.coerceIn(minimum, maximum) else 0f
+
 /**
  * Snapshot of all Internal Player EQ and tone settings saved in a Personal preset.
  * Spatial rendering is deliberately kept separate from music-EQ presets.
@@ -27,13 +30,13 @@ data class PersonalPresetSettings(
             gainsDb.getOrNull(index)?.takeIf { it.isFinite() }
                 ?.coerceIn(TenBandEqualizerProcessor.MIN_GAIN_DB, TenBandEqualizerProcessor.MAX_GAIN_DB) ?: 0f
         },
-        bassDb = safeGain(bassDb, TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB,
+        bassDb = safePersonalGain(bassDb, TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB,
             TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB),
-        trebleDb = safeGain(trebleDb, TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB,
+        trebleDb = safePersonalGain(trebleDb, TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB,
             TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB),
-        vocalDb = safeGain(vocalDb, TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB,
+        vocalDb = safePersonalGain(vocalDb, TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB,
             TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB),
-        preampDb = safeGain(preampDb, TenBandEqualizerProcessor.MIN_PREAMP_DB,
+        preampDb = safePersonalGain(preampDb, TenBandEqualizerProcessor.MIN_PREAMP_DB,
             TenBandEqualizerProcessor.MAX_PREAMP_DB),
         parametricFilters = List(ParametricEqDefaults.BAND_COUNT) { index ->
             parametricFilters.getOrNull(index)?.sanitized() ?: ParametricEqBand()
@@ -141,7 +144,6 @@ class PersonalPresetStore(context: Context) {
         require(existing.size < MAX_PRESETS) { "Personal preset limit reached." }
         val original = existing.firstOrNull { it.id == id }
             ?: throw IllegalArgumentException("Personal preset was not found.")
-        val baseName = "${original.name} Copy"
         var suffixNumber = 1
         var name: String
         do {
