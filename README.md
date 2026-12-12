@@ -54,7 +54,7 @@ The current EQ pipeline accepts PCM16. Passthrough and unsupported PCM formats m
 
 ## Development status
 
-The project is under active staged development. Internal Player, PCM16 EQ/tone processing, AI Pickup v1, route observation, and OS Virtual Surround v1 are implemented on `feature/internal-player`. GitHub Actions build, lint, unit tests, and debug APK generation have passed through commit `a8d0ad4`. Physical-device playback/DSP validation, performance profiling, billing/cloud features, and signed release validation remain outstanding. No production-ready APK is claimed until those gates pass.
+The project is under active staged development. Internal Player, PCM16 EQ/tone processing, AI Pickup v1, route observation, and OS Virtual Surround v1 are implemented on `feature/internal-player`. GitHub Actions build, lint, unit tests, and debug APK generation have passed through commit `b3304ea`; the latest commit is awaiting its validation run. Physical-device playback/DSP validation, performance profiling, billing/cloud features, and signed release validation remain outstanding. No production-ready APK is claimed until those gates pass.
 
 
 Adaptive Integration for the Internal Player now reads the route reported by its own Media3 AudioTrack while playing. A routed device is matched to AI Pickup only when the route and available-output inventory have one unique match. This is not system-wide audio processing and it does not auto-apply sound settings.

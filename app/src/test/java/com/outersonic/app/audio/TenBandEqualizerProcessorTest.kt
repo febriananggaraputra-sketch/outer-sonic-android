@@ -152,9 +152,33 @@ class TenBandEqualizerProcessorTest {
         assertEquals(0f, settings.gainsDb[1])
         assertEquals(0f, settings.gainsDb[2])
         assertEquals(0f, settings.bassDb)
-        assertEquals(9f, settings.trebleDb)
-        assertEquals(-9f, settings.vocalDb)
+        assertEquals(0f, settings.trebleDb)
+        assertEquals(0f, settings.vocalDb)
         assertTrue(settings.gainsDb.all { it.isFinite() })
+    }
+
+    @Test
+    fun applyingProfileClampsFiniteOutOfRangeEqAndToneValues() {
+        val processor = TenBandEqualizerProcessor()
+        val profile = DeviceAudioProfile(
+            id = "out-of-range",
+            name = "Out of range",
+            description = "Test only",
+            reason = "Finite values must clamp to supported DSP limits",
+            equalizerGainsDb = listOf(20f, -20f) + List(8) { 0f },
+            bassDb = 20f,
+            trebleDb = -20f,
+            vocalDb = 30f
+        )
+
+        processor.applyDeviceProfile(profile)
+        val settings = processor.snapshot()
+
+        assertEquals(TenBandEqualizerProcessor.MAX_GAIN_DB, settings.gainsDb[0])
+        assertEquals(TenBandEqualizerProcessor.MIN_GAIN_DB, settings.gainsDb[1])
+        assertEquals(TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB, settings.bassDb)
+        assertEquals(TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB, settings.trebleDb)
+        assertEquals(TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB, settings.vocalDb)
     }
 
     @Test
