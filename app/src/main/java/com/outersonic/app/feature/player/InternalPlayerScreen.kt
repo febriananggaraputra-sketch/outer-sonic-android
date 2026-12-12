@@ -52,6 +52,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -332,7 +336,7 @@ fun InternalPlayerScreen(
             .padding(horizontal = 20.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SoundStudioBrandHeader()
+        SoundStudioBrandHeader(sectionLabel = selectedStudioSection.label)
 
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(
@@ -1415,7 +1419,7 @@ private fun OsUltraCard(
 }
 
 @Composable
-private fun SoundStudioBrandHeader() {
+private fun SoundStudioBrandHeader(sectionLabel: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1446,7 +1450,7 @@ private fun SoundStudioBrandHeader() {
                 fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         }
         Spacer(modifier = Modifier.weight(1f))
-        Text("PLAYER", color = SonicColors.electricCyan, fontSize = 10.sp,
+        Text(sectionLabel, color = SonicColors.electricCyan, fontSize = 10.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
     }
 }
@@ -1464,7 +1468,10 @@ private fun StudioSectionNavigation(
             val isSelected = section == selected
             Button(
                 onClick = { onSelected(section) },
-                modifier = Modifier.weight(1f).height(48.dp),
+                modifier = Modifier.weight(1f).height(48.dp).semantics {
+                    selected = isSelected
+                    role = Role.Tab
+                },
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     horizontal = 2.dp,
