@@ -59,7 +59,9 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 **Status:** The Internal Player screen now has four focused in-screen workspaces: Player, Sound, Presets, and Tools. Each workspace groups the controls that belong together, and the 48 dp navigation buttons keep the sections directly reachable. Playback, Media3 observation, and parent-level DSP state remain alive while switching workspaces.
 
-**Still required:** dedicated Compose navigation/UI journey tests, TalkBack and dynamic-type checks, landscape/compact-screen validation, and performance/accessibility checks in CI. This UI milestone is not a release gate pass and does not replace physical audio/device testing.
+**Validation added:** a Compose instrumented journey test selects Player, Sound, Presets, and Tools and verifies selected-tab semantics on an API 35 Android emulator in CI. Switching workspaces also resets the scroll position to the top.
+
+**Still required:** manual TalkBack and dynamic-type checks, landscape/compact-screen validation, broader performance/accessibility checks, and physical-device playback/listening. This UI milestone is not a release gate pass.
 
 ## Stage 5 — Adaptive Integration
 **Deliverables**

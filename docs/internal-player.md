@@ -130,7 +130,8 @@ The route API is intended to identify the current routing of the playing `AudioT
 - Tools owns the AudioTrack-reported active route, AI Pickup recommendations/profile actions, and OS ULTRA controls.
 - Workspace changes only alter which cards are displayed. The parent Internal Player remains composed, so its Media3 controller, playback observation, DSP references, and settings state stay alive while the user switches workspaces.
 - OS Virtual Surround v1 remains presented as **OS ULTRA**. Its DSP limits are unchanged: supported stereo PCM16 only, mid/side widening and a low-level 5 ms delayed-side reflection; it is not Dolby processing, HRTF/binaural rendering, or a discrete 5.1 decoder.
-- Unit CI validates compilation, lint and existing unit tests. Compose navigation journeys, TalkBack, dynamic type, landscape, and compact-screen behavior still require dedicated UI/instrumentation and device checks.
+- CI runs Compose navigation instrumentation tests on an API 35 Android emulator, verifying that all four workspaces can be selected and that the selected-tab semantics update correctly. Switching workspaces resets the scroll position to the top so each new section opens predictably.
+- Manual TalkBack, dynamic type, landscape, and compact-screen checks still require device validation. The emulator journey test does not replace real-device playback or accessibility acceptance.
 
 ## Stage 10 — Five-band parametric EQ v1
 

@@ -99,8 +99,8 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-private enum class StudioSection(val label: String) {
-    PLAYER("PLAY"),
+internal enum class StudioSection(val label: String) {
+    PLAYER("PLAYER"),
     SOUND("SOUND"),
     PRESETS("PRESETS"),
     TOOLS("TOOLS")
@@ -160,6 +160,11 @@ fun InternalPlayerScreen(
     var effectivePreampDb by remember { mutableFloatStateOf(0f) }
     var limiterGainReductionDb by remember { mutableFloatStateOf(0f) }
     var selectedStudioSection by remember { mutableStateOf(StudioSection.PLAYER) }
+    val workspaceScrollState = rememberScrollState()
+
+    LaunchedEffect(selectedStudioSection) {
+        workspaceScrollState.scrollTo(0)
+    }
     var selectedOutputKey by remember {
         mutableStateOf(outputs.firstOrNull()?.let(DeviceAudioProfileKey::forOutput))
     }
@@ -332,7 +337,7 @@ fun InternalPlayerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(workspaceScrollState)
             .padding(horizontal = 20.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -1456,7 +1461,7 @@ private fun SoundStudioBrandHeader(sectionLabel: String) {
 }
 
 @Composable
-private fun StudioSectionNavigation(
+internal fun StudioSectionNavigation(
     selected: StudioSection,
     onSelected: (StudioSection) -> Unit
 ) {
