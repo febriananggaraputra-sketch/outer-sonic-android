@@ -219,4 +219,35 @@ class TenBandEqualizerProcessorTest {
         val outputRms = kotlin.math.sqrt(outputEnergy / measured)
         assertTrue("Expected the 125 Hz band boost to raise RMS", outputRms > inputRms * 1.6)
     }
+    @Test
+    fun builtInPresetLibraryContainsCompleteSafeEqualizerCurves() {
+        assertEquals(11, EqualizerPreset.entries.size)
+        assertEquals(EqualizerPreset.entries.size, EqualizerPreset.entries.map { it.label }.distinct().size)
+
+        EqualizerPreset.entries.forEach { preset ->
+            assertEquals(TenBandEqualizerProcessor.BAND_COUNT, preset.gainsDb.size)
+            assertTrue(
+                preset.gainsDb.all {
+                    it.isFinite() &&
+                        it in TenBandEqualizerProcessor.MIN_GAIN_DB..TenBandEqualizerProcessor.MAX_GAIN_DB
+                }
+            )
+        }
+    }
+
+    @Test
+    fun applyingBuiltInPresetEnablesEqualizerAndLoadsItsCurve() {
+        val processor = TenBandEqualizerProcessor()
+        val preset = EqualizerPreset.DEEP_BASS
+        processor.applyPreset(preset)
+
+        val settings = processor.snapshot()
+        assertTrue(settings.enabled)
+        assertEquals(preset.gainsDb, settings.gainsDb)
+        assertEquals(0f, settings.bassDb)
+        assertEquals(0f, settings.trebleDb)
+        assertEquals(0f, settings.vocalDb)
+    }
+
+
 }

@@ -22,11 +22,11 @@ The Android application currently contains:
 - Background playback through a MediaSession service.
 - PCM16 10-band peaking EQ with per-band gain controls.
 - Separate low-shelf Bass Booster, 2.5 kHz Vocal Enhancement, and high-shelf Treble Enhancement.
-- Flat, Bass+, Vocal, and Bright starting presets.
+- Eleven built-in equalizer presets covering neutral, bass, pop, rock, jazz, classical, acoustic, vocal, podcast, and bright listening profiles.
 - Bypass and output soft-clipping protection in the PCM chain.
 - AI Pickup v1: a deterministic, on-device device-category recommendation engine using Android-reported output type and product name.
 - Local per-output profile storage for recommended or custom EQ/tone settings, including master bypass state.
-- OS Virtual Surround v1 in the Internal Player: opt-in mid/side stereo widening with a quiet 5 ms delayed-side reflection for supported stereo PCM16 streams.
+- OS ULTRA (product-facing name for OS Virtual Surround v1) in the Internal Player: opt-in mid/side stereo widening with a quiet 5 ms delayed-side reflection for supported stereo PCM16 streams.
 
 AI Pickup profiles are conservative starting curves, not measured calibration. For example, an Android-reported product name such as AirPods Pro can be grouped into a generic TWS category; this is not an AirPods-specific frequency-response profile. Available outputs are not proof of the active media route.
 
@@ -37,6 +37,7 @@ AI Pickup profiles are conservative starting curves, not measured calibration. F
 - Broad PCM encoding support and performance profiling.
 - Adaptive Integration for compatible external audio sessions; the current route observer is limited to Outer Sonic's own Internal Player.
 - Physical listening and routing validation of OS Virtual Surround across supported output devices; HRTF/binaural processing, head tracking, and true multichannel rendering are not implemented.
+- User-managed preset library actions (save, rename, duplicate, and delete), which are not implemented yet.
 - Cloud sync, accounts, subscriptions, and premium entitlements.
 - Signed release APK/AAB and release validation.
 
@@ -54,7 +55,7 @@ The current EQ pipeline accepts PCM16. Passthrough and unsupported PCM formats m
 
 ## Development status
 
-The project is under active staged development. Internal Player, PCM16 EQ/tone processing, AI Pickup v1, route observation, and OS Virtual Surround v1 are implemented on `feature/internal-player`. GitHub Actions build, lint, unit tests, and debug APK generation have passed through commit `b3304ea`; the latest commit is awaiting its validation run. Physical-device playback/DSP validation, performance profiling, billing/cloud features, and signed release validation remain outstanding. No production-ready APK is claimed until those gates pass.
+The project is under active staged development. Internal Player, PCM16 EQ/tone processing, AI Pickup v1, route observation, and OS ULTRA spatial v1 are implemented on `feature/internal-player`. The Sound Studio includes a dedicated built-in preset library and redesigned player controls. GitHub Actions validates Android lint, unit tests, and debug APK assembly per pushed commit. Physical-device playback/DSP validation, user-managed preset save/rename/duplicate/delete, performance profiling, billing/cloud features, and signed release validation remain outstanding. No production-ready APK is claimed until those gates pass.
 
 
 Adaptive Integration for the Internal Player now reads the route reported by its own Media3 AudioTrack while playing. A routed device is matched to AI Pickup only when the route and available-output inventory have one unique match. This is not system-wide audio processing and it does not auto-apply sound settings.

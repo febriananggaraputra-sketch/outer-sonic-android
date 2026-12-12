@@ -9,6 +9,9 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -46,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +81,7 @@ import com.outersonic.app.player.OuterSonicPlaybackService
 import com.outersonic.app.ui.theme.SonicColors
 import java.util.concurrent.Executor
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @UnstableApi
@@ -283,6 +289,8 @@ fun InternalPlayerScreen(
             .padding(horizontal = 20.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        SoundStudioBrandHeader()
+
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(
                 text = "INTERNAL PLAYER",
@@ -498,6 +506,21 @@ fun InternalPlayerScreen(
             }
         )
 
+        PresetLibraryCard(
+            processorAvailable = equalizerProcessor != null,
+            gainsDb = equalizerGainsDb,
+            onPresetSelected = { preset ->
+                equalizerProcessor?.applyPreset(preset)
+                equalizerProcessor?.snapshot()?.let { settings ->
+                    equalizerEnabled = settings.enabled
+                    equalizerGainsDb = settings.gainsDb
+                    bassDb = settings.bassDb
+                    trebleDb = settings.trebleDb
+                    vocalDb = settings.vocalDb
+                }
+            }
+        )
+
         EqualizerCard(
             processorAvailable = equalizerProcessor != null,
             enabled = equalizerEnabled,
@@ -509,16 +532,6 @@ fun InternalPlayerScreen(
             onGainChange = { index, gain ->
                 equalizerProcessor?.setBandGainDb(index, gain)
                 equalizerGainsDb = equalizerProcessor?.snapshot()?.gainsDb ?: equalizerGainsDb
-            },
-            onPresetSelected = { preset ->
-                equalizerProcessor?.applyPreset(preset)
-                equalizerProcessor?.snapshot()?.let { settings ->
-                    equalizerEnabled = settings.enabled
-                    equalizerGainsDb = settings.gainsDb
-                    bassDb = settings.bassDb
-                    trebleDb = settings.trebleDb
-                    vocalDb = settings.vocalDb
-                }
             }
         )
 
@@ -542,7 +555,7 @@ fun InternalPlayerScreen(
             }
         )
 
-        VirtualSurroundCard(
+        OsUltraCard(
             processorAvailable = virtualSurroundProcessor != null,
             isPlaying = isPlaying,
             enabled = surroundEnabled,
@@ -954,7 +967,7 @@ private fun AiPickupCard(
 }
 
 @Composable
-private fun VirtualSurroundCard(
+private fun OsUltraCard(
     processorAvailable: Boolean,
     isPlaying: Boolean,
     enabled: Boolean,
@@ -981,14 +994,14 @@ private fun VirtualSurroundCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        "OS VIRTUAL SURROUND",
+                        "OS ULTRA",
                         color = SonicColors.electricCyan,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.3.sp
                     )
                     Text(
-                        "Stereo spatial processor",
+                        "Immersive stereo stage · v1",
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -1001,9 +1014,8 @@ private fun VirtualSurroundCard(
             }
 
             Text(
-                "Virtual stereo widening with a subtle 5 ms delayed-side reflection. " +
-                    "Designed for headphones and stereo playback; this version is not an HRTF renderer " +
-                    "or a 5.1-channel decoder.",
+                "A wider stereo presentation using mid/side shaping and a subtle 5 ms delayed-side reflection. " +
+                    "This current v1 is not Dolby processing, HRTF/binaural rendering, or a discrete 5.1-channel decoder.",
                 color = SonicColors.textSecondary,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -1012,7 +1024,7 @@ private fun VirtualSurroundCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("INTENSITY", color = SonicColors.textPrimary, style = MaterialTheme.typography.labelMedium)
+                Text("SPACE INTENSITY", color = SonicColors.textPrimary, style = MaterialTheme.typography.labelMedium)
                 Text(
                     "${intensityPercent.roundToInt()}%",
                     color = SonicColors.electricCyan,
@@ -1034,10 +1046,10 @@ private fun VirtualSurroundCard(
                     !supportsStereoPcm -> "Waiting for stereo PCM16. Mono, multichannel, and compressed passthrough paths are bypassed."
                     !hasReceivedPcmAudio -> "Stereo PCM16 is configured; waiting for audio frames."
                     enabled && intensityPercent > 0f && hasAppliedEffect ->
-                        "Active: OS Virtual Surround has applied processing to stereo PCM16 frames."
+                        "Active: OS ULTRA is processing to stereo PCM16 frames."
                     enabled && intensityPercent > 0f ->
-                        "Surround is enabled; waiting for the next PCM audio frames."
-                    else -> "Stereo PCM16 has reached the processor; Virtual Surround is currently bypassed."
+                        "OS ULTRA is enabled; waiting for supported PCM audio frames."
+                    else -> "Stereo PCM16 has reached the processor; OS ULTRA is currently bypassed."
                 },
                 color = if (enabled && intensityPercent > 0f && hasAppliedEffect && supportsStereoPcm) {
                     SonicColors.turquoise
@@ -1045,6 +1057,132 @@ private fun VirtualSurroundCard(
                     SonicColors.textSecondary
                 },
                 style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun SoundStudioBrandHeader() {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(SonicColors.surfaceElevated)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            listOf(9.dp, 15.dp, 22.dp, 16.dp, 10.dp).forEachIndexed { index, height ->
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(height)
+                        .clip(CircleShape)
+                        .background(if (index == 2) SonicColors.ice else SonicColors.electricCyan)
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("OUTER SONIC", color = SonicColors.textPrimary, fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+            Text("SOUND STUDIO", color = SonicColors.turquoise, fontSize = 9.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        Text("PLAYER", color = SonicColors.electricCyan, fontSize = 10.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+    }
+}
+
+@Composable
+private fun PresetLibraryCard(
+    processorAvailable: Boolean,
+    gainsDb: List<Float>,
+    onPresetSelected: (EqualizerPreset) -> Unit
+) {
+    val selectedPreset = EqualizerPreset.entries.firstOrNull { it.gainsDb == gainsDb }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("PRESET LIBRARY", color = SonicColors.electricCyan, fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text("Choose your sound signature", color = SonicColors.textPrimary,
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
+                Text("${EqualizerPreset.entries.size} BUILT-IN", color = SonicColors.turquoise,
+                    fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+            }
+
+            EqualizerPreset.entries.chunked(2).forEach { presetRow ->
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    presetRow.forEach { preset ->
+                        val selected = selectedPreset == preset
+                        Card(
+                            modifier = Modifier.weight(1f).clickable(enabled = processorAvailable) {
+                                onPresetSelected(preset)
+                            },
+                            shape = RoundedCornerShape(15.dp),
+                            border = BorderStroke(1.dp, if (selected) SonicColors.electricCyan else SonicColors.border),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selected) SonicColors.electricCyan.copy(alpha = 0.10f)
+                                else SonicColors.surface
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(preset.label, modifier = Modifier.weight(1f),
+                                        color = if (selected) SonicColors.electricCyan else SonicColors.textPrimary,
+                                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (selected) Text("SELECTED", color = SonicColors.electricCyan,
+                                        fontSize = 8.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                                Text(preset.description, color = SonicColors.textSecondary,
+                                    fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                PresetSpectrumPreview(preset.gainsDb, selected)
+                            }
+                        }
+                    }
+                    if (presetRow.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+
+            Text("Select a preset to load its curve into the 10-band equalizer. Manual adjustments are always available below.",
+                color = SonicColors.textSecondary, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun PresetSpectrumPreview(gainsDb: List<Float>, selected: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(22.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        gainsDb.forEach { gain ->
+            Box(
+                modifier = Modifier.weight(1f)
+                    .height((6f + abs(gain).coerceAtMost(7f) * 1.4f).dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (selected) SonicColors.electricCyan else SonicColors.turquoise.copy(alpha = 0.65f))
             )
         }
     }
@@ -1062,8 +1200,7 @@ private fun EqualizerCard(
     enabled: Boolean,
     gainsDb: List<Float>,
     onEnabledChange: (Boolean) -> Unit,
-    onGainChange: (Int, Float) -> Unit,
-    onPresetSelected: (EqualizerPreset) -> Unit
+    onGainChange: (Int, Float) -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1098,20 +1235,6 @@ private fun EqualizerCard(
                     onCheckedChange = onEnabledChange,
                     enabled = processorAvailable
                 )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                EqualizerPreset.entries.forEach { preset ->
-                    OutlinedButton(
-                        onClick = { onPresetSelected(preset) },
-                        enabled = processorAvailable,
-                        modifier = Modifier.weight(1f).height(38.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 3.dp)
-                    ) {
-                        Text(preset.label, fontSize = 10.sp, maxLines = 1)
-                    }
-                }
             }
 
             EQ_BAND_LABELS.forEachIndexed { index, label ->

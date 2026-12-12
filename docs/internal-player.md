@@ -108,7 +108,7 @@ The route API is intended to identify the current routing of the playing `AudioT
 - Pure unit tests cover matching independent of transient Android device ID, and safe handling of multiple routes, duplicate inventory matches, and missing matches.
 
 
-## Stage 9 — OS Virtual Surround v1
+## Stage 9 — OS ULTRA (OS Virtual Surround v1)
 
 - A dedicated Media3 `BaseAudioProcessor` is inserted after the 10-band EQ in the Internal Player's PCM processor chain.
 - The first implementation is a conservative stereo virtualizer: bounded mid/side width extension plus a quiet 5 ms delayed reflection derived from the stereo side component. It does not mix or synthesize discrete surround channels.
@@ -118,3 +118,12 @@ The route API is intended to identify the current routing of the playing `AudioT
 - Device profiles now store the surround toggle and intensity. Profile schema v2 still reads existing v1 profiles; older profiles load with surround disabled.
 - This version is stereo virtualization, not HRTF/binaural rendering, head tracking, or a 5.1-channel decoder. Physical listening tests are required before tuning the default intensity or claiming device-specific quality.
 - Unit tests cover bit-exact bypass, anti-phase side widening, 5 ms delayed-side reflection at 48 kHz and 44.1 kHz across input-buffer boundaries, bit-exact steady centered-mono preservation (including full-scale samples), unsupported mono/multichannel/float-PCM bypass, intensity bounds, applied-effect reporting, and PCM16 output safety.
+
+
+## Sound Studio UI — built-in preset library
+
+- The product-facing player experience is named **Sound Studio** and uses the Outer Sonic graphite/cyan identity.
+- The preset library is a dedicated section, separate from the 10-band slider controls.
+- Eleven built-in presets currently load explicit 10-band EQ gain curves: Flat, Bass+, Deep Bass, Pop, Rock, Jazz, Classical, Acoustic, Vocal, Podcast, and Bright.
+- The OS Virtual Surround v1 control panel is presented to users as **OS ULTRA**. Its DSP limits remain unchanged: supported stereo PCM16 only, mid/side widening and a low-level 5 ms delayed-side reflection; it is not Dolby processing, HRTF/binaural rendering, or a discrete 5.1 decoder.
+- User-created preset library management (save, rename, duplicate, and delete) remains planned and is not exposed as a completed feature in this UI update.

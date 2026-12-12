@@ -139,13 +139,13 @@ private fun HomeScreen(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Sound, shaped around you.",
+                text = "Your sound. Your signature.",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = SonicColors.textPrimary
             )
             Text(
-                text = "A smarter home for every listening setup.",
+                text = "A focused audio studio for every listening setup.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = SonicColors.textSecondary
             )
@@ -162,7 +162,7 @@ private fun HomeScreen(
                 contentColor = SonicColors.background
             )
         ) {
-            Text("Open Internal Player", fontWeight = FontWeight.Bold)
+            Text("Open Sound Studio", fontWeight = FontWeight.Bold)
         }
 
         DeviceSummaryCard(
@@ -185,6 +185,12 @@ private fun HomeScreen(
             title = "AI Pickup",
             description = "On-device recommendations and saved sound profiles are available in the Internal Player.",
             status = "PLAYER TOOL"
+        )
+
+        FeatureStatusCard(
+            title = "OS ULTRA",
+            description = "Outer Sonic's stereo spatial enhancement. Current v1 is limited to supported stereo PCM16 playback in the Internal Player.",
+            status = "SPATIAL V1"
         )
 
         Text(
@@ -211,7 +217,7 @@ private fun BrandHeader() {
                 letterSpacing = 2.1.sp
             )
             Text(
-                text = "ADVANCED AUDIO EXPERIENCE",
+                text = "SIGNATURE AUDIO CONTROL",
                 color = SonicColors.turquoise,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -525,7 +531,7 @@ private fun OuterSonicBottomBar(
                 onClick = { onSelect(AppTab.HOME) }
             )
             BottomBarItem(
-                label = "PLAYER",
+                label = "STUDIO",
                 selected = selectedTab == AppTab.PLAYER,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(AppTab.PLAYER) }
