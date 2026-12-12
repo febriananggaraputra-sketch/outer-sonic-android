@@ -146,6 +146,7 @@ class OsVirtualSurroundProcessorTest {
         input.flip()
         processor.queueInput(input)
         assertTrue(processor.hasReceivedPcmAudio)
+        processor.getOutput()
 
         processor.configure(AudioProcessor.AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT))
         assertFalse(processor.hasReceivedPcmAudio)

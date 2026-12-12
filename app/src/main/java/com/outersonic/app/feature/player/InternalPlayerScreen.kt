@@ -447,6 +447,7 @@ fun InternalPlayerScreen(
                         surroundEnabled = settings.enabled
                         surroundIntensityPercent = settings.intensityPercent
                     }
+                    surroundHasAppliedEffect = false
                     lastAppliedProfileName = profile.name
                 }
             },
@@ -467,6 +468,7 @@ fun InternalPlayerScreen(
                         surroundEnabled = settings.enabled
                         surroundIntensityPercent = settings.intensityPercent
                     }
+                    surroundHasAppliedEffect = false
                     lastAppliedProfileName = profile.name
                 }
             },
@@ -998,7 +1000,7 @@ private fun VirtualSurroundCard(
             }
 
             Text(
-                "Virtual stereo widening with a subtle 5 ms cross-channel reflection. " +
+                "Virtual stereo widening with a subtle 5 ms delayed-side reflection. " +
                     "Designed for headphones and stereo playback; this version is not an HRTF renderer " +
                     "or a 5.1-channel decoder.",
                 color = SonicColors.textSecondary,
