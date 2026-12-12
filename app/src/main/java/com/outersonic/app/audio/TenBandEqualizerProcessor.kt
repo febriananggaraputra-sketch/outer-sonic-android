@@ -122,12 +122,15 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         sampleRate = inputAudioFormat.sampleRate
         channelCount = inputAudioFormat.channelCount
+        hasProcessedAudio = false
+        processedFrameCount = 0L
         supportsCurrentPcmFormat =
             inputAudioFormat.encoding == C.ENCODING_PCM_16BIT &&
                 channelCount > 0 && sampleRate > 0
 
         if (!supportsCurrentPcmFormat) {
             states = emptyArray()
+            enhancerStates = emptyArray()
             return AudioProcessor.AudioFormat.NOT_SET
         }
 
@@ -195,6 +198,7 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         hasProcessedAudio = false
+        processedFrameCount = 0L
         states.forEach { channel -> channel.forEach { it.reset() } }
         enhancerStates.forEach { channel -> channel.forEach { it.reset() } }
     }

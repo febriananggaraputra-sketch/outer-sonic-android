@@ -54,6 +54,35 @@ class TenBandEqualizerProcessorTest {
     }
 
     @Test
+    fun unsupportedFormatReconfigurationClearsPreviousProcessingStatus() {
+        val processor = TenBandEqualizerProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+
+        val input = ByteBuffer.allocateDirect(4 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .putShort(1_000)
+            .putShort((-1_000).toShort())
+            .putShort(1_000)
+            .putShort((-1_000).toShort())
+        input.flip()
+        processor.queueInput(input)
+        processor.getOutput()
+
+        assertTrue(processor.hasProcessedAudio)
+        assertTrue(processor.processedFrameCount > 0L)
+
+        val result = processor.configure(
+            AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT)
+        )
+
+        assertEquals(AudioProcessor.AudioFormat.NOT_SET, result)
+        assertTrue(!processor.supportsCurrentPcmFormat)
+        assertTrue(!processor.hasProcessedAudio)
+        assertEquals(0L, processor.processedFrameCount)
+    }
+
+    @Test
     fun lowShelfBoostsLowFrequencies() {
         val filter = EqualizerMath.lowShelf(48_000, 100f, 6f)
         val dcGain = (filter.b0 + filter.b1 + filter.b2) /
