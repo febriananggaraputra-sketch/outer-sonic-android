@@ -62,6 +62,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
+import com.outersonic.app.audio.ActiveOutputRouteMatcher
 import com.outersonic.app.audio.DeviceAudioProfile
 import com.outersonic.app.audio.DeviceAudioProfileKey
 import com.outersonic.app.audio.DeviceAudioProfileRecommender
@@ -137,16 +138,12 @@ fun InternalPlayerScreen(
     }
 
     LaunchedEffect(routedOutputs, outputs) {
-        val singleRoutedOutput = routedOutputs?.singleOrNull() ?: return@LaunchedEffect
-        val matchingAvailableOutput = outputs.firstOrNull {
-            DeviceAudioProfileKey.forOutput(it) ==
-                DeviceAudioProfileKey.forOutput(singleRoutedOutput)
-        }
-        if (matchingAvailableOutput != null) {
-            // Select the matching AI Pickup target, but never auto-apply a
-            // profile or change sound settings without a user action.
-            selectedOutputKey = DeviceAudioProfileKey.forOutput(matchingAvailableOutput)
-        }
+        val matchingAvailableOutput =
+            ActiveOutputRouteMatcher.uniqueAvailableMatch(routedOutputs, outputs)
+                ?: return@LaunchedEffect
+        // Select the matching AI Pickup target, but never auto-apply a
+        // profile or change sound settings without a user action.
+        selectedOutputKey = DeviceAudioProfileKey.forOutput(matchingAvailableOutput)
     }
 
     DisposableEffect(controllerFuture) {

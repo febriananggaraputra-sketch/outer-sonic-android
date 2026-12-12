@@ -54,3 +54,6 @@ The current EQ pipeline accepts PCM16. Passthrough and unsupported PCM formats m
 ## Development status
 
 The project is under active staged development. The latest Device Audio Profile and AI Pickup v1 implementation is committed on `feature/internal-player`; automated Android lint/build validation and physical-device testing remain release gates. No production-ready APK is claimed until those gates pass.
+
+
+Adaptive Integration for the Internal Player now reads the route reported by its own Media3 AudioTrack while playing. A routed device is matched to AI Pickup only when the route and available-output inventory have one unique match. This is not system-wide audio processing and it does not auto-apply sound settings.

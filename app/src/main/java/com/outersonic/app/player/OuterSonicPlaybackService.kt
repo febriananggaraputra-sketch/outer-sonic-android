@@ -104,14 +104,18 @@ private class RoutingAwareAudioOutputProvider(
 ) : ForwardingAudioOutputProvider(AudioTrackAudioOutputProvider.Builder(context).build()) {
 
     private val callbackHandler = Handler(Looper.getMainLooper())
+    private val activeRouteOwner = AtomicReference<Any?>(null)
 
     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
         val output = super.getAudioOutput(config)
         val audioTrackOutput = output as? AudioTrackAudioOutput ?: return output
         val track = audioTrackOutput.audioTrack
+        val routeOwner = Any()
+        activeRouteOwner.set(routeOwner)
         val lastRouteSignature = AtomicReference<String?>(null)
 
         fun publishRoutedOutputs() {
+            if (activeRouteOwner.get() !== routeOwner) return
             val routedOutputs = readRoutedOutputs(track)
             val signature = routedOutputs
                 ?.joinToString(separator = "|") { "${it.androidType}:${it.name}" }
@@ -146,7 +150,9 @@ private class RoutingAwareAudioOutputProvider(
 
             override fun release() {
                 track.removeOnRoutingChangedListener(routingListener)
-                onRoutedOutputsChanged(null)
+                if (activeRouteOwner.compareAndSet(routeOwner, null)) {
+                    onRoutedOutputsChanged(null)
+                }
                 super.release()
             }
         }

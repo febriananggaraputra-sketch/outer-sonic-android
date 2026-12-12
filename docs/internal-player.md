@@ -94,7 +94,7 @@ Media3 custom audio processors can be connected through the audio sink for PCM p
 - Media3's `DefaultAudioSink` receives a forwarding `AudioOutputProvider` that preserves the normal `AudioTrackAudioOutput` implementation.
 - Outer Sonic observes the `AudioTrack` owned by the Internal Player and registers Android's `AudioRouting.OnRoutingChangedListener`.
 - While the track is playing, the provider reads `AudioTrack.getRoutedDevice()`; on API 36 and later it reads `getRoutedDevices()` to allow more than one route.
-- Route changes are shared with the Player screen. If exactly one reported route matches an available Android output, that device is selected as the AI Pickup target.
+- Route changes are shared with the Player screen. Only one unambiguous route matching exactly one available output can select the AI Pickup target; ambiguous routes are left unchanged.
 - Selecting an AI Pickup target does not itself modify DSP settings. Recommended or saved profiles still require an explicit user action; automatic profile application is deferred until a safe opt-in policy and physical-device tests exist.
 - Paused/stopped output, unavailable device information, and unsupported output wrappers remain unknown. Connected-device inventory is never substituted for an active track route.
 - This integration observes only Outer Sonic's own Media3 Internal Player. It does not inspect or process audio from Spotify, YouTube, games, calls, or other apps.
@@ -102,3 +102,6 @@ Media3 custom audio processors can be connected through the audio sink for PCM p
 
 
 The route API is intended to identify the current routing of the playing `AudioTrack`; Android documents that the query is valid while the track is playing. This status is not an acoustic measurement and does not prove sound is physically audible at the endpoint.
+
+- A route-owner token prevents delayed callbacks from a released AudioTrack from clearing or replacing the route published by a newer track.
+- Pure unit tests cover matching independent of transient Android device ID, and safe handling of multiple routes, duplicate inventory matches, and missing matches.
