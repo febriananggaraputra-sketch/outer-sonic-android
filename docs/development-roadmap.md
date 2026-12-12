@@ -35,7 +35,7 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 - Bass low-shelf, Vocal presence, and Treble high-shelf processors.
 - PCM bypass, output soft clipping, presets, and deterministic signal tests.
 
-**Status:** DSP implementation and unit tests are in the branch. Android lint/build validation is still being resolved; device latency, audio quality, and sustained playback tests remain.
+**Status:** PCM16 graphic EQ, tone stages, gain staging, and five-band parametric EQ are implemented in the active feature branch with automated DSP tests. Physical-device latency, acoustic quality, and sustained playback tests remain.
 
 **Limitations:** the current processor accepts PCM16 and is wired to the Internal Player. It does not claim system-wide processing or guaranteed effect on passthrough/unsupported formats.
 

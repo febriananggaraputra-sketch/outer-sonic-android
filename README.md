@@ -22,6 +22,7 @@ The Android application currently contains:
 - Media3 Internal Player for supported local audio/video and compatible direct media URLs.
 - Background playback through a MediaSession service.
 - PCM16 10-band peaking EQ with per-band gain controls.
+- Five-band PEQ (PEAK, LOW SHELF, HIGH SHELF) with frequency, Q/shelf slope, gain, smoothing, and combined auto-headroom.
 - Separate low-shelf Bass Booster, 2.5 kHz Vocal Enhancement, and high-shelf Treble Enhancement.
 - Eleven built-in equalizer presets covering neutral, bass, pop, rock, jazz, classical, acoustic, vocal, podcast, and bright listening profiles.
 - Bypass and output soft-clipping protection in the PCM chain.

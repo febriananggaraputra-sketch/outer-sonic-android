@@ -127,3 +127,15 @@ The route API is intended to identify the current routing of the playing `AudioT
 - Eleven built-in presets currently load explicit 10-band EQ gain curves: Flat, Bass+, Deep Bass, Pop, Rock, Jazz, Classical, Acoustic, Vocal, Podcast, and Bright.
 - The OS Virtual Surround v1 control panel is presented to users as **OS ULTRA**. Its DSP limits remain unchanged: supported stereo PCM16 only, mid/side widening and a low-level 5 ms delayed-side reflection; it is not Dolby processing, HRTF/binaural rendering, or a discrete 5.1 decoder.
 - User-created preset library management (save, rename, duplicate, and delete) remains planned and is not exposed as a completed feature in this UI update.
+
+## Stage 10 — Five-band parametric EQ v1
+
+- Five configurable second-order biquad bands are available in the Internal Player: PEAK, LOW SHELF, and HIGH SHELF.
+- Each band has enable/bypass, logarithmic frequency control (20 Hz–20 kHz), gain (-12 dB to +12 dB), and Q for PEAK or shelf slope (S) for shelf filters.
+- The filters are processed in the PCM16 DSP chain after the 10-band graphic EQ and before the vocal/treble enhancer stages.
+- Parameter changes are smoothed at the existing approximately 1 ms coefficient-update cadence. Changing filter topology resets only that band's state and fades its gain in from zero.
+- Automatic headroom includes the response of all enabled parametric bands together with graphic EQ and tone enhancers.
+- Per-output profile storage schema v4 persists all five bands. Existing v1–v3 profiles remain readable and load with neutral/disabled parametric bands.
+- This development build exposes the controls while production Premium entitlement/billing remains unimplemented. Processing remains limited to supported PCM16 playback inside Outer Sonic.
+- Unit tests cover PEAK response, low/high shelf response, parameter bounds, smoothing, combined headroom, and application of device profiles.
+

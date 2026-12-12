@@ -75,6 +75,9 @@ import com.outersonic.app.audio.DeviceAudioProfileStore
 import com.outersonic.app.audio.EqualizerPreset
 import com.outersonic.app.audio.OuterSonicAudioEngine
 import com.outersonic.app.audio.OsVirtualSurroundProcessor
+import com.outersonic.app.audio.ParametricEqBand
+import com.outersonic.app.audio.ParametricEqDefaults
+import com.outersonic.app.audio.ParametricFilterType
 import com.outersonic.app.audio.TenBandEqualizerProcessor
 import com.outersonic.app.device.OutputDevice
 import com.outersonic.app.player.OuterSonicPlaybackService
@@ -82,6 +85,8 @@ import com.outersonic.app.ui.theme.SonicColors
 import java.util.concurrent.Executor
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 @UnstableApi
@@ -128,6 +133,7 @@ fun InternalPlayerScreen(
     var surroundHasAppliedEffect by remember { mutableStateOf(false) }
     var surroundSupportsStereoPcm by remember { mutableStateOf(false) }
     var equalizerGainsDb by remember { mutableStateOf(List(TenBandEqualizerProcessor.BAND_COUNT) { 0f }) }
+    var parametricFilters by remember { mutableStateOf(ParametricEqDefaults.create()) }
     var bassDb by remember { mutableFloatStateOf(0f) }
     var trebleDb by remember { mutableFloatStateOf(0f) }
     var vocalDb by remember { mutableFloatStateOf(0f) }
@@ -181,6 +187,7 @@ fun InternalPlayerScreen(
                     equalizerProcessor?.snapshot()?.let { settings ->
                         equalizerEnabled = settings.enabled
                         equalizerGainsDb = settings.gainsDb
+                        parametricFilters = settings.parametricFilters
                         bassDb = settings.bassDb
                         trebleDb = settings.trebleDb
                         vocalDb = settings.vocalDb
@@ -463,6 +470,7 @@ fun InternalPlayerScreen(
                         vocalDb = settings.vocalDb
                         preampDb = settings.preampDb
                         autoHeadroomEnabled = settings.autoHeadroomEnabled
+                        parametricFilters = settings.parametricFilters
                     }
                     virtualSurroundProcessor?.snapshot()?.let { settings ->
                         surroundEnabled = settings.enabled
@@ -486,6 +494,7 @@ fun InternalPlayerScreen(
                         vocalDb = settings.vocalDb
                         preampDb = settings.preampDb
                         autoHeadroomEnabled = settings.autoHeadroomEnabled
+                        parametricFilters = settings.parametricFilters
                     }
                     virtualSurroundProcessor?.snapshot()?.let { settings ->
                         surroundEnabled = settings.enabled
@@ -511,6 +520,7 @@ fun InternalPlayerScreen(
                         vocalDb = settings.vocalDb,
                         preampDb = settings.preampDb,
                         autoHeadroomEnabled = settings.autoHeadroomEnabled,
+                        parametricFilters = settings.parametricFilters,
                         enabled = settings.enabled,
                         surroundEnabled = virtualSurroundProcessor?.snapshot()?.enabled ?: false,
                         surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent ?: 40f
@@ -535,6 +545,7 @@ fun InternalPlayerScreen(
                     vocalDb = settings.vocalDb
                     preampDb = settings.preampDb
                     autoHeadroomEnabled = settings.autoHeadroomEnabled
+                    parametricFilters = settings.parametricFilters
                 }
             }
         )
@@ -550,6 +561,16 @@ fun InternalPlayerScreen(
             onGainChange = { index, gain ->
                 equalizerProcessor?.setBandGainDb(index, gain)
                 equalizerGainsDb = equalizerProcessor?.snapshot()?.gainsDb ?: equalizerGainsDb
+            }
+        )
+
+        ParametricEqCard(
+            processorAvailable = equalizerProcessor != null,
+            masterEnabled = equalizerEnabled,
+            filters = parametricFilters,
+            onFilterChange = { index, filter ->
+                equalizerProcessor?.setParametricFilter(index, filter)
+                parametricFilters = equalizerProcessor?.snapshot()?.parametricFilters ?: parametricFilters
             }
         )
 
@@ -1305,6 +1326,148 @@ private fun EqualizerCard(
     }
 }
 
+
+
+@UnstableApi
+@Composable
+private fun ParametricEqCard(
+    processorAvailable: Boolean,
+    masterEnabled: Boolean,
+    filters: List<ParametricEqBand>,
+    onFilterChange: (Int, ParametricEqBand) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("PARAMETRIC EQ", color = SonicColors.electricCyan, fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text("Five precision biquad bands", color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Peak filters use Q; shelf filters use shelf slope (S). All five bands feed automatic headroom. This development build exposes the controls; Premium billing is not yet active.",
+                    color = SonicColors.textSecondary, style = MaterialTheme.typography.bodySmall
+                )
+            }
+            filters.forEachIndexed { index, filter ->
+                ParametricEqBandEditor(
+                    index = index, filter = filter,
+                    enabled = processorAvailable && masterEnabled,
+                    onChange = { onFilterChange(index, it) }
+                )
+            }
+            Text(
+                if (!processorAvailable) "Connecting to the Internal Player audio processor…"
+                else "Applied to supported PCM16 playback in the Internal Player only. Unsupported formats remain on the normal playback path.",
+                color = SonicColors.textSecondary, style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+@UnstableApi
+@Composable
+private fun ParametricEqBandEditor(
+    index: Int,
+    filter: ParametricEqBand,
+    enabled: Boolean,
+    onChange: (ParametricEqBand) -> Unit
+) {
+    var typeMenuExpanded by remember(index) { mutableStateOf(false) }
+    val safe = filter.sanitized()
+    val frequencyLog = log10(safe.frequencyHz)
+    val frequencyLogRange = log10(ParametricEqBand.MIN_FREQUENCY_HZ)..
+        log10(ParametricEqBand.MAX_FREQUENCY_HZ)
+    val qRange = if (safe.type == ParametricFilterType.PEAK) {
+        ParametricEqBand.MIN_Q..ParametricEqBand.MAX_PEAK_Q
+    } else {
+        ParametricEqBand.MIN_SHELF_SLOPE..ParametricEqBand.MAX_SHELF_SLOPE
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(SonicColors.surface).padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("BAND ${index + 1}", color = SonicColors.textPrimary,
+                    fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    if (safe.type == ParametricFilterType.PEAK) "Peaking bell filter" else "Shelving filter",
+                    color = SonicColors.textSecondary, style = MaterialTheme.typography.labelSmall
+                )
+            }
+            androidx.compose.material3.Switch(
+                checked = safe.enabled,
+                onCheckedChange = { onChange(safe.copy(enabled = it)) },
+                enabled = enabled
+            )
+        }
+        OutlinedButton(
+            onClick = { typeMenuExpanded = true }, enabled = enabled,
+            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)
+        ) {
+            Text("FILTER TYPE: ${safe.type.label}", color = SonicColors.electricCyan)
+        }
+        DropdownMenu(expanded = typeMenuExpanded, onDismissRequest = { typeMenuExpanded = false }) {
+            ParametricFilterType.entries.forEach { type ->
+                DropdownMenuItem(
+                    text = { Text(type.label) },
+                    onClick = {
+                        typeMenuExpanded = false
+                        val defaultQ = if (type == ParametricFilterType.PEAK) {
+                            ParametricEqBand.DEFAULT_Q
+                        } else ParametricEqBand.MAX_SHELF_SLOPE
+                        onChange(safe.copy(type = type, q = defaultQ))
+                    }
+                )
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("FREQUENCY", color = SonicColors.textPrimary, style = MaterialTheme.typography.labelMedium)
+            Text("${safe.frequencyHz.roundToInt()} Hz", color = SonicColors.electricCyan,
+                style = MaterialTheme.typography.labelSmall)
+        }
+        Slider(
+            value = frequencyLog.coerceIn(frequencyLogRange.start, frequencyLogRange.endInclusive),
+            onValueChange = { value -> onChange(safe.copy(frequencyHz = 10f.pow(value)).sanitized()) },
+            valueRange = frequencyLogRange, steps = 79, enabled = enabled && safe.enabled
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (safe.type == ParametricFilterType.PEAK) "Q" else "SHELF SLOPE",
+                color = SonicColors.textPrimary, style = MaterialTheme.typography.labelMedium)
+            Text(String.format(java.util.Locale.US, "%.2f", safe.q),
+                color = SonicColors.electricCyan, style = MaterialTheme.typography.labelSmall)
+        }
+        Slider(
+            value = safe.q.coerceIn(qRange.start, qRange.endInclusive),
+            onValueChange = { onChange(safe.copy(q = it).sanitized()) },
+            valueRange = qRange, steps = if (safe.type == ParametricFilterType.PEAK) 96 else 13,
+            enabled = enabled && safe.enabled
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("GAIN", color = SonicColors.textPrimary, style = MaterialTheme.typography.labelMedium)
+            Text(String.format(java.util.Locale.US, "%+.1f dB", safe.gainDb),
+                color = SonicColors.electricCyan, style = MaterialTheme.typography.labelSmall)
+        }
+        Slider(
+            value = safe.gainDb,
+            onValueChange = { onChange(safe.copy(gainDb = it).sanitized()) },
+            valueRange = ParametricEqBand.MIN_GAIN_DB..ParametricEqBand.MAX_GAIN_DB,
+            steps = 47, enabled = enabled && safe.enabled
+        )
+    }
+}
 
 @UnstableApi
 @Composable

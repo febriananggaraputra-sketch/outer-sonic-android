@@ -132,7 +132,7 @@ The current app's 11 built-in presets are an initial working catalogue. The 12+1
 7. Float PCM processing where supported, followed by safe conversion to the output format.
 8. Performance profiling: CPU, allocations, underruns, latency, sustained battery and thermal behavior.
 
-The current processor supports PCM16 in the Internal Player. This blueprint does not declare float PCM, external app integration, or device-wide processing complete.
+The current processor supports PCM16 in the Internal Player. Five-band PEAK/LOW SHELF/HIGH SHELF parametric EQ is implemented in the development branch and shares the combined auto-headroom calculation with the graphic EQ and tone stages. This blueprint does not declare float PCM, external app integration, or device-wide processing complete.
 
 ## 8. OS ULTRA spatial roadmap
 
