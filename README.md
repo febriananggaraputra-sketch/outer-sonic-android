@@ -16,7 +16,7 @@
 The Android application currently contains:
 
 - Jetpack Compose app shell, Home, Player, and Device Center navigation.
-- Android output inventory using `AudioManager`.
+- Android output inventory using `AudioManager`, with automatic refresh when Android reports output endpoints added or removed.
 - Media3 Internal Player for supported local audio/video and compatible direct media URLs.
 - Background playback through a MediaSession service.
 - PCM16 10-band peaking EQ with per-band gain controls.
@@ -45,7 +45,7 @@ The current EQ pipeline accepts PCM16. Passthrough and unsupported PCM formats m
 - `app/` — Android application and composition root
 - `docs/` — product, architecture, quality, and roadmap documents
 - DSP remains modular; native code will be added only if profiling justifies it.
-- Android device discovery reports available endpoints, not guaranteed active media routing.
+- Android device discovery automatically refreshes available endpoints, but does not guarantee or identify active media routing.
 - DRM-protected services, call paths, and third-party applications may restrict audio processing. No capture bypass or permission circumvention is planned.
 - Digital signal tests cannot replace acoustic testing of speakers, headphones, fit, codecs, and listening environments.
 - The approved user-provided logo remains the brand master.

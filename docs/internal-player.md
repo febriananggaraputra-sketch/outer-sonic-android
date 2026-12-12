@@ -77,3 +77,13 @@ Media3 custom audio processors can be connected through the audio sink for PCM p
 - Selecting another output loads its saved profile for display; it does not silently apply changes to playback.
 - Stored profile data uses a versioned JSON schema and clamps gains to the DSP's supported limits when loading.
 - No account, cloud connection, or additional Android permission is required.
+
+
+## Stage 7 — Automatic output inventory refresh
+
+- The app registers an Android `AudioDeviceCallback` while the main Compose app is active.
+- Android-reported output endpoint add/remove events trigger a fresh `AudioManager.getDevices(GET_DEVICES_OUTPUTS)` snapshot on the main thread.
+- The observer is unregistered when the app composition is disposed; a manual refresh action remains available in Device Center and Player.
+- Player output selection is keyed by output family plus normalized reported name, so a transient `AudioDeviceInfo.id` change does not unnecessarily reset the selected device when the same endpoint reconnects.
+- Device inventory events are not treated as proof of the active media route or DSP attachment. The UI continues to distinguish available outputs from the actual processing route.
+- The observer uses Android's public audio-device callback API and does not require root, ADB, Shizuku, or an additional permission.

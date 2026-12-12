@@ -66,6 +66,7 @@ import androidx.media3.ui.PlayerView
 import com.outersonic.app.audio.DeviceAudioProfile
 import com.outersonic.app.audio.DeviceAudioProfileKey
 import com.outersonic.app.audio.DeviceAudioProfileRecommender
+import com.outersonic.app.audio.DeviceAudioProfileKey
 import com.outersonic.app.audio.DeviceAudioProfileStore
 import com.outersonic.app.audio.EqualizerPreset
 import com.outersonic.app.audio.OuterSonicAudioEngine
@@ -115,15 +116,16 @@ fun InternalPlayerScreen(
     var bassDb by remember { mutableFloatStateOf(0f) }
     var trebleDb by remember { mutableFloatStateOf(0f) }
     var vocalDb by remember { mutableFloatStateOf(0f) }
-    var selectedOutputId by remember(outputs) {
-        mutableIntStateOf(outputs.firstOrNull()?.id ?: -1)
+    var selectedOutputKey by remember {
+        mutableStateOf(outputs.firstOrNull()?.let(DeviceAudioProfileKey::forOutput))
     }
     var lastAppliedProfileName by remember { mutableStateOf<String?>(null) }
     var savedDeviceProfile by remember { mutableStateOf<DeviceAudioProfile?>(null) }
     var dspHasProcessedAudio by remember { mutableStateOf(false) }
 
-    val selectedOutput = outputs.firstOrNull { it.id == selectedOutputId }
-        ?: outputs.firstOrNull()
+    val selectedOutput = outputs.firstOrNull {
+        DeviceAudioProfileKey.forOutput(it) == selectedOutputKey
+    } ?: outputs.firstOrNull()
     val deviceRecommendation = remember(selectedOutput) {
         selectedOutput?.let(DeviceAudioProfileRecommender::recommend)
     }
@@ -387,7 +389,7 @@ fun InternalPlayerScreen(
             processorAvailable = equalizerProcessor != null,
             lastAppliedProfileName = lastAppliedProfileName,
             onSelectOutput = { output ->
-                selectedOutputId = output.id
+                selectedOutputKey = DeviceAudioProfileKey.forOutput(output)
                 lastAppliedProfileName = null
             },
             onRefreshOutputs = onRefreshOutputs,

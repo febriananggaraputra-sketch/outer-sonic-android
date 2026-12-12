@@ -30,7 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +68,13 @@ fun OuterSonicApp() {
 
     fun refreshOutputs() {
         outputs = deviceReader.readAvailableOutputs()
+    }
+
+    DisposableEffect(deviceReader) {
+        val observation = deviceReader.observeAvailableOutputs { latestOutputs ->
+            outputs = latestOutputs
+        }
+        onDispose { observation.close() }
     }
 
     Scaffold(
@@ -113,9 +120,6 @@ fun OuterSonicApp() {
         }
     }
 
-    LaunchedEffect(Unit) {
-        refreshOutputs()
-    }
 }
 
 @Composable
@@ -179,8 +183,8 @@ private fun HomeScreen(
         )
         FeatureStatusCard(
             title = "AI Pickup",
-            description = "Device-aware recommendations will be added after verified profiles exist.",
-            status = "NOT ACTIVE"
+            description = "On-device recommendations and saved sound profiles are available in the Internal Player.",
+            status = "PLAYER TOOL"
         )
 
         Text(
@@ -391,7 +395,7 @@ private fun DeviceCenterScreen(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "These are output endpoints currently reported by Android. Their presence does not confirm an active route or Outer Sonic audio processing.",
+                text = "This list updates automatically when Android reports an output device connected or disconnected. These endpoints do not confirm the active media route or Outer Sonic processing.",
                 color = SonicColors.textSecondary,
                 style = MaterialTheme.typography.bodySmall
             )
