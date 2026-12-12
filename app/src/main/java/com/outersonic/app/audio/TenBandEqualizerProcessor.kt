@@ -51,8 +51,10 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         const val PEAK_LIMITER_RELEASE_MS = 80f
         const val PARAMETER_SMOOTHING_MS = 20f
         const val AUTO_HEADROOM_MARGIN_DB = 1f
-        private const val AUTO_HEADROOM_MIN_DB = -48.0
-        private const val HEADROOM_SCAN_POINTS = 256
+        // Leave room for the maximum supported combined filter cascade and
+        // sample narrowly peaked PEQ responses with a sufficiently dense log grid.
+        private const val AUTO_HEADROOM_MIN_DB = -96.0
+        private const val HEADROOM_SCAN_POINTS = 2_048
         val FREQUENCIES_HZ = listOf(
             31.25f, 62.5f, 125f, 250f, 500f,
             1_000f, 2_000f, 4_000f, 8_000f, 16_000f
@@ -287,6 +289,10 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             processingBands = BooleanArray(BAND_COUNT)
             effectivePreampDb = 0f
             targetPreampLinear = 1f
+            smoothedPreampLinear = 1f
+            limiterGain = 1f
+            limiterReleaseCoefficient = 0f
+            limiterGainReductionDb = 0f
             return AudioProcessor.AudioFormat.NOT_SET
         }
 
