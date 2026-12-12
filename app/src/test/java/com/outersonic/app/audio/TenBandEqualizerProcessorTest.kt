@@ -112,6 +112,52 @@ class TenBandEqualizerProcessorTest {
     }
 
     @Test
+    fun nonFiniteGainValuesFallBackToNeutralOrClampSafely() {
+        val processor = TenBandEqualizerProcessor()
+        processor.setBandGainDb(0, Float.NaN)
+        processor.setBassDb(Float.NaN)
+        processor.setTrebleDb(Float.POSITIVE_INFINITY)
+        processor.setVocalDb(Float.NEGATIVE_INFINITY)
+
+        val settings = processor.snapshot()
+        assertEquals(0f, settings.gainsDb[0])
+        assertEquals(0f, settings.bassDb)
+        assertEquals(9f, settings.trebleDb)
+        assertEquals(-9f, settings.vocalDb)
+        assertTrue(settings.gainsDb.all { it.isFinite() })
+    }
+
+    @Test
+    fun applyingProfileSanitizesNonFiniteEqAndToneValues() {
+        val processor = TenBandEqualizerProcessor()
+        val profile = DeviceAudioProfile(
+            id = "test",
+            name = "Test profile",
+            description = "Test only",
+            reason = "Test non-finite input handling",
+            equalizerGainsDb = listOf(
+                Float.NaN,
+                Float.POSITIVE_INFINITY,
+                Float.NEGATIVE_INFINITY
+            ) + List(7) { 0f },
+            bassDb = Float.NaN,
+            trebleDb = Float.POSITIVE_INFINITY,
+            vocalDb = Float.NEGATIVE_INFINITY
+        )
+
+        processor.applyDeviceProfile(profile)
+        val settings = processor.snapshot()
+
+        assertEquals(0f, settings.gainsDb[0])
+        assertEquals(12f, settings.gainsDb[1])
+        assertEquals(-12f, settings.gainsDb[2])
+        assertEquals(0f, settings.bassDb)
+        assertEquals(9f, settings.trebleDb)
+        assertEquals(-9f, settings.vocalDb)
+        assertTrue(settings.gainsDb.all { it.isFinite() })
+    }
+
+    @Test
     fun boostsToneNearSelectedBandCenter() {
         val sampleRate = 48_000
         val frequency = 125.0

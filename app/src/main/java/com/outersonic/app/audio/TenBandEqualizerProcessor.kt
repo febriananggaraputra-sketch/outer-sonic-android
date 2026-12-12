@@ -75,24 +75,24 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
 
     fun setBandGainDb(index: Int, gainDb: Float) {
         require(index in 0 until BAND_COUNT)
-        val safeGain = gainDb.coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
+        val safeGain = clampFiniteGain(gainDb, MIN_GAIN_DB, MAX_GAIN_DB)
         settings.updateAndGet { old ->
             old.copy(gainsDb = old.gainsDb.toMutableList().also { it[index] = safeGain })
         }
     }
 
     fun setBassDb(gainDb: Float) {
-        val safe = gainDb.coerceIn(MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
+        val safe = clampFiniteGain(gainDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
         settings.updateAndGet { it.copy(bassDb = safe) }
     }
 
     fun setTrebleDb(gainDb: Float) {
-        val safe = gainDb.coerceIn(MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
+        val safe = clampFiniteGain(gainDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
         settings.updateAndGet { it.copy(trebleDb = safe) }
     }
 
     fun setVocalDb(gainDb: Float) {
-        val safe = gainDb.coerceIn(MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
+        val safe = clampFiniteGain(gainDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
         settings.updateAndGet { it.copy(vocalDb = safe) }
     }
 
@@ -106,11 +106,11 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
                 enabled = profile.enabled,
                 gainsDb = List(BAND_COUNT) { index ->
                     profile.equalizerGainsDb.getOrNull(index)
-                        ?.coerceIn(MIN_GAIN_DB, MAX_GAIN_DB) ?: 0f
+                        ?.let { clampFiniteGain(it, MIN_GAIN_DB, MAX_GAIN_DB) } ?: 0f
                 },
-                bassDb = profile.bassDb.coerceIn(MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
-                trebleDb = profile.trebleDb.coerceIn(MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
-                vocalDb = profile.vocalDb.coerceIn(MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
+                bassDb = clampFiniteGain(profile.bassDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
+                trebleDb = clampFiniteGain(profile.trebleDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
+                vocalDb = clampFiniteGain(profile.vocalDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
             )
         )
     }
@@ -118,6 +118,9 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     fun resetToFlat() {
         settings.set(Settings())
     }
+
+    private fun clampFiniteGain(value: Float, min: Float, max: Float): Float =
+        if (value.isFinite()) value.coerceIn(min, max) else 0f
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         sampleRate = inputAudioFormat.sampleRate

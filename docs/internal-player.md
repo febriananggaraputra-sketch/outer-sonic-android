@@ -52,6 +52,7 @@ Media3 custom audio processors can be connected through the audio sink for PCM p
 - Treble Enhancement is a high-shelf biquad centered at 8 kHz.
 - Vocal Enhancement is a peaking biquad centered at 2.5 kHz with Q=0.85 to target the vocal presence region.
 - Each enhancer has an independent gain control from -9 dB to +9 dB.
+- Non-finite gain values are rejected at the DSP boundary: NaN falls back to neutral (0 dB), while positive/negative infinity is clamped to the supported limit.
 - The master DSP switch bypasses the 10 graphic-EQ bands and all three tone-enhancer stages together.
 - Filter states are independent for each PCM channel. Coefficients are recalculated only when settings change, not for every sample.
 - Unit tests cover low/high shelf response direction and control clamping.
