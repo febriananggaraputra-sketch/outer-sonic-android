@@ -532,4 +532,131 @@ class TenBandEqualizerProcessorTest {
     }
 
 
+
+    @Test
+    fun parametricPeakFilterChangesLivePcmAtItsCenterFrequency() {
+        val sampleRate = 48_000
+        val frequency = 1_000.0
+        val frames = 9_600
+        val processor = TenBandEqualizerProcessor()
+        processor.setAutoHeadroomEnabled(false)
+        processor.setParametricFilter(
+            0, ParametricEqBand(true, ParametricFilterType.PEAK, frequency.toFloat(), 1f, 6f)
+        )
+        processor.configure(AudioProcessor.AudioFormat(sampleRate, 1, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        val input = ShortArray(frames) { index ->
+            (2_000.0 * sin(2.0 * PI * frequency * index / sampleRate)).toInt().toShort()
+        }
+        val output = processPcm16(processor, input)
+        assertTrue(
+            "PEAK band should boost its configured center frequency",
+            rms(output, 1_000, frames) > rms(input, 1_000, frames) * 1.7
+        )
+    }
+
+    @Test
+    fun parametricLowAndHighShelvesChangeTheirIntendedFrequencyRegions() {
+        assertParametricGain(
+            ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 120f, 0.7f, 6f),
+            45.0
+        )
+        assertParametricGain(
+            ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 8_000f, 0.7f, 6f),
+            11_000.0
+        )
+    }
+
+    private fun assertParametricGain(filter: ParametricEqBand, toneFrequencyHz: Double) {
+        val sampleRate = 48_000
+        val frames = 9_600
+        val processor = TenBandEqualizerProcessor()
+        processor.setAutoHeadroomEnabled(false)
+        processor.setParametricFilter(0, filter)
+        processor.configure(AudioProcessor.AudioFormat(sampleRate, 1, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        val input = ShortArray(frames) { index ->
+            (1_500.0 * sin(2.0 * PI * toneFrequencyHz * index / sampleRate)).toInt().toShort()
+        }
+        val output = processPcm16(processor, input)
+        assertTrue(
+            "Expected ${filter.type} to boost its intended frequency region",
+            rms(output, 1_000, frames) > rms(input, 1_000, frames) * 1.4
+        )
+    }
+
+    @Test
+    fun automaticHeadroomIncludesParametricFilterBoosts() {
+        val processor = TenBandEqualizerProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.setParametricFilter(
+            0, ParametricEqBand(true, ParametricFilterType.PEAK, 1_000f, 1f, 8f)
+        )
+        assertTrue(
+            "PEQ boosts must be included in combined filter headroom",
+            processor.snapshot().calculatedAutoHeadroomDb < -5f
+        )
+    }
+
+    @Test
+    fun parametricFilterParameterChangesAreSmoothedInLivePcm() {
+        val sampleRate = 48_000
+        val frequency = 1_000.0
+        val processor = TenBandEqualizerProcessor()
+        processor.setAutoHeadroomEnabled(false)
+        processor.configure(AudioProcessor.AudioFormat(sampleRate, 1, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        val warm = ShortArray(2_400) { index ->
+            (2_000.0 * sin(2.0 * PI * frequency * index / sampleRate)).toInt().toShort()
+        }
+        processPcm16(processor, warm)
+        processor.setParametricFilter(
+            0, ParametricEqBand(true, ParametricFilterType.PEAK, frequency.toFloat(), 1f, 12f)
+        )
+        val transition = ShortArray(4_800) { index ->
+            (2_000.0 * sin(2.0 * PI * frequency * (2_400 + index) / sampleRate)).toInt().toShort()
+        }
+        val output = processPcm16(processor, transition)
+        assertTrue(
+            "PEQ must not jump immediately to full gain",
+            rms(output, 0, 48) < rms(transition, 0, 48) * 1.5
+        )
+        assertTrue(
+            "PEQ should approach its target after the smoothing window",
+            rms(output, 3_840, 4_800) > rms(transition, 3_840, 4_800) * 2.5
+        )
+    }
+
+    @Test
+    fun parametricFilterParametersAreClampedBeforePublishing() {
+        val processor = TenBandEqualizerProcessor()
+        processor.setParametricFilter(
+            0, ParametricEqBand(true, ParametricFilterType.PEAK, Float.NaN, 50f, Float.POSITIVE_INFINITY)
+        )
+        val filter = processor.snapshot().parametricFilters[0]
+        assertEquals(ParametricEqBand.DEFAULT_FREQUENCY_HZ, filter.frequencyHz)
+        assertEquals(ParametricEqBand.MAX_PEAK_Q, filter.q)
+        assertEquals(0f, filter.gainDb)
+    }
+
+    @Test
+    fun parametricSettingsAreLoadedFromDeviceProfiles() {
+        val filters = ParametricEqDefaults.create().toMutableList()
+        filters[1] = ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 7_500f, 0.8f, 4f)
+        val profile = DeviceAudioProfile(
+            id = "peq-profile",
+            name = "PEQ profile",
+            description = "Test",
+            reason = "Test",
+            equalizerGainsDb = List(TenBandEqualizerProcessor.BAND_COUNT) { 0f },
+            bassDb = 0f,
+            trebleDb = 0f,
+            vocalDb = 0f,
+            parametricFilters = filters
+        )
+        val processor = TenBandEqualizerProcessor()
+        processor.applyDeviceProfile(profile)
+        assertEquals(filters, processor.snapshot().parametricFilters)
+    }
+
 }

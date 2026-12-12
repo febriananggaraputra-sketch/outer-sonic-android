@@ -30,11 +30,13 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         val vocalDb: Float = 0f,
         val preampDb: Float = 0f,
         val autoHeadroomEnabled: Boolean = true,
+        val parametricFilters: List<ParametricEqBand> = ParametricEqDefaults.create(),
         internal val calculatedAutoHeadroomDb: Float = 0f
     )
 
     companion object {
         const val BAND_COUNT = 10
+        const val PARAMETRIC_BAND_COUNT = ParametricEqDefaults.BAND_COUNT
         const val MIN_GAIN_DB = -12f
         const val MAX_GAIN_DB = 12f
         const val MIN_TONE_ENHANCEMENT_DB = -9f
@@ -67,6 +69,17 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     private var headroomSinDoubleOmega = DoubleArray(0)
     private var states: Array<Array<FilterState>> = emptyArray()
     private var enhancerStates: Array<Array<FilterState>> = emptyArray()
+    private var parametricStates: Array<Array<FilterState>> = emptyArray()
+    private var smoothedParametricCoefficients =
+        Array(PARAMETRIC_BAND_COUNT) { MutableBiquad() }
+    private var processingParametricBands = BooleanArray(PARAMETRIC_BAND_COUNT)
+    private var smoothedParametricTypes =
+        Array(PARAMETRIC_BAND_COUNT) { ParametricFilterType.PEAK }
+    private var smoothedParametricFrequencyHz =
+        FloatArray(PARAMETRIC_BAND_COUNT) { ParametricEqBand.DEFAULT_FREQUENCY_HZ }
+    private var smoothedParametricQ =
+        FloatArray(PARAMETRIC_BAND_COUNT) { ParametricEqBand.DEFAULT_Q }
+    private var smoothedParametricGainDb = FloatArray(PARAMETRIC_BAND_COUNT)
     private var coefficients = Array(BAND_COUNT) { MutableBiquad() }
     private var smoothedCoefficients = Array(BAND_COUNT) { MutableBiquad() }
     private var activeBands = BooleanArray(BAND_COUNT)
@@ -141,6 +154,18 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         updateSettings { it.copy(vocalDb = safe) }
     }
 
+    fun setParametricFilter(index: Int, filter: ParametricEqBand) {
+        require(index in 0 until PARAMETRIC_BAND_COUNT)
+        val safeFilter = filter.sanitized()
+        updateSettings { old ->
+            val updated = MutableList(PARAMETRIC_BAND_COUNT) { band ->
+                old.parametricFilters.getOrNull(band)?.sanitized() ?: ParametricEqBand()
+            }
+            updated[index] = safeFilter
+            old.copy(parametricFilters = updated)
+        }
+    }
+
     fun setPreampDb(gainDb: Float) {
         val safe = clampFiniteGain(gainDb, MIN_PREAMP_DB, MAX_PREAMP_DB)
         updateSettings(recalculateHeadroom = false) { it.copy(preampDb = safe) }
@@ -166,7 +191,10 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
                 trebleDb = clampFiniteGain(profile.trebleDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
                 vocalDb = clampFiniteGain(profile.vocalDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
                 preampDb = clampFiniteGain(profile.preampDb, MIN_PREAMP_DB, MAX_PREAMP_DB),
-                autoHeadroomEnabled = profile.autoHeadroomEnabled
+                autoHeadroomEnabled = profile.autoHeadroomEnabled,
+                parametricFilters = List(PARAMETRIC_BAND_COUNT) { index ->
+                    profile.parametricFilters.getOrNull(index)?.sanitized() ?: ParametricEqBand()
+                }
             )
         }
     }
@@ -227,6 +255,9 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         if (!supportsCurrentPcmFormat) {
             states = emptyArray()
             enhancerStates = emptyArray()
+            parametricStates = emptyArray()
+            smoothedParametricCoefficients = Array(PARAMETRIC_BAND_COUNT) { MutableBiquad() }
+            processingParametricBands = BooleanArray(PARAMETRIC_BAND_COUNT)
             frameSamples = FloatArray(0)
             coefficients = emptyArray()
             smoothedCoefficients = emptyArray()
@@ -239,6 +270,15 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
 
         states = Array(channelCount) { Array(BAND_COUNT) { FilterState() } }
         enhancerStates = Array(channelCount) { Array(3) { FilterState() } }
+        parametricStates = Array(channelCount) {
+            Array(PARAMETRIC_BAND_COUNT) { FilterState() }
+        }
+        smoothedParametricCoefficients = Array(PARAMETRIC_BAND_COUNT) { MutableBiquad() }
+        processingParametricBands = BooleanArray(PARAMETRIC_BAND_COUNT)
+        smoothedParametricTypes = Array(PARAMETRIC_BAND_COUNT) { ParametricFilterType.PEAK }
+        smoothedParametricFrequencyHz = FloatArray(PARAMETRIC_BAND_COUNT)
+        smoothedParametricQ = FloatArray(PARAMETRIC_BAND_COUNT)
+        smoothedParametricGainDb = FloatArray(PARAMETRIC_BAND_COUNT)
         frameSamples = FloatArray(channelCount)
         processingBands = BooleanArray(BAND_COUNT)
         smoothedCoefficients = Array(BAND_COUNT) { MutableBiquad() }
@@ -290,6 +330,18 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         EqualizerMath.peakingInto(
             sampleRate, VOCAL_CENTER_HZ, smoothedVocalDb, VOCAL_FILTER_Q, smoothedVocalCoefficient
         )
+        for (band in 0 until PARAMETRIC_BAND_COUNT) {
+            val filter = initialSettings.parametricFilters.getOrNull(band) ?: ParametricEqBand()
+            smoothedParametricTypes[band] = filter.type
+            smoothedParametricFrequencyHz[band] = filter.frequencyHz
+            smoothedParametricQ[band] = filter.q
+            smoothedParametricGainDb[band] =
+                if (initialSettings.enabled && filter.enabled) filter.gainDb else 0f
+            updateParametricCoefficient(band)
+            processingParametricBands[band] =
+                abs(smoothedParametricGainDb[band]) >= 0.001f &&
+                    !smoothedParametricCoefficients[band].isIdentity()
+        }
         framesUntilCoefficientUpdate = 0
         return inputAudioFormat
     }
@@ -318,6 +370,12 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             smoothedGainsDb.fill(0f)
             smoothedCoefficients.forEach { it.setIdentity() }
             processingBands.fill(false)
+            for (band in 0 until PARAMETRIC_BAND_COUNT) {
+                smoothedParametricGainDb[band] = 0f
+                smoothedParametricCoefficients[band].setIdentity()
+                processingParametricBands[band] = false
+            }
+            parametricStates.forEach { channel -> channel.forEach { it.reset() } }
             smoothedBassDb = 0f
             smoothedTrebleDb = 0f
             smoothedVocalDb = 0f
@@ -354,6 +412,14 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
                 for (band in 0 until BAND_COUNT) {
                     if (processingBands[band]) {
                         sample = states[channel][band].process(sample, smoothedCoefficients[band])
+                    }
+                }
+                for (band in 0 until PARAMETRIC_BAND_COUNT) {
+                    if (processingParametricBands[band]) {
+                        sample = parametricStates[channel][band].process(
+                            sample,
+                            smoothedParametricCoefficients[band]
+                        )
                     }
                 }
                 if (processVocal) {
@@ -405,6 +471,7 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         processedFrameCount = 0L
         states.forEach { channel -> channel.forEach { it.reset() } }
         enhancerStates.forEach { channel -> channel.forEach { it.reset() } }
+        parametricStates.forEach { channel -> channel.forEach { it.reset() } }
         limiterGain = 1f
         limiterGainReductionDb = 0f
     }
@@ -423,6 +490,13 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         channelCount = 0
         states = emptyArray()
         enhancerStates = emptyArray()
+        parametricStates = emptyArray()
+        smoothedParametricCoefficients = Array(PARAMETRIC_BAND_COUNT) { MutableBiquad() }
+        processingParametricBands = BooleanArray(PARAMETRIC_BAND_COUNT)
+        smoothedParametricTypes = Array(PARAMETRIC_BAND_COUNT) { ParametricFilterType.PEAK }
+        smoothedParametricFrequencyHz = FloatArray(PARAMETRIC_BAND_COUNT)
+        smoothedParametricQ = FloatArray(PARAMETRIC_BAND_COUNT)
+        smoothedParametricGainDb = FloatArray(PARAMETRIC_BAND_COUNT)
         frameSamples = FloatArray(0)
         smoothedCoefficients = emptyArray()
         processingBands = BooleanArray(0)
@@ -560,11 +634,98 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             )
         }
 
+        updateSmoothedParametricParameters(current)
+
         smoothedPreampLinear = smoothValue(
             smoothedPreampLinear,
             targetPreampLinear,
             parameterSmoothingAlpha
         )
+    }
+
+    /**
+     * Smooths PEQ parameters at the existing approximately 1 ms update cadence.
+     * A filter-type change resets only that band's state and fades its gain in
+     * from zero to avoid switching topology at full level.
+     */
+    private fun updateSmoothedParametricParameters(current: Settings) {
+        for (band in 0 until PARAMETRIC_BAND_COUNT) {
+            val target = current.parametricFilters[band]
+            if (target.type != smoothedParametricTypes[band]) {
+                smoothedParametricTypes[band] = target.type
+                for (channel in 0 until channelCount) parametricStates[channel][band].reset()
+                smoothedParametricGainDb[band] = 0f
+                smoothedParametricFrequencyHz[band] = target.frequencyHz
+                smoothedParametricQ[band] = target.q
+            }
+
+            val targetGain = if (current.enabled && target.enabled) target.gainDb else 0f
+            val nextGain = smoothValue(
+                smoothedParametricGainDb[band], targetGain, parameterSmoothingAlpha
+            )
+            val settledGain = if (abs(targetGain - nextGain) <= 0.001f) targetGain else nextGain
+            val nextFrequency = smoothValue(
+                smoothedParametricFrequencyHz[band], target.frequencyHz, parameterSmoothingAlpha
+            )
+            val settledFrequency = if (abs(target.frequencyHz - nextFrequency) <= 0.01f) {
+                target.frequencyHz
+            } else nextFrequency
+            val nextQ = smoothValue(
+                smoothedParametricQ[band], target.q, parameterSmoothingAlpha
+            )
+            val settledQ = if (abs(target.q - nextQ) <= 0.001f) target.q else nextQ
+
+            if (settledGain != smoothedParametricGainDb[band] ||
+                settledFrequency != smoothedParametricFrequencyHz[band] ||
+                settledQ != smoothedParametricQ[band]
+            ) {
+                smoothedParametricGainDb[band] = settledGain
+                smoothedParametricFrequencyHz[band] = settledFrequency
+                smoothedParametricQ[band] = settledQ
+                updateParametricCoefficient(band)
+                processingParametricBands[band] =
+                    abs(settledGain) >= 0.001f &&
+                        !smoothedParametricCoefficients[band].isIdentity()
+            }
+        }
+    }
+
+    private fun updateParametricCoefficient(index: Int) {
+        val safeMaximumFrequency = minOf(ParametricEqBand.MAX_FREQUENCY_HZ, sampleRate * 0.45f)
+        val frequency = smoothedParametricFrequencyHz[index]
+            .coerceIn(ParametricEqBand.MIN_FREQUENCY_HZ, safeMaximumFrequency)
+        val gain = smoothedParametricGainDb[index]
+        val q = smoothedParametricQ[index]
+        when (smoothedParametricTypes[index]) {
+            ParametricFilterType.PEAK -> EqualizerMath.peakingInto(
+                sampleRate, frequency, gain, q, smoothedParametricCoefficients[index]
+            )
+            ParametricFilterType.LOW_SHELF -> EqualizerMath.lowShelfInto(
+                sampleRate, frequency, gain, q, smoothedParametricCoefficients[index]
+            )
+            ParametricFilterType.HIGH_SHELF -> EqualizerMath.highShelfInto(
+                sampleRate, frequency, gain, q, smoothedParametricCoefficients[index]
+            )
+        }
+    }
+
+    private fun createParametricBiquad(filter: ParametricEqBand, sampleRate: Int): Biquad {
+        val safe = filter.sanitized()
+        val safeMaximumFrequency = minOf(ParametricEqBand.MAX_FREQUENCY_HZ, sampleRate * 0.45f)
+        val frequency = safe.frequencyHz.coerceIn(
+            ParametricEqBand.MIN_FREQUENCY_HZ, safeMaximumFrequency
+        )
+        return when (safe.type) {
+            ParametricFilterType.PEAK -> EqualizerMath.peaking(
+                sampleRate, frequency, safe.gainDb, safe.q
+            )
+            ParametricFilterType.LOW_SHELF -> EqualizerMath.lowShelf(
+                sampleRate, frequency, safe.gainDb, safe.q
+            )
+            ParametricFilterType.HIGH_SHELF -> EqualizerMath.highShelf(
+                sampleRate, frequency, safe.gainDb, safe.q
+            )
+        }
     }
 
     private fun smoothValue(current: Float, target: Float, alpha: Float): Float {
@@ -647,6 +808,12 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         val vocalFilter = if (abs(vocal) >= 0.001f) {
             EqualizerMath.peaking(sampleRate, VOCAL_CENTER_HZ, vocal, VOCAL_FILTER_Q)
         } else Biquad.IDENTITY
+        val parametricCoefficients = Array(PARAMETRIC_BAND_COUNT) { index ->
+            val filter = current.parametricFilters.getOrNull(index)
+            if (filter != null && filter.enabled && abs(filter.gainDb) >= 0.001f) {
+                createParametricBiquad(filter, sampleRate)
+            } else Biquad.IDENTITY
+        }
 
         var maximumGainDb = 0.0
         for (index in headroomCosOmega.indices) {
@@ -656,6 +823,9 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
                 if (bandCoefficients[band] != Biquad.IDENTITY) {
                     magnitude *= magnitudeAtHeadroomPoint(bandCoefficients[band], index)
                 }
+            }
+            for (filter in parametricCoefficients) {
+                if (filter != Biquad.IDENTITY) magnitude *= magnitudeAtHeadroomPoint(filter, index)
             }
             if (abs(vocal) >= 0.001f) magnitude *= magnitudeAtHeadroomPoint(vocalFilter, index)
             if (abs(treble) >= 0.001f) magnitude *= magnitudeAtHeadroomPoint(trebleFilter, index)

@@ -67,6 +67,18 @@ class DeviceAudioProfileStore(context: Context) {
             gains.put(gain)
         }
 
+        val parametricFilters = JSONArray()
+        repeat(ParametricEqDefaults.BAND_COUNT) { index ->
+            val filter = profile.parametricFilters.getOrNull(index)?.sanitized() ?: ParametricEqBand()
+            parametricFilters.put(JSONObject().apply {
+                put("enabled", filter.enabled)
+                put("type", filter.type.name)
+                put("frequencyHz", filter.frequencyHz)
+                put("q", filter.q)
+                put("gainDb", filter.gainDb)
+            })
+        }
+
         return JSONObject().apply {
             put("schemaVersion", SCHEMA_VERSION)
             put("enabled", profile.enabled)
@@ -85,6 +97,7 @@ class DeviceAudioProfileStore(context: Context) {
                 TenBandEqualizerProcessor.MAX_PREAMP_DB
             ) ?: 0f)
             put("autoHeadroomEnabled", profile.autoHeadroomEnabled)
+            put("parametricFilters", parametricFilters)
         }.toString()
     }
 
@@ -95,6 +108,26 @@ class DeviceAudioProfileStore(context: Context) {
 
         val gains = json.getJSONArray("equalizerGainsDb")
         require(gains.length() == EQUALIZER_BAND_COUNT) { "Invalid equalizer band count" }
+        val storedParametricFilters = json.optJSONArray("parametricFilters")
+        val parametricFilters = List(ParametricEqDefaults.BAND_COUNT) { index ->
+            val item = storedParametricFilters?.optJSONObject(index)
+            if (item == null) {
+                ParametricEqBand()
+            } else {
+                val type = runCatching {
+                    ParametricFilterType.valueOf(item.optString("type", ParametricFilterType.PEAK.name))
+                }.getOrDefault(ParametricFilterType.PEAK)
+                ParametricEqBand(
+                    enabled = item.optBoolean("enabled", false),
+                    type = type,
+                    frequencyHz = item.optDouble(
+                        "frequencyHz", ParametricEqBand.DEFAULT_FREQUENCY_HZ.toDouble()
+                    ).toFloat(),
+                    q = item.optDouble("q", ParametricEqBand.DEFAULT_Q.toDouble()).toFloat(),
+                    gainDb = item.optDouble("gainDb", 0.0).toFloat()
+                ).sanitized()
+            }
+        }
 
         DeviceAudioProfile(
             id = json.getString("id"),
@@ -129,13 +162,14 @@ class DeviceAudioProfileStore(context: Context) {
             surroundIntensityPercent = json.optDouble(
                 "surroundIntensityPercent",
                 OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT.toDouble()
-            ).toFloat().coerceIn(0f, 100f)
+            ).toFloat().coerceIn(0f, 100f),
+            parametricFilters = parametricFilters
         )
     }.getOrNull()
 
     companion object {
         private const val PREFERENCES_NAME = "outer_sonic_device_audio_profiles"
-        private const val SCHEMA_VERSION = 3
+        private const val SCHEMA_VERSION = 4
         private const val EQUALIZER_BAND_COUNT = 10
     }
 }

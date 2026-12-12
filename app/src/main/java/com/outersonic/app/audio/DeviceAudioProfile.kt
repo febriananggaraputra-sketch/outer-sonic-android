@@ -22,7 +22,8 @@ data class DeviceAudioProfile(
     val autoHeadroomEnabled: Boolean = true,
     val enabled: Boolean = true,
     val surroundEnabled: Boolean = false,
-    val surroundIntensityPercent: Float = 40f
+    val surroundIntensityPercent: Float = 40f,
+    val parametricFilters: List<ParametricEqBand> = ParametricEqDefaults.create()
 )
 
 object DeviceAudioProfileRecommender {
