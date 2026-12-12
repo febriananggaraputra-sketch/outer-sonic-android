@@ -80,6 +80,11 @@ class DeviceAudioProfileStore(context: Context) {
             put("bassDb", profile.bassDb)
             put("trebleDb", profile.trebleDb)
             put("vocalDb", profile.vocalDb)
+            put("preampDb", profile.preampDb.takeIf { it.isFinite() }?.coerceIn(
+                TenBandEqualizerProcessor.MIN_PREAMP_DB,
+                TenBandEqualizerProcessor.MAX_PREAMP_DB
+            ) ?: 0f)
+            put("autoHeadroomEnabled", profile.autoHeadroomEnabled)
         }.toString()
     }
 
@@ -112,6 +117,13 @@ class DeviceAudioProfileStore(context: Context) {
                 TenBandEqualizerProcessor.MIN_TONE_ENHANCEMENT_DB,
                 TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB
             ),
+            preampDb = json.optDouble("preampDb", 0.0).toFloat().let {
+                if (it.isFinite()) it.coerceIn(
+                    TenBandEqualizerProcessor.MIN_PREAMP_DB,
+                    TenBandEqualizerProcessor.MAX_PREAMP_DB
+                ) else 0f
+            },
+            autoHeadroomEnabled = json.optBoolean("autoHeadroomEnabled", true),
             enabled = json.optBoolean("enabled", true),
             surroundEnabled = json.optBoolean("surroundEnabled", false),
             surroundIntensityPercent = json.optDouble(
@@ -123,7 +135,7 @@ class DeviceAudioProfileStore(context: Context) {
 
     companion object {
         private const val PREFERENCES_NAME = "outer_sonic_device_audio_profiles"
-        private const val SCHEMA_VERSION = 2
+        private const val SCHEMA_VERSION = 3
         private const val EQUALIZER_BAND_COUNT = 10
     }
 }

@@ -189,6 +189,7 @@ class TenBandEqualizerProcessorTest {
         val processor = TenBandEqualizerProcessor()
         processor.configure(AudioProcessor.AudioFormat(sampleRate, 1, C.ENCODING_PCM_16BIT))
         processor.flush()
+        processor.setAutoHeadroomEnabled(false)
         processor.setBandGainDb(2, 9f)
 
         val input = ByteBuffer.allocateDirect(frames * Short.SIZE_BYTES)
@@ -247,6 +248,93 @@ class TenBandEqualizerProcessorTest {
         assertEquals(0f, settings.bassDb)
         assertEquals(0f, settings.trebleDb)
         assertEquals(0f, settings.vocalDb)
+    }
+
+
+    @Test
+    fun flatCurveDoesNotApplyAutomaticHeadroomAttenuation() {
+        val processor = TenBandEqualizerProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        val input = ByteBuffer.allocateDirect(2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .putShort(2_000)
+            .putShort(2_000)
+        input.flip()
+        processor.queueInput(input)
+        processor.getOutput()
+        assertEquals(0f, processor.autoHeadroomDb, 0.05f)
+        assertEquals(0f, processor.effectivePreampDb, 0.05f)
+    }
+
+    @Test
+    fun automaticHeadroomReducesPreampForCombinedFilterBoosts() {
+        val processor = TenBandEqualizerProcessor()
+        processor.setBandGainDb(2, 8f)
+        processor.setBandGainDb(3, 6f)
+        processor.setBassDb(4f)
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        val input = ByteBuffer.allocateDirect(2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .putShort(1_000)
+            .putShort(1_000)
+        input.flip()
+        processor.queueInput(input)
+        processor.getOutput()
+        assertTrue("Expected positive filter response to create negative headroom", processor.autoHeadroomDb < -1f)
+        assertTrue(processor.effectivePreampDb < -1f)
+    }
+
+    @Test
+    fun samplePeakLimiterKeepsLinkedStereoOutputWithinCeiling() {
+        val processor = TenBandEqualizerProcessor()
+        processor.setAutoHeadroomEnabled(false)
+        processor.setBandGainDb(2, 12f)
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        val frames = 4_800
+        val input = ByteBuffer.allocateDirect(frames * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(frames) { index ->
+            val sample = (29_000.0 * sin(2.0 * PI * 125.0 * index / 48_000)).toInt().toShort()
+            input.putShort(sample)
+            input.putShort((sample / 2).toShort())
+        }
+        input.flip()
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        var peak = 0
+        while (output.remaining() >= Short.SIZE_BYTES) {
+            peak = maxOf(peak, kotlin.math.abs(output.short.toInt()))
+        }
+        val ceilingSamples = (TenBandEqualizerProcessor.PEAK_LIMITER_CEILING * Short.MAX_VALUE).toInt()
+        assertTrue("Peak output must respect limiter ceiling", peak <= ceilingSamples + 1)
+        assertTrue("Limiter should report gain reduction", processor.limiterGainReductionDb < 0f)
+    }
+
+    @Test
+    fun preampAndHeadroomSettingsAreClampedAndAppliedFromDeviceProfiles() {
+        val processor = TenBandEqualizerProcessor()
+        processor.setPreampDb(30f)
+        processor.setAutoHeadroomEnabled(false)
+        assertEquals(TenBandEqualizerProcessor.MAX_PREAMP_DB, processor.snapshot().preampDb)
+        assertEquals(false, processor.snapshot().autoHeadroomEnabled)
+        val profile = DeviceAudioProfile(
+            id = "preamp-profile",
+            name = "Preamp profile",
+            description = "Test",
+            reason = "Test",
+            equalizerGainsDb = List(TenBandEqualizerProcessor.BAND_COUNT) { 0f },
+            bassDb = 0f,
+            trebleDb = 0f,
+            vocalDb = 0f,
+            preampDb = -5f,
+            autoHeadroomEnabled = false
+        )
+        processor.applyDeviceProfile(profile)
+        assertEquals(-5f, processor.snapshot().preampDb)
+        assertEquals(false, processor.snapshot().autoHeadroomEnabled)
     }
 
 

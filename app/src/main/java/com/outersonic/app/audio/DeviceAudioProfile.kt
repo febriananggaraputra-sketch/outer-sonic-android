@@ -18,6 +18,8 @@ data class DeviceAudioProfile(
     val bassDb: Float,
     val trebleDb: Float,
     val vocalDb: Float,
+    val preampDb: Float = 0f,
+    val autoHeadroomEnabled: Boolean = true,
     val enabled: Boolean = true,
     val surroundEnabled: Boolean = false,
     val surroundIntensityPercent: Float = 40f

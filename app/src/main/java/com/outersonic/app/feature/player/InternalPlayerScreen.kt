@@ -131,6 +131,10 @@ fun InternalPlayerScreen(
     var bassDb by remember { mutableFloatStateOf(0f) }
     var trebleDb by remember { mutableFloatStateOf(0f) }
     var vocalDb by remember { mutableFloatStateOf(0f) }
+    var preampDb by remember { mutableFloatStateOf(0f) }
+    var autoHeadroomEnabled by remember { mutableStateOf(true) }
+    var effectivePreampDb by remember { mutableFloatStateOf(0f) }
+    var limiterGainReductionDb by remember { mutableFloatStateOf(0f) }
     var selectedOutputKey by remember {
         mutableStateOf(outputs.firstOrNull()?.let(DeviceAudioProfileKey::forOutput))
     }
@@ -180,6 +184,8 @@ fun InternalPlayerScreen(
                         bassDb = settings.bassDb
                         trebleDb = settings.trebleDb
                         vocalDb = settings.vocalDb
+                        preampDb = settings.preampDb
+                        autoHeadroomEnabled = settings.autoHeadroomEnabled
                     }
                 } catch (exception: Exception) {
                     connectionError = exception.cause?.message ?: exception.message
@@ -250,6 +256,10 @@ fun InternalPlayerScreen(
             val actualDuration = connectedController.duration
             durationMs = if (actualDuration == C.TIME_UNSET) 0L else actualDuration.coerceAtLeast(0L)
             dspHasProcessedAudio = equalizerProcessor?.hasProcessedAudio == true
+            equalizerProcessor?.let { processor ->
+                effectivePreampDb = processor.effectivePreampDb
+                limiterGainReductionDb = processor.limiterGainReductionDb
+            }
             surroundHasReceivedPcmAudio = virtualSurroundProcessor?.hasReceivedPcmAudio == true
             surroundHasAppliedEffect = virtualSurroundProcessor?.hasAppliedEffect == true
             surroundSupportsStereoPcm = virtualSurroundProcessor?.supportsCurrentPcmFormat == true
@@ -451,6 +461,8 @@ fun InternalPlayerScreen(
                         bassDb = settings.bassDb
                         trebleDb = settings.trebleDb
                         vocalDb = settings.vocalDb
+                        preampDb = settings.preampDb
+                        autoHeadroomEnabled = settings.autoHeadroomEnabled
                     }
                     virtualSurroundProcessor?.snapshot()?.let { settings ->
                         surroundEnabled = settings.enabled
@@ -472,6 +484,8 @@ fun InternalPlayerScreen(
                         bassDb = settings.bassDb
                         trebleDb = settings.trebleDb
                         vocalDb = settings.vocalDb
+                        preampDb = settings.preampDb
+                        autoHeadroomEnabled = settings.autoHeadroomEnabled
                     }
                     virtualSurroundProcessor?.snapshot()?.let { settings ->
                         surroundEnabled = settings.enabled
@@ -495,6 +509,8 @@ fun InternalPlayerScreen(
                         bassDb = settings.bassDb,
                         trebleDb = settings.trebleDb,
                         vocalDb = settings.vocalDb,
+                        preampDb = settings.preampDb,
+                        autoHeadroomEnabled = settings.autoHeadroomEnabled,
                         enabled = settings.enabled,
                         surroundEnabled = virtualSurroundProcessor?.snapshot()?.enabled ?: false,
                         surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent ?: 40f
@@ -517,6 +533,8 @@ fun InternalPlayerScreen(
                     bassDb = settings.bassDb
                     trebleDb = settings.trebleDb
                     vocalDb = settings.vocalDb
+                    preampDb = settings.preampDb
+                    autoHeadroomEnabled = settings.autoHeadroomEnabled
                 }
             }
         )
@@ -532,6 +550,23 @@ fun InternalPlayerScreen(
             onGainChange = { index, gain ->
                 equalizerProcessor?.setBandGainDb(index, gain)
                 equalizerGainsDb = equalizerProcessor?.snapshot()?.gainsDb ?: equalizerGainsDb
+            }
+        )
+
+        PreampHeadroomCard(
+            processorAvailable = equalizerProcessor != null,
+            enabled = equalizerEnabled,
+            manualPreampDb = preampDb,
+            autoHeadroomEnabled = autoHeadroomEnabled,
+            effectivePreampDb = effectivePreampDb,
+            limiterGainReductionDb = limiterGainReductionDb,
+            onManualPreampChange = { value ->
+                equalizerProcessor?.setPreampDb(value)
+                preampDb = equalizerProcessor?.snapshot()?.preampDb ?: preampDb
+            },
+            onAutoHeadroomChange = { enabled ->
+                equalizerProcessor?.setAutoHeadroomEnabled(enabled)
+                autoHeadroomEnabled = equalizerProcessor?.snapshot()?.autoHeadroomEnabled ?: autoHeadroomEnabled
             }
         )
 
@@ -1270,6 +1305,82 @@ private fun EqualizerCard(
     }
 }
 
+
+@Composable
+private fun PreampHeadroomCard(
+    processorAvailable: Boolean,
+    enabled: Boolean,
+    manualPreampDb: Float,
+    autoHeadroomEnabled: Boolean,
+    effectivePreampDb: Float,
+    limiterGainReductionDb: Float,
+    onManualPreampChange: (Float) -> Unit,
+    onAutoHeadroomChange: (Boolean) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+    ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("GAIN STAGING", color = SonicColors.electricCyan, fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text("Preamp & automatic headroom", color = SonicColors.textPrimary,
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
+                androidx.compose.material3.Switch(
+                    checked = autoHeadroomEnabled,
+                    onCheckedChange = onAutoHeadroomChange,
+                    enabled = processorAvailable && enabled
+                )
+            }
+            Text("AUTO HEADROOM", color = SonicColors.turquoise, fontSize = 9.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+            Text(
+                "When enabled, Outer Sonic scans the combined EQ and tone-filter response and automatically reduces preamp gain to make room for boosts.",
+                color = SonicColors.textSecondary, style = MaterialTheme.typography.bodySmall
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("MANUAL PREAMP", color = SonicColors.textPrimary, style = MaterialTheme.typography.labelMedium)
+                Text(String.format(java.util.Locale.US, "%+.1f dB", manualPreampDb),
+                    color = SonicColors.electricCyan, style = MaterialTheme.typography.labelSmall)
+            }
+            Slider(
+                value = manualPreampDb.coerceIn(TenBandEqualizerProcessor.MIN_PREAMP_DB, TenBandEqualizerProcessor.MAX_PREAMP_DB),
+                onValueChange = onManualPreampChange,
+                valueRange = TenBandEqualizerProcessor.MIN_PREAMP_DB..TenBandEqualizerProcessor.MAX_PREAMP_DB,
+                steps = 35,
+                enabled = processorAvailable && enabled
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("EFFECTIVE PREAMP", color = SonicColors.textSecondary, style = MaterialTheme.typography.labelSmall)
+                Text(String.format(java.util.Locale.US, "%+.1f dB", effectivePreampDb),
+                    color = SonicColors.ice, style = MaterialTheme.typography.labelSmall)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("SAMPLE-PEAK LIMITER", color = SonicColors.textSecondary, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    if (limiterGainReductionDb < -0.05f) {
+                        String.format(java.util.Locale.US, "%+.1f dB GR", limiterGainReductionDb)
+                    } else {
+                        "READY"
+                    },
+                    color = SonicColors.turquoise, style = MaterialTheme.typography.labelSmall
+                )
+            }
+            Text(
+                "Linked-channel, instant-attack sample-peak limiting with a smoothed release. This stage is not an oversampled true-peak limiter.",
+                color = SonicColors.textSecondary, style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
 
 @UnstableApi
 @Composable

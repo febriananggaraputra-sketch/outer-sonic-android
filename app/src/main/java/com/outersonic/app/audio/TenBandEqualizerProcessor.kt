@@ -15,6 +15,10 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.tanh
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.log10
+import kotlin.math.sqrt
 
 @UnstableApi
 class TenBandEqualizerProcessor : BaseAudioProcessor() {
@@ -23,7 +27,9 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         val gainsDb: List<Float> = List(BAND_COUNT) { 0f },
         val bassDb: Float = 0f,
         val trebleDb: Float = 0f,
-        val vocalDb: Float = 0f
+        val vocalDb: Float = 0f,
+        val preampDb: Float = 0f,
+        val autoHeadroomEnabled: Boolean = true
     )
 
     companion object {
@@ -36,6 +42,13 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         const val TREBLE_SHELF_HZ = 8_000f
         const val VOCAL_CENTER_HZ = 2_500f
         const val VOCAL_FILTER_Q = 0.85f
+        const val MIN_PREAMP_DB = -24f
+        const val MAX_PREAMP_DB = 12f
+        const val PEAK_LIMITER_CEILING = 0.95f
+        const val PEAK_LIMITER_RELEASE_MS = 80f
+        const val AUTO_HEADROOM_MARGIN_DB = 1f
+        private const val AUTO_HEADROOM_MIN_DB = -48f
+        private const val HEADROOM_SCAN_POINTS = 256
         val FREQUENCIES_HZ = listOf(
             31.25f, 62.5f, 125f, 250f, 500f,
             1_000f, 2_000f, 4_000f, 8_000f, 16_000f
@@ -59,6 +72,16 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     private var cachedBassDb = Float.NaN
     private var cachedTrebleDb = Float.NaN
     private var cachedVocalDb = Float.NaN
+    private var frameSamples = FloatArray(0)
+    private var limiterGain = 1f
+    private var limiterReleaseCoefficient = 0f
+
+    @Volatile var autoHeadroomDb: Float = 0f
+        private set
+    @Volatile var effectivePreampDb: Float = 0f
+        private set
+    @Volatile var limiterGainReductionDb: Float = 0f
+        private set
 
     @Volatile var hasProcessedAudio: Boolean = false
         private set
@@ -96,6 +119,15 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         settings.updateAndGet { it.copy(vocalDb = safe) }
     }
 
+    fun setPreampDb(gainDb: Float) {
+        val safe = clampFiniteGain(gainDb, MIN_PREAMP_DB, MAX_PREAMP_DB)
+        settings.updateAndGet { it.copy(preampDb = safe) }
+    }
+
+    fun setAutoHeadroomEnabled(enabled: Boolean) {
+        settings.updateAndGet { it.copy(autoHeadroomEnabled = enabled) }
+    }
+
     fun applyPreset(preset: EqualizerPreset) {
         settings.set(Settings(enabled = true, gainsDb = preset.gainsDb))
     }
@@ -110,7 +142,9 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
                 },
                 bassDb = clampFiniteGain(profile.bassDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
                 trebleDb = clampFiniteGain(profile.trebleDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
-                vocalDb = clampFiniteGain(profile.vocalDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB)
+                vocalDb = clampFiniteGain(profile.vocalDb, MIN_TONE_ENHANCEMENT_DB, MAX_TONE_ENHANCEMENT_DB),
+                preampDb = clampFiniteGain(profile.preampDb, MIN_PREAMP_DB, MAX_PREAMP_DB),
+                autoHeadroomEnabled = profile.autoHeadroomEnabled
             )
         )
     }
@@ -139,6 +173,12 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
 
         states = Array(channelCount) { Array(BAND_COUNT) { FilterState() } }
         enhancerStates = Array(channelCount) { Array(3) { FilterState() } }
+        frameSamples = FloatArray(channelCount)
+        limiterGain = 1f
+        limiterReleaseCoefficient = exp(
+            -1.0 / (PEAK_LIMITER_RELEASE_MS.toDouble() / 1_000.0 * sampleRate)
+        ).toFloat()
+        limiterGainReductionDb = 0f
         coefficients = Array(BAND_COUNT) { Biquad.IDENTITY }
         activeBands = BooleanArray(BAND_COUNT)
         cachedGains = FloatArray(BAND_COUNT) { Float.NaN }
@@ -167,27 +207,57 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             return
         }
 
+        // Master bypass remains bit-exact and resets the previous limiter envelope.
+        if (!current.enabled) {
+            output.put(input)
+            output.flip()
+            limiterGain = 1f
+            limiterGainReductionDb = 0f
+            processedFrameCount += (remaining / frameBytes).toLong()
+            hasProcessedAudio = true
+            return
+        }
+
+        val preampLinear = 10.0.pow(effectivePreampDb.toDouble() / 20.0).toFloat()
         while (input.remaining() >= frameBytes) {
+            var framePeak = 0f
             for (channel in 0 until channelCount) {
                 var sample = input.short.toFloat() / 32768f
-                if (current.enabled) {
-                    if (bassActive) {
-                        sample = enhancerStates[channel][0].process(sample, bassCoefficient)
+                sample *= preampLinear
+                if (bassActive) sample = enhancerStates[channel][0].process(sample, bassCoefficient)
+                for (band in 0 until BAND_COUNT) {
+                    if (activeBands[band]) {
+                        sample = states[channel][band].process(sample, coefficients[band])
                     }
-                    for (band in 0 until BAND_COUNT) {
-                        if (activeBands[band]) {
-                            sample = states[channel][band].process(sample, coefficients[band])
-                        }
-                    }
-                    if (vocalActive) {
-                        sample = enhancerStates[channel][1].process(sample, vocalCoefficient)
-                    }
-                    if (trebleActive) {
-                        sample = enhancerStates[channel][2].process(sample, trebleCoefficient)
-                    }
-                    sample = softClip(sample)
                 }
-                val pcm = (sample * 32768f).roundToInt()
+                if (vocalActive) sample = enhancerStates[channel][1].process(sample, vocalCoefficient)
+                if (trebleActive) sample = enhancerStates[channel][2].process(sample, trebleCoefficient)
+                frameSamples[channel] = sample
+                framePeak = maxOf(framePeak, abs(sample))
+            }
+
+            // Linked-channel, instant-attack sample-peak limiter with a smoothed release.
+            // This is not an oversampled true-peak limiter.
+            val targetGain = if (framePeak > PEAK_LIMITER_CEILING) {
+                PEAK_LIMITER_CEILING / framePeak
+            } else {
+                1f
+            }
+            limiterGain = if (targetGain < limiterGain) {
+                targetGain
+            } else {
+                1f - (1f - limiterGain) * limiterReleaseCoefficient
+            }
+            limiterGain = limiterGain.coerceIn(0f, 1f)
+            limiterGainReductionDb = if (limiterGain < 1f) {
+                (20.0 * log10(limiterGain.toDouble())).toFloat()
+            } else {
+                0f
+            }
+
+            for (channel in 0 until channelCount) {
+                val limited = softClip(frameSamples[channel] * limiterGain)
+                val pcm = (limited * 32768f).roundToInt()
                     .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                 output.putShort(pcm.toShort())
             }
@@ -204,6 +274,8 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         processedFrameCount = 0L
         states.forEach { channel -> channel.forEach { it.reset() } }
         enhancerStates.forEach { channel -> channel.forEach { it.reset() } }
+        limiterGain = 1f
+        limiterGainReductionDb = 0f
     }
 
     override fun onReset() {
@@ -211,6 +283,12 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         channelCount = 0
         states = emptyArray()
         enhancerStates = emptyArray()
+        frameSamples = FloatArray(0)
+        limiterGain = 1f
+        limiterReleaseCoefficient = 0f
+        autoHeadroomDb = 0f
+        effectivePreampDb = 0f
+        limiterGainReductionDb = 0f
         coefficients = Array(BAND_COUNT) { Biquad.IDENTITY }
         activeBands = BooleanArray(BAND_COUNT)
         cachedGains = FloatArray(BAND_COUNT) { Float.NaN }
@@ -230,6 +308,7 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
 
     private fun updateCoefficients(current: Settings) {
         if (sampleRate <= 0) return
+        var coefficientsChanged = false
         for (band in 0 until BAND_COUNT) {
             val gain = if (current.enabled) current.gainsDb[band] else 0f
             if (gain != cachedGains[band]) {
@@ -237,6 +316,7 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
                 coefficients[band] = next
                 activeBands[band] = abs(gain) >= 0.001f && next != Biquad.IDENTITY
                 cachedGains[band] = gain
+                coefficientsChanged = true
             }
         }
 
@@ -245,6 +325,7 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             bassCoefficient = EqualizerMath.lowShelf(sampleRate, BASS_SHELF_HZ, bass)
             bassActive = abs(bass) >= 0.001f && bassCoefficient != Biquad.IDENTITY
             cachedBassDb = bass
+            coefficientsChanged = true
         }
 
         val treble = if (current.enabled) current.trebleDb else 0f
@@ -252,6 +333,7 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             trebleCoefficient = EqualizerMath.highShelf(sampleRate, TREBLE_SHELF_HZ, treble)
             trebleActive = abs(treble) >= 0.001f && trebleCoefficient != Biquad.IDENTITY
             cachedTrebleDb = treble
+            coefficientsChanged = true
         }
 
         val vocal = if (current.enabled) current.vocalDb else 0f
@@ -259,6 +341,49 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             vocalCoefficient = EqualizerMath.peaking(sampleRate, VOCAL_CENTER_HZ, vocal, VOCAL_FILTER_Q)
             vocalActive = abs(vocal) >= 0.001f && vocalCoefficient != Biquad.IDENTITY
             cachedVocalDb = vocal
+            coefficientsChanged = true
+        }
+
+        if (coefficientsChanged) autoHeadroomDb = calculateAutoHeadroomDb()
+        effectivePreampDb = if (current.enabled) {
+            current.preampDb + if (current.autoHeadroomEnabled) autoHeadroomDb else 0f
+        } else {
+            0f
+        }
+    }
+
+    private fun calculateAutoHeadroomDb(): Float {
+        if (sampleRate <= 0) return 0f
+        val minFrequency = 20.0
+        val maxFrequency = minOf(20_000.0, sampleRate * 0.475)
+        if (maxFrequency <= minFrequency) return 0f
+
+        var maximumGainDb = 0.0
+        val logRange = ln(maxFrequency / minFrequency)
+        for (index in 0..HEADROOM_SCAN_POINTS) {
+            val frequency = minFrequency * exp(logRange * index / HEADROOM_SCAN_POINTS)
+            var magnitude = 1.0
+            if (bassActive) magnitude *= bassCoefficient.magnitudeAt(sampleRate, frequency)
+            for (band in 0 until BAND_COUNT) {
+                if (activeBands[band]) {
+                    magnitude *= coefficients[band].magnitudeAt(sampleRate, frequency)
+                }
+            }
+            if (vocalActive) magnitude *= vocalCoefficient.magnitudeAt(sampleRate, frequency)
+            if (trebleActive) magnitude *= trebleCoefficient.magnitudeAt(sampleRate, frequency)
+
+            if (magnitude.isFinite() && magnitude > 0.0) {
+                val gainDb = 20.0 * log10(magnitude)
+                if (gainDb > maximumGainDb) maximumGainDb = gainDb
+            }
+        }
+
+        return if (maximumGainDb > 0.05) {
+            (-maximumGainDb - AUTO_HEADROOM_MARGIN_DB)
+                .coerceAtLeast(AUTO_HEADROOM_MIN_DB)
+                .toFloat()
+        } else {
+            0f
         }
     }
 
@@ -315,6 +440,23 @@ internal data class Biquad(
     val a1: Float,
     val a2: Float
 ) {
+    fun magnitudeAt(sampleRate: Int, frequencyHz: Double): Double {
+        if (sampleRate <= 0) return 1.0
+        val omega = 2.0 * PI * frequencyHz / sampleRate
+        val cosine = cos(omega)
+        val sine = sin(omega)
+        val cosine2 = cos(2.0 * omega)
+        val sine2 = sin(2.0 * omega)
+        val numeratorReal = b0 + b1 * cosine + b2 * cosine2
+        val numeratorImaginary = -(b1 * sine + b2 * sine2)
+        val denominatorReal = 1.0 + a1 * cosine + a2 * cosine2
+        val denominatorImaginary = -(a1 * sine + a2 * sine2)
+        val numeratorSquared = numeratorReal * numeratorReal + numeratorImaginary * numeratorImaginary
+        val denominatorSquared = denominatorReal * denominatorReal + denominatorImaginary * denominatorImaginary
+        if (denominatorSquared < 1e-18) return 1e9
+        return sqrt(numeratorSquared / denominatorSquared)
+    }
+
     companion object {
         val IDENTITY = Biquad(1f, 0f, 0f, 0f, 0f)
     }
