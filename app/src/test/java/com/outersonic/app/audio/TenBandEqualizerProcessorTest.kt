@@ -697,4 +697,191 @@ class TenBandEqualizerProcessorTest {
         )
     }
 
+
+
+    @Test
+    fun parametricBiquadsRemainStableAcrossSampleRatesAndExtremeControls() {
+        val sampleRates = listOf(32_000, 44_100, 48_000, 96_000, 192_000)
+        sampleRates.forEach { sampleRate ->
+            val frequency = minOf(18_000f, sampleRate * 0.4f)
+            ParametricFilterType.entries.forEach { type ->
+                val qValues = if (type == ParametricFilterType.PEAK) {
+                    listOf(ParametricEqBand.MIN_Q, ParametricEqBand.MAX_PEAK_Q)
+                } else {
+                    listOf(ParametricEqBand.MIN_SHELF_SLOPE, ParametricEqBand.MAX_SHELF_SLOPE)
+                }
+                listOf(-12f, 12f).forEach { gain ->
+                    qValues.forEach { q ->
+                        val coefficients = when (type) {
+                            ParametricFilterType.PEAK ->
+                                EqualizerMath.peaking(sampleRate, frequency, gain, q)
+                            ParametricFilterType.LOW_SHELF ->
+                                EqualizerMath.lowShelf(sampleRate, frequency, gain, q)
+                            ParametricFilterType.HIGH_SHELF ->
+                                EqualizerMath.highShelf(sampleRate, frequency, gain, q)
+                        }
+                        assertTrue(
+                            "${type.name} coefficients must remain finite at ${sampleRate} Hz, gain ${gain} dB and Q/S ${q}",
+                            coefficients.b0.isFinite() &&
+                                coefficients.b1.isFinite() &&
+                                coefficients.b2.isFinite() &&
+                                coefficients.a1.isFinite() &&
+                                coefficients.a2.isFinite()
+                        )
+                        assertTrue(
+                            "${type.name} denominator must remain in the Schur stability region at ${sampleRate} Hz",
+                            coefficients.a2 > -1f &&
+                                coefficients.a2 < 1f &&
+                                1f + coefficients.a1 + coefficients.a2 > 0f &&
+                                1f - coefficients.a1 + coefficients.a2 > 0f
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun parametricCutsReduceTheirConfiguredFrequencyRegions() {
+        assertParametricCut(
+            ParametricEqBand(true, ParametricFilterType.PEAK, 1_000f, 1f, -6f),
+            1_000.0
+        )
+        assertParametricCut(
+            ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 120f, 0.7f, -6f),
+            45.0
+        )
+        assertParametricCut(
+            ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 8_000f, 0.7f, -6f),
+            11_000.0
+        )
+    }
+
+    private fun assertParametricCut(filter: ParametricEqBand, toneFrequencyHz: Double) {
+        val sampleRate = 48_000
+        val frames = 9_600
+        val processor = TenBandEqualizerProcessor()
+        processor.setAutoHeadroomEnabled(false)
+        processor.setParametricFilter(0, filter)
+        processor.configure(AudioProcessor.AudioFormat(sampleRate, 1, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        val input = ShortArray(frames) { index ->
+            (2_500.0 * sin(2.0 * PI * toneFrequencyHz * index / sampleRate)).toInt().toShort()
+        }
+        val output = processPcm16(processor, input)
+        assertTrue(
+            "Expected ${filter.type} cut to reduce energy in the configured frequency region",
+            rms(output, 1_000, frames) < rms(input, 1_000, frames) * 0.8
+        )
+    }
+
+    @Test
+    fun stereoParametricProcessingDoesNotLeakFilterStateBetweenChannels() {
+        val sampleRate = 48_000
+        val frames = 9_600
+        val frequency = 1_000.0
+        val processor = TenBandEqualizerProcessor()
+        processor.setAutoHeadroomEnabled(false)
+        processor.setParametricFilter(
+            0, ParametricEqBand(true, ParametricFilterType.PEAK, frequency.toFloat(), 1f, 9f)
+        )
+        processor.configure(AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+
+        val input = ShortArray(frames * 2)
+        for (frame in 0 until frames) {
+            input[frame * 2] =
+                (4_000.0 * sin(2.0 * PI * frequency * frame / sampleRate)).toInt().toShort()
+            input[frame * 2 + 1] = 0
+        }
+        val inputBuffer = ByteBuffer.allocateDirect(input.size * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        input.forEach(inputBuffer::putShort)
+        inputBuffer.flip()
+        processor.queueInput(inputBuffer)
+        val outputBuffer = processor.getOutput().order(ByteOrder.nativeOrder())
+        val output = ShortArray(outputBuffer.remaining() / Short.SIZE_BYTES) { outputBuffer.short }
+
+        assertTrue(
+            "The untouched right channel must remain silent",
+            (1 until output.size step 2).all { output[it] == 0.toShort() }
+        )
+        assertTrue(
+            "The left channel must contain the enabled parametric response",
+            rms(output.filterIndexed { index, _ -> index % 2 == 0 }.toShortArray(), 1_000, frames) >
+                4_000.0 / kotlin.math.sqrt(2.0) * 1.5
+        )
+    }
+
+    @Test
+    fun combinedGraphicToneAndParametricBoostsStayInsidePcmLimiterCeiling() {
+        val sampleRate = 48_000
+        val frames = 96_000
+        val processor = TenBandEqualizerProcessor()
+        processor.configure(AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+
+        repeat(TenBandEqualizerProcessor.BAND_COUNT) { band ->
+            processor.setBandGainDb(band, TenBandEqualizerProcessor.MAX_GAIN_DB)
+        }
+        processor.setBassDb(TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB)
+        processor.setTrebleDb(TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB)
+        processor.setVocalDb(TenBandEqualizerProcessor.MAX_TONE_ENHANCEMENT_DB)
+        processor.setPreampDb(TenBandEqualizerProcessor.MAX_PREAMP_DB)
+
+        val parametricFilters = listOf(
+            ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 60f, 0.3f, 12f),
+            ParametricEqBand(true, ParametricFilterType.PEAK, 125f, 10f, 12f),
+            ParametricEqBand(true, ParametricFilterType.PEAK, 1_000f, 0.3f, 12f),
+            ParametricEqBand(true, ParametricFilterType.PEAK, 5_000f, 10f, 12f),
+            ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 15_000f, 0.3f, 12f)
+        )
+        parametricFilters.forEachIndexed(processor::setParametricFilter)
+
+        val input = ShortArray(frames * 2)
+        for (frame in 0 until frames) {
+            val time = frame.toDouble() / sampleRate
+            val sample = (
+                9_000.0 * sin(2.0 * PI * 55.0 * time) +
+                    7_000.0 * sin(2.0 * PI * 440.0 * time) +
+                    6_000.0 * sin(2.0 * PI * 1_000.0 * time) +
+                    5_000.0 * sin(2.0 * PI * 8_000.0 * time)
+                ).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            input[frame * 2] = sample
+            input[frame * 2 + 1] = sample
+        }
+        val inputBuffer = ByteBuffer.allocateDirect(input.size * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        input.forEach(inputBuffer::putShort)
+        inputBuffer.flip()
+        processor.queueInput(inputBuffer)
+        val outputBuffer = processor.getOutput().order(ByteOrder.nativeOrder())
+        val output = ShortArray(outputBuffer.remaining() / Short.SIZE_BYTES) { outputBuffer.short }
+        val limiterCeiling = (TenBandEqualizerProcessor.PEAK_LIMITER_CEILING * Short.MAX_VALUE).toInt()
+
+        assertTrue("Combined automatic headroom must remain finite", processor.autoHeadroomDb.isFinite())
+        assertTrue("Effective preamp must remain finite", processor.effectivePreampDb.isFinite())
+        assertTrue(
+            "Combined maximum boosts must remain below the documented PCM sample-peak ceiling",
+            output.all { it.toInt() in -limiterCeiling..limiterCeiling }
+        )
+    }
+
+    @Test
+    fun automaticHeadroomIncludesMultipleParametricBandsAlongsideGraphicAndToneFilters() {
+        val processor = TenBandEqualizerProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.setBandGainDb(2, 8f)
+        processor.setBassDb(6f)
+        processor.setParametricFilter(
+            0, ParametricEqBand(true, ParametricFilterType.PEAK, 100f, 1.5f, 8f)
+        )
+        processor.setParametricFilter(
+            1, ParametricEqBand(true, ParametricFilterType.PEAK, 110f, 1.5f, 6f)
+        )
+        assertTrue(
+            "Headroom must account for the overlapping response of the full filter cascade",
+            processor.snapshot().calculatedAutoHeadroomDb < -12f
+        )
+    }
 }
