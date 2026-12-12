@@ -659,4 +659,42 @@ class TenBandEqualizerProcessorTest {
         assertEquals(filters, processor.snapshot().parametricFilters)
     }
 
+
+    @Test
+    fun switchingToDisabledZeroGainFilterClearsPreviousTopology() {
+        val sampleRate = 48_000
+        val frequency = 1_000.0
+        val processor = TenBandEqualizerProcessor()
+        processor.setAutoHeadroomEnabled(false)
+        processor.setParametricFilter(
+            0, ParametricEqBand(true, ParametricFilterType.PEAK, frequency.toFloat(), 1f, 6f)
+        )
+        processor.configure(AudioProcessor.AudioFormat(sampleRate, 1, C.ENCODING_PCM_16BIT))
+        processor.flush()
+
+        val firstInput = ShortArray(4_800) { index ->
+            (2_000.0 * sin(2.0 * PI * frequency * index / sampleRate)).toInt().toShort()
+        }
+        val boosted = processPcm16(processor, firstInput)
+        assertTrue(rms(boosted, 1_000, 4_800) > rms(firstInput, 1_000, 4_800) * 1.6)
+
+        processor.setParametricFilter(
+            0, ParametricEqBand(
+                enabled = false,
+                type = ParametricFilterType.HIGH_SHELF,
+                frequencyHz = 8_000f,
+                q = 1f,
+                gainDb = 0f
+            )
+        )
+        val secondInput = ShortArray(9_600) { index ->
+            (2_000.0 * sin(2.0 * PI * frequency * (4_800 + index) / sampleRate)).toInt().toShort()
+        }
+        val bypassed = processPcm16(processor, secondInput)
+        assertTrue(
+            "A zero-gain topology switch must not retain the previous PEAK coefficients",
+            rms(bypassed, 4_800, 9_600) < rms(secondInput, 4_800, 9_600) * 1.1
+        )
+    }
+
 }

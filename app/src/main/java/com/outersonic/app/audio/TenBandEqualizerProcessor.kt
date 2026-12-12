@@ -655,6 +655,8 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
                 smoothedParametricTypes[band] = target.type
                 for (channel in 0 until channelCount) parametricStates[channel][band].reset()
                 smoothedParametricGainDb[band] = 0f
+                smoothedParametricCoefficients[band].setIdentity()
+                processingParametricBands[band] = false
                 smoothedParametricFrequencyHz[band] = target.frequencyHz
                 smoothedParametricQ[band] = target.q
             }
