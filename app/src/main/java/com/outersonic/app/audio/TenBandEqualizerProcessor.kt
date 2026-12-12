@@ -47,7 +47,7 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         const val PEAK_LIMITER_CEILING = 0.95f
         const val PEAK_LIMITER_RELEASE_MS = 80f
         const val AUTO_HEADROOM_MARGIN_DB = 1f
-        private const val AUTO_HEADROOM_MIN_DB = -48f
+        private const val AUTO_HEADROOM_MIN_DB = -48.0
         private const val HEADROOM_SCAN_POINTS = 256
         val FREQUENCIES_HZ = listOf(
             31.25f, 62.5f, 125f, 250f, 500f,
