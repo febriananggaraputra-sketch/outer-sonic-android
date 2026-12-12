@@ -120,6 +120,9 @@ fun InternalPlayerScreen(
     var lastAppliedProfileName by remember { mutableStateOf<String?>(null) }
     var savedDeviceProfile by remember { mutableStateOf<DeviceAudioProfile?>(null) }
     var dspHasProcessedAudio by remember { mutableStateOf(false) }
+    var routedOutputs by remember {
+        mutableStateOf(OuterSonicAudioEngine.routedOutputs)
+    }
 
     val selectedOutput = outputs.firstOrNull {
         DeviceAudioProfileKey.forOutput(it) == selectedOutputKey
@@ -131,6 +134,19 @@ fun InternalPlayerScreen(
     LaunchedEffect(selectedOutput, profileStore) {
         savedDeviceProfile = selectedOutput?.let(profileStore::load)
         lastAppliedProfileName = null
+    }
+
+    LaunchedEffect(routedOutputs, outputs) {
+        val singleRoutedOutput = routedOutputs?.singleOrNull() ?: return@LaunchedEffect
+        val matchingAvailableOutput = outputs.firstOrNull {
+            DeviceAudioProfileKey.forOutput(it) ==
+                DeviceAudioProfileKey.forOutput(singleRoutedOutput)
+        }
+        if (matchingAvailableOutput != null) {
+            // Select the matching AI Pickup target, but never auto-apply a
+            // profile or change sound settings without a user action.
+            selectedOutputKey = DeviceAudioProfileKey.forOutput(matchingAvailableOutput)
+        }
     }
 
     DisposableEffect(controllerFuture) {
@@ -216,6 +232,7 @@ fun InternalPlayerScreen(
             val actualDuration = connectedController.duration
             durationMs = if (actualDuration == C.TIME_UNSET) 0L else actualDuration.coerceAtLeast(0L)
             dspHasProcessedAudio = equalizerProcessor?.hasProcessedAudio == true
+            routedOutputs = OuterSonicAudioEngine.routedOutputs
             delay(500L)
         }
     }
@@ -381,6 +398,11 @@ fun InternalPlayerScreen(
 
         AiPickupCard(
             outputs = outputs,
+        ActiveOutputRouteCard(
+            isPlaying = isPlaying,
+            routedOutputs = routedOutputs
+        )
+
             selectedOutput = selectedOutput,
             recommendation = deviceRecommendation,
             savedProfile = savedDeviceProfile,
@@ -646,6 +668,68 @@ fun InternalPlayerScreen(
 
 @Composable
 private fun AiPickupCard(
+@Composable
+private fun ActiveOutputRouteCard(
+    isPlaying: Boolean,
+    routedOutputs: List<OutputDevice>?
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = SonicColors.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(17.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                "ADAPTIVE INTEGRATION",
+                color = SonicColors.turquoise,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp
+            )
+            Text(
+                "Internal Player output route",
+                color = SonicColors.textPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            when {
+                !isPlaying -> {
+                    Text(
+                        "Start playback to read the route reported by the player's AudioTrack.",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                routedOutputs.isNullOrEmpty() -> {
+                    Text(
+                        "AudioTrack has not reported a routed output yet. The route remains unknown rather than inferred from connected devices.",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                else -> {
+                    routedOutputs.forEach { output ->
+                        Text(
+                            "${output.name} · ${output.kind.title}",
+                            color = SonicColors.ice,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        "Read from the AudioTrack used by Media3. The matching AI Pickup device is selected automatically when available; sound profiles are not applied automatically.",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
+    }
+}
+
     outputs: List<OutputDevice>,
     selectedOutput: OutputDevice?,
     recommendation: DeviceAudioProfile?,

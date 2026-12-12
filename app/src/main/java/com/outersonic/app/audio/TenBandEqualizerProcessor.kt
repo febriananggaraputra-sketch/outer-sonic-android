@@ -7,6 +7,7 @@ import androidx.media3.common.util.UnstableApi
 import java.nio.ByteOrder
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicReference
+import com.outersonic.app.device.OutputDevice
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -394,6 +395,14 @@ object OuterSonicAudioEngine {
     @Volatile
     var processor: TenBandEqualizerProcessor? = null
         private set
+
+    @Volatile
+    var routedOutputs: List<OutputDevice>? = null
+        private set
+
+    fun updateRoutedOutputs(outputs: List<OutputDevice>?) {
+        routedOutputs = outputs?.toList()
+    }
 
     fun attach(processor: TenBandEqualizerProcessor) {
         this.processor = processor

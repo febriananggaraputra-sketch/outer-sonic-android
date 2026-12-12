@@ -36,6 +36,17 @@ enum class OutputDeviceKind(
 }
 
 object OutputDeviceKindMapper {
+    fun toOutputDevice(device: AudioDeviceInfo): OutputDevice {
+        val kind = fromAndroidType(device.type)
+        val reportedName = device.productName.toString().trim()
+        return OutputDevice(
+            id = device.id,
+            name = reportedName.ifBlank { kind.title },
+            kind = kind,
+            androidType = device.type
+        )
+    }
+
     @SuppressLint("NewApi")
     fun fromAndroidType(type: Int): OutputDeviceKind = when (type) {
         AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> OutputDeviceKind.PHONE_SPEAKER

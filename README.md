@@ -17,6 +17,7 @@ The Android application currently contains:
 
 - Jetpack Compose app shell, Home, Player, and Device Center navigation.
 - Android output inventory using `AudioManager`, with automatic refresh when Android reports output endpoints added or removed.
+- Internal Player route observation from the `AudioTrack` created by Media3, including routing-change callbacks and the route reported during playback.
 - Media3 Internal Player for supported local audio/video and compatible direct media URLs.
 - Background playback through a MediaSession service.
 - PCM16 10-band peaking EQ with per-band gain controls.
@@ -33,7 +34,7 @@ AI Pickup profiles are conservative starting curves, not measured calibration. F
 - Profile export/import, cloud sync, and profile history.
 - Verified playback and DSP behavior on physical Android devices.
 - Broad PCM encoding support and performance profiling.
-- Adaptive Integration for compatible external audio sessions.
+- Adaptive Integration for compatible external audio sessions; the current route observer is limited to Outer Sonic's own Internal Player.
 - OS Virtual Surround spatial processing.
 - Cloud sync, accounts, subscriptions, and premium entitlements.
 - Signed release APK/AAB and release validation.

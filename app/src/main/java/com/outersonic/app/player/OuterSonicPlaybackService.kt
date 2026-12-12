@@ -1,16 +1,32 @@
 package com.outersonic.app.player
 
+import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioRouting
+import android.media.AudioTrack
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.util.UnstableApi
-import android.content.Context
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioOutput
+import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutput
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
-import com.outersonic.app.audio.OuterSonicAudioEngine
-import com.outersonic.app.audio.TenBandEqualizerProcessor
+import androidx.media3.exoplayer.audio.ForwardingAudioOutput
+import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.outersonic.app.audio.OuterSonicAudioEngine
+import com.outersonic.app.audio.TenBandEqualizerProcessor
+import com.outersonic.app.device.OutputDevice
+import com.outersonic.app.device.OutputDeviceKindMapper
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Owns the app's playback engine so audio can continue when the UI is not visible.
@@ -26,6 +42,7 @@ class OuterSonicPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        OuterSonicAudioEngine.updateRoutedOutputs(null)
 
         val processor = TenBandEqualizerProcessor()
         equalizerProcessor = processor
@@ -37,10 +54,14 @@ class OuterSonicPlaybackService : MediaSessionService() {
                 enableFloatOutput: Boolean,
                 enableAudioOutputPlaybackParams: Boolean
             ): AudioSink? {
+                val outputProvider = RoutingAwareAudioOutputProvider(context) { outputs ->
+                    OuterSonicAudioEngine.updateRoutedOutputs(outputs)
+                }
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(false)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                     .setAudioProcessors(arrayOf(processor))
+                    .setAudioOutputProvider(outputProvider)
                     .build()
             }
         }
@@ -64,7 +85,85 @@ class OuterSonicPlaybackService : MediaSessionService() {
         }
         mediaSession = null
         OuterSonicAudioEngine.detach(equalizerProcessor)
+        OuterSonicAudioEngine.updateRoutedOutputs(null)
         equalizerProcessor = null
         super.onDestroy()
+    }
+}
+
+/**
+ * Observes the AudioTrack actually created for Media3 playback.
+ *
+ * Android's routed-device query is valid while the track is playing. The
+ * forwarding wrappers preserve Media3 output behavior while publishing only
+ * route changes; no preferred output is forced by this provider.
+ */
+@UnstableApi
+private class RoutingAwareAudioOutputProvider(
+    context: Context,
+    private val onRoutedOutputsChanged: (List<OutputDevice>?) -> Unit
+) : ForwardingAudioOutputProvider(AudioTrackAudioOutputProvider.Builder(context).build()) {
+
+    private val callbackHandler = Handler(Looper.getMainLooper())
+
+    override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
+        val output = super.getAudioOutput(config)
+        val audioTrackOutput = output as? AudioTrackAudioOutput ?: return output
+        val track = audioTrackOutput.audioTrack
+        val lastRouteSignature = AtomicReference<String?>(null)
+
+        fun publishRoutedOutputs() {
+            val routedOutputs = readRoutedOutputs(track)
+            val signature = routedOutputs
+                ?.joinToString(separator = "|") { "${it.androidType}:${it.name}" }
+                ?: "unknown"
+
+            if (lastRouteSignature.getAndSet(signature) != signature) {
+                onRoutedOutputsChanged(routedOutputs)
+            }
+        }
+
+        val routingListener = AudioRouting.OnRoutingChangedListener {
+            publishRoutedOutputs()
+        }
+        track.addOnRoutingChangedListener(routingListener, callbackHandler)
+        publishRoutedOutputs()
+
+        return object : ForwardingAudioOutput(output) {
+            override fun play() {
+                super.play()
+                publishRoutedOutputs()
+            }
+
+            override fun write(
+                buffer: java.nio.ByteBuffer,
+                encodedAccessUnitCount: Int,
+                presentationTimeUs: Long
+            ): Boolean {
+                val handled = super.write(buffer, encodedAccessUnitCount, presentationTimeUs)
+                publishRoutedOutputs()
+                return handled
+            }
+
+            override fun release() {
+                track.removeOnRoutingChangedListener(routingListener)
+                onRoutedOutputsChanged(null)
+                super.release()
+            }
+        }
+    }
+
+    @SuppressLint("NewApi")
+    private fun readRoutedOutputs(track: AudioTrack): List<OutputDevice>? {
+        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) return null
+
+        val routedDevices = if (Build.VERSION.SDK_INT >= 36) {
+            track.routedDevices
+        } else {
+            listOfNotNull(track.routedDevice)
+        }
+        return routedDevices
+            .map(OutputDeviceKindMapper::toOutputDevice)
+            .takeIf { it.isNotEmpty() }
     }
 }

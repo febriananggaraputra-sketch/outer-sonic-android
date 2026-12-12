@@ -19,7 +19,7 @@ This is not a Spotify/YouTube/Facebook/Instagram content extractor. Third-party 
 
 ## DSP boundary
 
-The internal player is the controlled playback path for later DSP integration. This stage does not yet attach the Outer Sonic equalizer, bass, vocal, limiter, or surround processors. The UI labels DSP as inactive until the audio processor chain is implemented and verified.
+The Internal Player is the controlled playback path for Outer Sonic DSP. The current service attaches the PCM16 10-band equalizer and tone-enhancer processor to Media3's audio sink. DSP status is reported active only after supported PCM frames reach the processor; passthrough or unsupported formats are not claimed as processed.
 
 Media3 custom audio processors can be connected through the audio sink for PCM playback. Encoded passthrough/offload paths cannot be assumed to traverse that PCM processing chain; unsupported paths must be reported accurately.
 
@@ -87,3 +87,18 @@ Media3 custom audio processors can be connected through the audio sink for PCM p
 - Player output selection is keyed by output family plus normalized reported name, so a transient `AudioDeviceInfo.id` change does not unnecessarily reset the selected device when the same endpoint reconnects.
 - Device inventory events are not treated as proof of the active media route or DSP attachment. The UI continues to distinguish available outputs from the actual processing route.
 - The observer uses Android's public audio-device callback API and does not require root, ADB, Shizuku, or an additional permission.
+
+
+## Stage 8 — Adaptive Integration: Internal Player route observation
+
+- Media3's `DefaultAudioSink` receives a forwarding `AudioOutputProvider` that preserves the normal `AudioTrackAudioOutput` implementation.
+- Outer Sonic observes the `AudioTrack` owned by the Internal Player and registers Android's `AudioRouting.OnRoutingChangedListener`.
+- While the track is playing, the provider reads `AudioTrack.getRoutedDevice()`; on API 36 and later it reads `getRoutedDevices()` to allow more than one route.
+- Route changes are shared with the Player screen. If exactly one reported route matches an available Android output, that device is selected as the AI Pickup target.
+- Selecting an AI Pickup target does not itself modify DSP settings. Recommended or saved profiles still require an explicit user action; automatic profile application is deferred until a safe opt-in policy and physical-device tests exist.
+- Paused/stopped output, unavailable device information, and unsupported output wrappers remain unknown. Connected-device inventory is never substituted for an active track route.
+- This integration observes only Outer Sonic's own Media3 Internal Player. It does not inspect or process audio from Spotify, YouTube, games, calls, or other apps.
+- Routing callbacks are detached when the underlying audio output is released. No root, ADB, Shizuku, audio-capture permission, or preferred-device override is used.
+
+
+The route API is intended to identify the current routing of the playing `AudioTrack`; Android documents that the query is valid while the track is playing. This status is not an acoustic measurement and does not prove sound is physically audible at the endpoint.

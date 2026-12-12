@@ -52,17 +52,7 @@ class AndroidOutputDeviceReader(context: Context) {
                 device.type == AudioDeviceInfo.TYPE_REMOTE_SUBMIX ||
                     device.type == AudioDeviceInfo.TYPE_TELEPHONY
             }
-            .map { device ->
-                val kind = OutputDeviceKindMapper.fromAndroidType(device.type)
-                val reportedName = device.productName.toString().trim()
-
-                OutputDevice(
-                    id = device.id,
-                    name = reportedName.ifBlank { kind.title },
-                    kind = kind,
-                    androidType = device.type
-                )
-            }
+            .map(OutputDeviceKindMapper::toOutputDevice)
             .sortedWith(
                 compareBy<OutputDevice> { it.kind.sortOrder }
                     .thenBy { it.name.lowercase() }
