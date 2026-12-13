@@ -99,13 +99,18 @@ class SystemAudioEffectInventoryReader {
         descriptor: AudioEffect.Descriptor
     ): PlatformAudioEffectDescriptor {
         val typeUuid = descriptor.type.toString()
-        val type = when (descriptor.type) {
-            AudioEffect.EFFECT_TYPE_EQUALIZER -> PlatformAudioEffectType.EQUALIZER
-            AudioEffect.EFFECT_TYPE_BASS_BOOST -> PlatformAudioEffectType.BASS_BOOST
-            AudioEffect.EFFECT_TYPE_VIRTUALIZER -> PlatformAudioEffectType.VIRTUALIZER
-            AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING ->
+        val type = when {
+            descriptor.type == AudioEffect.EFFECT_TYPE_EQUALIZER ->
+                PlatformAudioEffectType.EQUALIZER
+            descriptor.type == AudioEffect.EFFECT_TYPE_BASS_BOOST ->
+                PlatformAudioEffectType.BASS_BOOST
+            descriptor.type == AudioEffect.EFFECT_TYPE_VIRTUALIZER ->
+                PlatformAudioEffectType.VIRTUALIZER
+            // DynamicsProcessing was added in API 28; minSdk remains API 26.
+            android.os.Build.VERSION.SDK_INT >= 28 &&
+                descriptor.type == AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING ->
                 PlatformAudioEffectType.DYNAMICS_PROCESSING
-            AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER ->
+            descriptor.type == AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER ->
                 PlatformAudioEffectType.LOUDNESS_ENHANCER
             else -> PlatformAudioEffectType.OTHER
         }
