@@ -1,0 +1,177 @@
+package com.outersonic.app.audio
+
+import kotlin.math.PI
+import kotlin.math.max
+import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OversampledTruePeakMeterTest {
+
+    @Test
+    fun ebuQuarterRateSineAtZeroPhaseMeasuresMinusSixDbTp() {
+        assertEbuSine(0.25, 0.0, 0.5, -6.0)
+    }
+
+    @Test
+    fun ebuQuarterRateSineAtFortyFiveDegreesDetectsIntersamplePeak() {
+        val samples = createFadedSine(0.25, PI / 4.0, 0.5)
+        val reading = measure(samples)
+
+        assertTrue(
+            "Sample peak should under-read the quarter-rate 45-degree test tone",
+            reading.samplePeakDbFs < -8.9f
+        )
+        assertInEbuTolerance(reading.truePeakDbTp, -6.0)
+    }
+
+    @Test
+    fun ebuSixthRateAndEighthRateSinesMeetTruePeakTolerance() {
+        assertEbuSine(1.0 / 6.0, PI / 3.0, 0.5, -6.0)
+        assertEbuSine(1.0 / 8.0, 3.0 * PI / 8.0, 0.5, -6.0)
+    }
+
+    @Test
+    fun ebuOverFullScaleQuarterRateToneReportsPositiveDbTp() {
+        val samples = createFadedSine(0.25, PI / 4.0, 1.41)
+        val reading = measure(samples)
+
+        assertInEbuTolerance(reading.truePeakDbTp, 3.0)
+        assertTrue("True peak above full scale must remain representable", reading.truePeak > 1f)
+    }
+
+    @Test
+    fun chunkBoundariesDoNotChangeTheMeasuredPeak() {
+        val frameCount = 12_345
+        val channelCount = 2
+        val samples = FloatArray(frameCount * channelCount) { index ->
+            val frame = index / channelCount
+            val phase = 2.0 * PI * 0.249 * frame
+            val channelOffset = if (index % channelCount == 0) 0.21 else 1.1
+            (
+                channelOffset * sin(
+                    phase + if (index % channelCount == 0) 0.1 else 0.7
+                )
+                ).toFloat()
+        }
+
+        val wholeMeter = OversampledTruePeakMeter(channelCount)
+        val whole = wholeMeter.processInterleavedPcm(samples)
+        val wholeTail = wholeMeter.finish()
+        val wholeSamplePeak = max(whole.samplePeak, wholeTail.samplePeak)
+        val wholeTruePeak = max(whole.truePeak, wholeTail.truePeak)
+
+        val chunkedMeter = OversampledTruePeakMeter(channelCount)
+        var chunkedSamplePeak = 0f
+        var chunkedTruePeak = 0f
+        var frameOffset = 0
+        val chunkPattern = intArrayOf(1, 17, 257, 3, 64, 509)
+        var patternIndex = 0
+        while (frameOffset < frameCount) {
+            val frames = minOf(
+                chunkPattern[patternIndex % chunkPattern.size],
+                frameCount - frameOffset
+            )
+            val reading = chunkedMeter.processInterleavedPcm(
+                samples,
+                offset = frameOffset * channelCount,
+                length = frames * channelCount
+            )
+            chunkedSamplePeak = max(chunkedSamplePeak, reading.samplePeak)
+            chunkedTruePeak = max(chunkedTruePeak, reading.truePeak)
+            frameOffset += frames
+            patternIndex++
+        }
+        val tail = chunkedMeter.finish()
+        chunkedTruePeak = max(chunkedTruePeak, tail.truePeak)
+
+        assertEquals(wholeSamplePeak, chunkedSamplePeak, 0.000001f)
+        assertEquals(wholeTruePeak, chunkedTruePeak, 0.000001f)
+    }
+
+    @Test
+    fun channelsAreMeasuredIndependentlyAndHighestChannelWins() {
+        val sampleRate = 48_000
+        val frames = sampleRate / 10
+        val interleaved = FloatArray(frames * 2)
+        repeat(frames) { frame ->
+            val phase = 2.0 * PI * 0.25 * frame
+            interleaved[frame * 2] = (0.25 * sin(phase)).toFloat()
+            interleaved[frame * 2 + 1] =
+                (0.5 * sin(phase + PI / 4.0)).toFloat()
+        }
+
+        val reading = measure(interleaved, channelCount = 2)
+        assertTrue(reading.truePeak > 0.49f)
+        assertTrue(reading.truePeak < 0.51f)
+        assertEquals(0.3535534f, reading.samplePeak, 0.0001f)
+    }
+
+    @Test
+    fun finishAndResetDoNotLeakPreviousSignalIntoNextMeasurement() {
+        val meter = OversampledTruePeakMeter(channelCount = 1)
+        meter.processInterleavedPcm(FloatArray(512) { 0.8f })
+        val tail = meter.finish()
+        assertTrue(tail.truePeak > 0.8f)
+        assertEquals(0f, meter.processInterleavedPcm(FloatArray(128)).truePeak, 0f)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInputThatDoesNotContainWholeInterleavedFrames() {
+        OversampledTruePeakMeter(channelCount = 2)
+            .processInterleavedPcm(floatArrayOf(0.1f, 0.2f, 0.3f))
+    }
+
+    private fun assertEbuSine(
+        normalizedFrequency: Double,
+        phaseRadians: Double,
+        amplitude: Double,
+        expectedDbTp: Double
+    ) {
+        val reading = measure(createFadedSine(normalizedFrequency, phaseRadians, amplitude))
+        assertInEbuTolerance(reading.truePeakDbTp, expectedDbTp)
+    }
+
+    private fun assertInEbuTolerance(measuredDbTp: Float, expectedDbTp: Double) {
+        assertTrue(
+            "Measured $measuredDbTp dBTP is outside EBU tolerance around $expectedDbTp dBTP",
+            measuredDbTp >= expectedDbTp - 0.4 &&
+                measuredDbTp <= expectedDbTp + 0.2
+        )
+    }
+
+    private fun createFadedSine(
+        normalizedFrequency: Double,
+        phaseRadians: Double,
+        amplitude: Double
+    ): FloatArray {
+        val sampleRate = 48_000
+        val frameCount = sampleRate
+        val fadeFrames = sampleRate / 100 // 10 ms.
+        return FloatArray(frameCount) { frame ->
+            val fadeIn = (frame.toDouble() / fadeFrames).coerceIn(0.0, 1.0)
+            val fadeOut = ((frameCount - 1 - frame).toDouble() / fadeFrames)
+                .coerceIn(0.0, 1.0)
+            val envelope = minOf(fadeIn, fadeOut)
+            (
+                amplitude * sin(
+                    2.0 * PI * normalizedFrequency * frame + phaseRadians
+                ) * envelope
+                ).toFloat()
+        }
+    }
+
+    private fun measure(
+        samples: FloatArray,
+        channelCount: Int = 1
+    ): OversampledTruePeakMeter.Reading {
+        val meter = OversampledTruePeakMeter(channelCount)
+        val block = meter.processInterleavedPcm(samples)
+        val tail = meter.finish()
+        return OversampledTruePeakMeter.Reading(
+            samplePeak = block.samplePeak,
+            truePeak = max(block.truePeak, tail.truePeak)
+        )
+    }
+}
