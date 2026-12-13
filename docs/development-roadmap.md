@@ -65,7 +65,7 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 ## Stage 5 — Adaptive Integration
 
-**System Audio FX scope:** tracked separately in [Issue #8](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and governed by [ADR 0002](adr/0002-external-audio-effects.md). The implemented discovery slice reads the platform effect inventory without creating effects. A second, pure Kotlin slice now validates the documented cross-app audio-effect open/close session events against API 34+ sender identity and maintains a collision-safe session-owner registry. Neither slice installs a receiver or attaches an effect.
+**System Audio FX scope:** tracked separately in [Issue #8](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and governed by [ADR 0002](adr/0002-external-audio-effects.md). The implemented discovery slice reads the platform effect inventory without creating effects. A second, pure Kotlin slice validates the documented cross-app audio-effect open/close session events against API 34+ OS sender identity and maintains a collision-safe session-owner registry. It uses the OS-reported package/UID pair directly and does not require broad package visibility. Neither slice installs a receiver or attaches an effect; a source app may still withhold sender identity.
 
 **Deliverables**
 - External audio capability detection.
@@ -78,7 +78,7 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 - Processing status is verifiable.
 - Unavailable and unknown states are handled.
 - Unauthenticated session broadcasts are rejected; session 0 is never treated as a track session.
-- No hidden capture, permission bypass, or universal compatibility claim.
+- No broad installed-app inventory permission, hidden capture, permission bypass, or universal compatibility claim.
 
 ## Stage 6 — OS Virtual Surround
 **Deliverables**

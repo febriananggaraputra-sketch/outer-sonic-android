@@ -7,7 +7,7 @@ import org.junit.Test
 class AudioEffectControlSessionEventsTest {
 
     @Test
-    fun acceptsOpenWhenOsSenderAndInstalledPackageIdentityMatch() {
+    fun acceptsOpenFromTheOsReportedSenderIdentity() {
         val result = validate(action = AudioEffectControlSessionContract.ACTION_OPEN)
 
         assertTrue(result is AudioEffectControlSessionValidationResult.Accepted)
@@ -84,7 +84,7 @@ class AudioEffectControlSessionEventsTest {
     }
 
     @Test
-    fun rejectsMissingInvalidOrMismatchedSenderUid() {
+    fun rejectsMissingOrInvalidSenderUid() {
         assertRejected(
             validate(senderIdentity = identity(uid = null)),
             AudioEffectControlSessionRejectionReason.MISSING_SENDER_UID
@@ -92,18 +92,6 @@ class AudioEffectControlSessionEventsTest {
         assertRejected(
             validate(senderIdentity = identity(uid = -1)),
             AudioEffectControlSessionRejectionReason.INVALID_SENDER_UID
-        )
-        assertRejected(
-            validate(senderIdentity = identity(installedPackageUid = 10_042)),
-            AudioEffectControlSessionRejectionReason.SENDER_UID_MISMATCH
-        )
-    }
-
-    @Test
-    fun rejectsUnavailableInstalledPackageUid() {
-        assertRejected(
-            validate(senderIdentity = identity(installedPackageUid = null)),
-            AudioEffectControlSessionRejectionReason.PACKAGE_UID_UNAVAILABLE
         )
     }
 
@@ -133,8 +121,7 @@ class AudioEffectControlSessionEventsTest {
 
         val collision = acceptedEvent(
             packageName = "com.example.other",
-            uid = 10_042,
-            installedPackageUid = 10_042
+            uid = 10_042
         )
 
         assertEquals(
@@ -151,8 +138,7 @@ class AudioEffectControlSessionEventsTest {
 
         val wrongOwnerClose = acceptedEvent(
             action = AudioEffectControlSessionContract.ACTION_CLOSE,
-            uid = 10_042,
-            installedPackageUid = 10_042
+            uid = 10_042
         )
 
         assertEquals(
@@ -185,8 +171,7 @@ class AudioEffectControlSessionEventsTest {
             acceptedEvent(
                 sessionId = 42,
                 packageName = "com.example.second",
-                uid = 10_042,
-                installedPackageUid = 10_042
+                uid = 10_042
             )
         )
 
@@ -213,8 +198,7 @@ class AudioEffectControlSessionEventsTest {
         action: String = AudioEffectControlSessionContract.ACTION_OPEN,
         sessionId: Int = 41,
         packageName: String = "com.example.player",
-        uid: Int = 10_041,
-        installedPackageUid: Int = uid
+        uid: Int = 10_041
     ): ValidatedAudioEffectControlSessionEvent {
         val result = validate(
             action = action,
@@ -222,8 +206,7 @@ class AudioEffectControlSessionEventsTest {
             sessionId = sessionId,
             senderIdentity = identity(
                 packageName = packageName,
-                uid = uid,
-                installedPackageUid = installedPackageUid
+                uid = uid
             )
         )
         assertTrue(result is AudioEffectControlSessionValidationResult.Accepted)
@@ -233,13 +216,11 @@ class AudioEffectControlSessionEventsTest {
     private fun identity(
         apiLevel: Int = 34,
         packageName: String? = "com.example.player",
-        uid: Int? = 10_041,
-        installedPackageUid: Int? = 10_041
+        uid: Int? = 10_041
     ) = AudioEffectControlSessionSenderIdentity(
         apiLevel = apiLevel,
         packageName = packageName,
-        uid = uid,
-        installedPackageUid = installedPackageUid
+        uid = uid
     )
 
     private fun assertRejected(

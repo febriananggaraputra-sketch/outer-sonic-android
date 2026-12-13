@@ -13,15 +13,19 @@ object AudioEffectControlSessionContract {
 }
 
 /**
- * Sender identity read from BroadcastReceiver's OS-provided sender accessors and checked
- * against the installed package UID. Those accessors exist from API 34; callers must not
- * synthesize this object from untrusted Intent extras on older Android versions.
+ * Sender identity read directly from BroadcastReceiver's OS-provided sender accessors.
+ *
+ * These accessors exist from API 34. Callers must not synthesize this object from untrusted
+ * Intent extras on older Android versions or substitute a package name from the Intent.
+ * The receiver must fail closed when the OS does not expose either identity value.
+ *
+ * Do not resolve the sender UID through PackageManager here: package visibility filtering
+ * can hide otherwise-installed third-party apps from this application.
  */
 data class AudioEffectControlSessionSenderIdentity(
     val apiLevel: Int,
     val packageName: String?,
-    val uid: Int?,
-    val installedPackageUid: Int?
+    val uid: Int?
 )
 
 /** Raw values extracted by an Android adapter before any session is accepted. */
@@ -47,14 +51,12 @@ enum class AudioEffectControlSessionRejectionReason {
     MISSING_SENDER_PACKAGE,
     SENDER_PACKAGE_MISMATCH,
     MISSING_SENDER_UID,
-    INVALID_SENDER_UID,
-    PACKAGE_UID_UNAVAILABLE,
-    SENDER_UID_MISMATCH
+    INVALID_SENDER_UID
 }
 
 /**
- * An event is created only after the action, session, sender package, sender UID, and
- * installed package UID have passed validation.
+ * An event is created only after the action, positive session ID, OS-reported sender package,
+ * and OS-reported sender UID have passed validation.
  */
 data class ValidatedAudioEffectControlSessionEvent internal constructor(
     val action: AudioEffectControlSessionAction,
@@ -77,7 +79,8 @@ sealed interface AudioEffectControlSessionValidationResult {
  * Fail-closed validation for cross-app session announcements.
  *
  * The API 34 requirement is intentional: API 26-33 do not expose the public initial-sender
- * identity accessors needed to authenticate these exported broadcasts.
+ * identity accessors needed to authenticate these exported broadcasts. On API 34+, the
+ * package and UID must come from BroadcastReceiver's OS identity accessors, not Intent extras.
  */
 object AudioEffectControlSessionEventValidator {
 
@@ -119,20 +122,11 @@ object AudioEffectControlSessionEventValidator {
             return rejected(AudioEffectControlSessionRejectionReason.INVALID_SENDER_UID)
         }
 
-        val installedPackageUid = identity.installedPackageUid
-            ?: return rejected(AudioEffectControlSessionRejectionReason.PACKAGE_UID_UNAVAILABLE)
-        if (installedPackageUid < 0) {
-            return rejected(AudioEffectControlSessionRejectionReason.PACKAGE_UID_UNAVAILABLE)
-        }
-        if (senderUid != installedPackageUid) {
-            return rejected(AudioEffectControlSessionRejectionReason.SENDER_UID_MISMATCH)
-        }
-
         return AudioEffectControlSessionValidationResult.Accepted(
             ValidatedAudioEffectControlSessionEvent(
                 action = action,
                 sessionId = sessionId,
-                packageName = packageName,
+                packageName = senderPackage,
                 senderUid = senderUid
             )
         )
@@ -159,7 +153,7 @@ data class ActiveAudioEffectControlSession(
 )
 
 /**
- * Tracks authenticated announcements by session ID and exact source owner.
+ * Tracks authenticated announcements by session ID and exact OS-reported source owner.
  *
  * Duplicate opens from the same owner are idempotent. A different owner cannot take over an
  * active session ID, and a close event can only remove the matching package/UID pair.
