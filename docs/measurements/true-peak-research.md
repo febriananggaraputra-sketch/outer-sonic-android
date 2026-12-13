@@ -14,6 +14,26 @@ The estimator uses the four-phase, 12-tap FIR example described in Annex 2 of IT
 
 The processor retains 12 samples per channel across calls. Therefore arbitrary frame-aligned input chunks produce the same measurement as one contiguous block. Call finish() at end of stream to drain the FIR tail; it returns the trailing peak and clears the history.
 
+
+## Accuracy boundary and oversampling trade-off
+
+ITU-R BS.1770-5 Attachment 1 describes the ideal sample-grid under-read that remains even when the reconstructed waveform is sampled at an oversampled rate. For oversampling factor `n` and highest normalized input frequency `f_norm` (cycles per input sample), the magnitude of the geometric under-read bound is:
+
+`-20 × log10(cos(π × f_norm / n))` dB.
+
+Selected limits from the Recommendation are:
+
+| Highest normalized frequency | 4× | 8× | 16× | 32× |
+|---|---:|---:|---:|---:|
+| 0.45 of the input sample rate | 0.554 dB | 0.136 dB | 0.034 dB | 0.008 dB |
+| 0.50 (Nyquist) | 0.688 dB | 0.169 dB | 0.042 dB | 0.010 dB |
+
+These are geometric sampling-grid limits, not measured accuracy guarantees for this implementation. Total error also depends on the interpolation FIR's pass-band ripple, coefficient precision, and the signal under test. The current 4-phase, 12-tap FIR must therefore be evaluated separately against reference waveforms; the theoretical table must not be used as proof that this meter satisfies every EBU tolerance or achieves a universal ±0.25 dB accuracy.
+
+The three 32× comparisons in the project tests apply only to their explicitly selected synthetic multi-tone vectors. They are useful regression checks, not a specification for arbitrary programme material.
+
+Before any real-time limiter integration, the next measurement work is to sweep frequency and phase against a higher-resolution reference, compare candidate 8×/16× interpolators, and profile CPU cost, allocations, latency, and sustained operation on physical Android devices. Keep the current sample-peak limiter unchanged until those gates are met.
+
 ## Validation fixtures
 
 Unit tests cover:
