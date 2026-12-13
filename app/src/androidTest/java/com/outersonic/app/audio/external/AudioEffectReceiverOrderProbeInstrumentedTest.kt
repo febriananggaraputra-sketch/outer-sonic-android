@@ -150,14 +150,7 @@ class AudioEffectReceiverOrderProbeInstrumentedTest {
     @Suppress("DEPRECATION")
     private fun logPermissionDefinition(packageManager: PackageManager) {
         val permissionInfo = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                packageManager.getPermissionInfo(
-                    RECEIVER_PERMISSION,
-                    PackageManager.PermissionInfoFlags.of(0L)
-                )
-            } else {
-                packageManager.getPermissionInfo(RECEIVER_PERMISSION, 0)
-            }
+            packageManager.getPermissionInfo(RECEIVER_PERMISSION, 0)
         } catch (_: PackageManager.NameNotFoundException) {
             null
         }
