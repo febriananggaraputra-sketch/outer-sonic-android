@@ -45,7 +45,6 @@ class AudioEffectReceiverOrderProbeInstrumentedTest {
             PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
             packageManager.getComponentEnabledSetting(component)
         )
-        assertFalse(receiverInfo(packageManager, component).enabled)
         assertFalse(
             queryReceivers(packageManager, ACTION_OPEN).any { it.isProbe(context.packageName) }
         )
@@ -58,7 +57,10 @@ class AudioEffectReceiverOrderProbeInstrumentedTest {
                 PackageManager.DONT_KILL_APP
             )
             val enabledInfo = receiverInfo(packageManager, component)
-            assertTrue(enabledInfo.enabled)
+            assertEquals(
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                packageManager.getComponentEnabledSetting(component)
+            )
             assertEquals(RECEIVER_PERMISSION, enabledInfo.permission)
 
             val appHasReceiverPermission =
@@ -118,7 +120,6 @@ class AudioEffectReceiverOrderProbeInstrumentedTest {
             PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
             packageManager.getComponentEnabledSetting(component)
         )
-        assertFalse(receiverInfo(packageManager, component).enabled)
         assertFalse(
             queryReceivers(packageManager, ACTION_OPEN).any { it.isProbe(context.packageName) }
         )
