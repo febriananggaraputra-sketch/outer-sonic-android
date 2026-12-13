@@ -295,11 +295,13 @@ class AospAudioEffectForwardingInstrumentedTest {
             null,
             AudioEffectForwardingTestSenderService.MSG_SEND_SESSION_EVENT
         ).apply {
-            data = Bundle().apply {
-                putString(AudioEffectForwardingTestSenderService.KEY_ACTION, action)
-                putInt(AudioEffectForwardingTestSenderService.KEY_SESSION_ID, sessionId)
-                putString(AudioEffectForwardingTestSenderService.KEY_TARGET_PACKAGE, targetPackage)
-            }
+            setData(
+                Bundle().apply {
+                    putString(AudioEffectForwardingTestSenderService.KEY_ACTION, action)
+                    putInt(AudioEffectForwardingTestSenderService.KEY_SESSION_ID, sessionId)
+                    putString(AudioEffectForwardingTestSenderService.KEY_TARGET_PACKAGE, targetPackage)
+                }
+            )
             replyTo = replyMessenger
         }
         sender.send(request)

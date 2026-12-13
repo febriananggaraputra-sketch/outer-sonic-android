@@ -52,9 +52,11 @@ class AudioEffectForwardingTestSenderService : Service() {
 
                 message.replyTo?.send(
                     Message.obtain(null, MSG_SESSION_EVENT_SENT, sessionId, senderUid).apply {
-                        data = Bundle().apply {
-                            putBoolean(KEY_SENDER_ISOLATED, senderIsolated)
-                        }
+                        setData(
+                            Bundle().apply {
+                                putBoolean(KEY_SENDER_ISOLATED, senderIsolated)
+                            }
+                        )
                     }
                 )
             }
