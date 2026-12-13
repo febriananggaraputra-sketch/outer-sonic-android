@@ -65,10 +65,11 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 ## Stage 5 — Adaptive Integration
 
-**System Audio FX scope:** tracked separately in [Issue #8](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and governed by [ADR 0002](adr/0002-external-audio-effects.md). The first implementation slice performs read-only platform effect inventory only. It does not claim system-wide processing.
+**System Audio FX scope:** tracked separately in [Issue #8](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and governed by [ADR 0002](adr/0002-external-audio-effects.md). The implemented discovery slice reads the platform effect inventory without creating effects. A second, pure Kotlin slice now validates the documented cross-app audio-effect open/close session events against API 34+ sender identity and maintains a collision-safe session-owner registry. Neither slice installs a receiver or attaches an effect.
 
 **Deliverables**
 - External audio capability detection.
+- Authenticated source-app session event handling and lifecycle integration.
 - Supported Android audio-effect adapters.
 - Compatibility Center and truthful status reporting.
 - Device/app/OS compatibility test matrix.
@@ -76,6 +77,7 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 **Exit criteria**
 - Processing status is verifiable.
 - Unavailable and unknown states are handled.
+- Unauthenticated session broadcasts are rejected; session 0 is never treated as a track session.
 - No hidden capture, permission bypass, or universal compatibility claim.
 
 ## Stage 6 — OS Virtual Surround
