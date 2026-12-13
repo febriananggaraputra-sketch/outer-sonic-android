@@ -128,14 +128,16 @@ class AospAudioEffectForwardingInstrumentedTest {
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 PackageManager.DONT_KILL_APP
             )
-            val disableMusicFxOutput = setComponentState(
+            setComponentState(
                 musicFxComponent,
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
                 userId
             )
-            assertTrue(
-                "Could not isolate the system receiver selection for this emulator test: $disableMusicFxOutput",
-                disableMusicFxOutput.contains("disabled-user")
+            val disabledMusicFxState = packageManager.getComponentEnabledSetting(musicFxComponent)
+            assertEquals(
+                "MusicFX receiver must be disabled for the isolated forwarding test",
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+                disabledMusicFxState
             )
 
             val candidatesWithProbe = queryReceivers(packageManager, ACTION_OPEN)
@@ -223,8 +225,14 @@ class AospAudioEffectForwardingInstrumentedTest {
             }
 
             runCatching {
-                val output = setComponentState(musicFxComponent, originalMusicFxState, userId)
-                Log.i(TAG, "restored_musicfx_component_state=$originalMusicFxState output=$output")
+                setComponentState(musicFxComponent, originalMusicFxState, userId)
+                val restoredMusicFxState = packageManager.getComponentEnabledSetting(musicFxComponent)
+                assertEquals(
+                    "MusicFX receiver component state was not restored",
+                    originalMusicFxState,
+                    restoredMusicFxState
+                )
+                Log.i(TAG, "restored_musicfx_component_state=$restoredMusicFxState")
             }.onFailure {
                 cleanupErrors += "MusicFX component restore failed: ${it.message}"
             }
@@ -343,7 +351,7 @@ class AospAudioEffectForwardingInstrumentedTest {
         component: ComponentName,
         state: Int,
         userId: Int
-    ): String {
+    ) {
         val command = when (state) {
             PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> "default-state"
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "enable"
@@ -352,9 +360,7 @@ class AospAudioEffectForwardingInstrumentedTest {
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED -> "disable-until-used"
             else -> error("Unsupported component enabled state: $state")
         }
-        return executeShell(
-            "cmd package $command --user $userId ${component.flattenToString()}"
-        )
+        executeShell("cmd package $command --user $userId ${component.flattenToString()}")
     }
 
     @Suppress("DEPRECATION")
