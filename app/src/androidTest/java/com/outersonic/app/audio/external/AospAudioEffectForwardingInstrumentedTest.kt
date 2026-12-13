@@ -361,6 +361,28 @@ class AospAudioEffectForwardingInstrumentedTest {
         )
     }
 
+    private fun executeShellCommandWithStderr(command: String): String {
+        val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return "stdout=${executeShell(command)}; stderr=<unavailable before API 34>"
+        }
+
+        val descriptors = uiAutomation.executeShellCommandRwe(command)
+        val stdoutDescriptor = descriptors[0]
+        val stdinDescriptor = descriptors[1]
+        val stderrDescriptor = descriptors[2]
+
+        // No command input is required. Close stdin so the process sees EOF.
+        ParcelFileDescriptor.AutoCloseOutputStream(stdinDescriptor).close()
+        val stdout = ParcelFileDescriptor.AutoCloseInputStream(stdoutDescriptor)
+            .bufferedReader()
+            .use { it.readText() }
+        val stderr = ParcelFileDescriptor.AutoCloseInputStream(stderrDescriptor)
+            .bufferedReader()
+            .use { it.readText() }
+        return "stdout=$stdout; stderr=$stderr"
+    }
+
     private fun executeShell(command: String): String {
         val descriptor = InstrumentationRegistry.getInstrumentation()
             .uiAutomation
@@ -385,8 +407,8 @@ class AospAudioEffectForwardingInstrumentedTest {
                 error("DISABLED_UNTIL_USED is an application state; unsupported for a component")
             else -> error("Unsupported component enabled state: $state")
         }
-        return executeShell(
-            "cmd package $command --user $userId ${component.flattenToString()} 2>&1"
+        return executeShellCommandWithStderr(
+            "cmd package $command --user $userId ${component.flattenToString()}"
         )
     }
 
