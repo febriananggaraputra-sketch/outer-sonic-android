@@ -1,0 +1,67 @@
+package com.outersonic.app.audio.external
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SystemAudioEffectInventoryTest {
+
+    @Test
+    fun recognizesAdvertisedInsertEqualizerWithoutClaimingPlayback() {
+        val inventory = SystemAudioEffectInventory.fromDescriptors(
+            listOf(descriptor(PlatformAudioEffectType.EQUALIZER))
+        )
+
+        assertEquals(SystemAudioEffectInventoryState.AVAILABLE, inventory.state)
+        assertTrue(inventory.hasInsertEqualizer)
+        assertEquals(1, inventory.descriptors.size)
+    }
+
+    @Test
+    fun auxiliaryEqualizerIsNotClassifiedAsInsertEqualizer() {
+        val inventory = SystemAudioEffectInventory.fromDescriptors(
+            listOf(
+                descriptor(
+                    type = PlatformAudioEffectType.EQUALIZER,
+                    mode = PlatformAudioEffectConnectionMode.AUXILIARY
+                )
+            )
+        )
+
+        assertFalse(inventory.hasInsertEqualizer)
+    }
+
+    @Test
+    fun unrelatedEffectsDoNotImplyEqualizerAvailability() {
+        val inventory = SystemAudioEffectInventory.fromDescriptors(
+            listOf(descriptor(PlatformAudioEffectType.BASS_BOOST))
+        )
+
+        assertEquals(SystemAudioEffectInventoryState.AVAILABLE, inventory.state)
+        assertFalse(inventory.hasInsertEqualizer)
+    }
+
+    @Test
+    fun emptyInventoryIsDistinctFromUnavailableQuery() {
+        val empty = SystemAudioEffectInventory.fromDescriptors(emptyList())
+        val unavailable = SystemAudioEffectInventory.unavailable("IllegalStateException")
+
+        assertEquals(SystemAudioEffectInventoryState.EMPTY, empty.state)
+        assertEquals(SystemAudioEffectInventoryState.UNAVAILABLE, unavailable.state)
+        assertEquals("IllegalStateException", unavailable.failureType)
+        assertFalse(unavailable.hasInsertEqualizer)
+    }
+
+    private fun descriptor(
+        type: PlatformAudioEffectType,
+        mode: PlatformAudioEffectConnectionMode = PlatformAudioEffectConnectionMode.INSERT
+    ) = PlatformAudioEffectDescriptor(
+        type = type,
+        typeUuid = "test-type-uuid",
+        implementationUuid = "test-implementation-uuid",
+        connectionMode = mode,
+        name = "Test effect",
+        implementor = "Test vendor"
+    )
+}

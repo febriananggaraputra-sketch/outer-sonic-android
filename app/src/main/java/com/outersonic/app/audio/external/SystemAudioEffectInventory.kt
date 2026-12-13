@@ -1,0 +1,127 @@
+package com.outersonic.app.audio.external
+
+import android.media.audiofx.AudioEffect
+
+/**
+ * Classifies an effect advertised by Android. This is an inventory record only:
+ * it does not create, attach, enable, or modify an AudioEffect instance.
+ */
+enum class PlatformAudioEffectType {
+    EQUALIZER,
+    BASS_BOOST,
+    VIRTUALIZER,
+    DYNAMICS_PROCESSING,
+    LOUDNESS_ENHANCER,
+    OTHER
+}
+
+enum class PlatformAudioEffectConnectionMode {
+    INSERT,
+    AUXILIARY,
+    UNKNOWN
+}
+
+data class PlatformAudioEffectDescriptor(
+    val type: PlatformAudioEffectType,
+    val typeUuid: String,
+    val implementationUuid: String,
+    val connectionMode: PlatformAudioEffectConnectionMode,
+    val name: String,
+    val implementor: String
+)
+
+enum class SystemAudioEffectInventoryState {
+    AVAILABLE,
+    EMPTY,
+    UNAVAILABLE
+}
+
+data class SystemAudioEffectInventory(
+    val state: SystemAudioEffectInventoryState,
+    val descriptors: List<PlatformAudioEffectDescriptor>,
+    /** Exception class only; never contains device-specific or audio content data. */
+    val failureType: String? = null
+) {
+    /**
+     * True means Android advertises an insert-mode Equalizer implementation.
+     * It does not prove an external app session is reachable or audio is processed.
+     */
+    val hasInsertEqualizer: Boolean
+        get() = descriptors.any {
+            it.type == PlatformAudioEffectType.EQUALIZER &&
+                it.connectionMode == PlatformAudioEffectConnectionMode.INSERT
+        }
+
+    companion object {
+        fun fromDescriptors(
+            descriptors: List<PlatformAudioEffectDescriptor>
+        ): SystemAudioEffectInventory {
+            val safeDescriptors = descriptors.toList()
+            return SystemAudioEffectInventory(
+                state = if (safeDescriptors.isEmpty()) {
+                    SystemAudioEffectInventoryState.EMPTY
+                } else {
+                    SystemAudioEffectInventoryState.AVAILABLE
+                },
+                descriptors = safeDescriptors
+            )
+        }
+
+        fun unavailable(failureType: String): SystemAudioEffectInventory =
+            SystemAudioEffectInventory(
+                state = SystemAudioEffectInventoryState.UNAVAILABLE,
+                descriptors = emptyList(),
+                failureType = failureType.ifBlank { "UnknownFailure" }
+            )
+    }
+}
+
+/**
+ * Performs a read-only query of effects registered by the Android audio framework.
+ *
+ * The result describes platform inventory only. No effect engine is instantiated,
+ * no session ID is guessed, and the global output mix is never modified.
+ */
+class SystemAudioEffectInventoryReader {
+
+    fun read(): SystemAudioEffectInventory = try {
+        val descriptors = AudioEffect.queryEffects()
+            .orEmpty()
+            .map(::toSnapshot)
+        SystemAudioEffectInventory.fromDescriptors(descriptors)
+    } catch (failure: RuntimeException) {
+        SystemAudioEffectInventory.unavailable(
+            failureType = failure.javaClass.simpleName
+        )
+    }
+
+    private fun toSnapshot(
+        descriptor: AudioEffect.Descriptor
+    ): PlatformAudioEffectDescriptor {
+        val typeUuid = descriptor.type.toString()
+        val type = when (descriptor.type) {
+            AudioEffect.EFFECT_TYPE_EQUALIZER -> PlatformAudioEffectType.EQUALIZER
+            AudioEffect.EFFECT_TYPE_BASS_BOOST -> PlatformAudioEffectType.BASS_BOOST
+            AudioEffect.EFFECT_TYPE_VIRTUALIZER -> PlatformAudioEffectType.VIRTUALIZER
+            AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING ->
+                PlatformAudioEffectType.DYNAMICS_PROCESSING
+            AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER ->
+                PlatformAudioEffectType.LOUDNESS_ENHANCER
+            else -> PlatformAudioEffectType.OTHER
+        }
+        val connectionMode = when (descriptor.connectMode) {
+            AudioEffect.EFFECT_INSERT -> PlatformAudioEffectConnectionMode.INSERT
+            AudioEffect.EFFECT_AUXILIARY -> PlatformAudioEffectConnectionMode.AUXILIARY
+            else -> PlatformAudioEffectConnectionMode.UNKNOWN
+        }
+
+        return PlatformAudioEffectDescriptor(
+            type = type,
+            typeUuid = typeUuid,
+            implementationUuid = descriptor.uuid.toString(),
+            connectionMode = connectionMode,
+            name = descriptor.name.orEmpty(),
+            implementor = descriptor.implementor.orEmpty()
+        )
+    }
+}

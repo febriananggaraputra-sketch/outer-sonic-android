@@ -64,6 +64,9 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 **Still required:** manual TalkBack and dynamic-type checks, landscape/compact-screen validation, broader performance/accessibility checks, and physical-device playback/listening. This UI milestone is not a release gate pass.
 
 ## Stage 5 — Adaptive Integration
+
+**System Audio FX scope:** tracked separately in [Issue #8](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and governed by [ADR 0002](adr/0002-external-audio-effects.md). The first implementation slice performs read-only platform effect inventory only. It does not claim system-wide processing.
+
 **Deliverables**
 - External audio capability detection.
 - Supported Android audio-effect adapters.
