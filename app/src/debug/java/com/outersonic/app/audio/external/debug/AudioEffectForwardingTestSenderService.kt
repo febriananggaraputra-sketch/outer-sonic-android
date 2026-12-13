@@ -8,6 +8,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import android.os.Build
 import android.os.Process
 import android.util.Log
 
@@ -41,7 +42,7 @@ class AudioEffectForwardingTestSenderService : Service() {
                 }
 
                 val senderUid = Process.myUid()
-                val senderIsolated = Process.isIsolated()
+                val senderIsolated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && Process.isIsolated()
                 sendBroadcast(broadcast)
                 Log.i(
                     TAG,
