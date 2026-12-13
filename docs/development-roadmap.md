@@ -65,19 +65,27 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 ## Stage 5 — Adaptive Integration
 
-**System Audio FX scope:** tracked separately in [Issue #8](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and governed by [ADR 0002](adr/0002-external-audio-effects.md). The implemented discovery slice reads the platform effect inventory without creating effects. A second, pure Kotlin slice validates the documented cross-app audio-effect open/close session events against API 34+ OS sender identity and maintains a collision-safe session-owner registry. It uses the OS-reported package/UID pair directly and does not require broad package visibility. Neither slice installs a receiver or attaches an effect; a source app may still withhold sender identity.
+**System Audio FX scope:** tracked in [Issue #8](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and governed by [ADR 0002](adr/0002-external-audio-effects.md). Read-only platform effect inventory and a pure Kotlin direct/OEM sender-validation prototype are complete. Current AOSP uses a separate system AudioService/MusicFxHelper forwarding path: it selects the first matching manifest receiver, forwards the source package/session metadata, and has MusicFX-specific keep-alive assumptions. No production receiver is registered yet. The direct API 34 identity validator must not be mistaken for the framework-forwarded event protocol.
+
+**Next gated work**
+1. Build a debug-only, disabled-by-default manifest receiver to observe the AOSP forwarding path on API 35.
+2. Verify the forwarded sender UID/package, source metadata behavior, receiver selection, and whether a component-level `MODIFY_DEFAULT_AUDIO_EFFECTS` gate is compatible.
+3. Define an explicit user-choice/opt-in strategy that does not silently replace the user's existing EQ.
+4. Define a separate user-visible service-lifetime design; do not repurpose the Media3 `mediaPlayback` service.
+5. Only then evaluate session-scoped effect creation, native band mapping, effect ownership, and signal-path verification.
 
 **Deliverables**
 - External audio capability detection.
-- Authenticated source-app session event handling and lifecycle integration.
-- Supported Android audio-effect adapters.
+- Authenticated direct/OEM source-app event handling plus a separately modeled AOSP framework-forwarded event path.
+- Supported Android audio-effect adapters and compliant service lifecycle.
 - Compatibility Center and truthful status reporting.
 - Device/app/OS compatibility test matrix.
 
 **Exit criteria**
 - Processing status is verifiable.
 - Unavailable and unknown states are handled.
-- Unauthenticated session broadcasts are rejected; session 0 is never treated as a track session.
+- Unauthenticated direct events are rejected; framework-forwarded events disclose their weaker original-source identity boundary.
+- Receiver registration cannot silently hijack another EQ panel.
 - No broad installed-app inventory permission, hidden capture, permission bypass, or universal compatibility claim.
 
 ## Stage 6 — OS Virtual Surround
