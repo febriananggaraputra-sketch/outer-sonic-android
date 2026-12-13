@@ -118,6 +118,62 @@ class OversampledTruePeakMeterTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun rejectsSampleRatesWithoutMatchingFirCoefficients() {
+        OversampledTruePeakMeter(channelCount = 2, sampleRateHz = 44_100)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsZeroChannels() {
+        OversampledTruePeakMeter(channelCount = 0)
+    }
+
+    @Test
+    fun rejectsNonFiniteSamplesWithoutPoisoningMeasurementState() {
+        val meter = OversampledTruePeakMeter(channelCount = 1)
+        val block = meter.processInterleavedPcm(
+            floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0.25f)
+        )
+        val tail = meter.finish()
+
+        assertEquals(0.25f, block.samplePeak, 0.000001f)
+        assertTrue(block.truePeak.isFinite())
+        assertTrue(max(block.truePeak, tail.truePeak) >= 0.25f)
+        assertEquals(0f, meter.processInterleavedPcm(FloatArray(32)).truePeak, 0f)
+    }
+
+    @Test
+    fun offsetAndLengthMeasureOnlyTheRequestedSliceWithoutMutatingSource() {
+        val source = FloatArray(80) { index ->
+            when (index) {
+                in 0..7 -> 0.99f
+                in 72..79 -> -0.99f
+                else -> (0.4 * sin(2.0 * PI * 0.21 * index)).toFloat()
+            }
+        }
+        val original = source.copyOf()
+        val slice = source.copyOfRange(8, 72)
+
+        val sliceReading = measure(slice, channelCount = 2)
+        val meter = OversampledTruePeakMeter(channelCount = 2)
+        val block = meter.processInterleavedPcm(source, offset = 8, length = 64)
+        val tail = meter.finish()
+        val sourceSliceReading = OversampledTruePeakMeter.Reading(
+            block.samplePeak,
+            max(block.truePeak, tail.truePeak)
+        )
+
+        assertEquals(sliceReading.samplePeak, sourceSliceReading.samplePeak, 0.000001f)
+        assertEquals(sliceReading.truePeak, sourceSliceReading.truePeak, 0.000001f)
+        assertTrue(original.contentEquals(source))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsOverflowingInputRanges() {
+        OversampledTruePeakMeter(channelCount = 1)
+            .processInterleavedPcm(floatArrayOf(0.1f, 0.2f), offset = 1, length = Int.MAX_VALUE)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun rejectsInputThatDoesNotContainWholeInterleavedFrames() {
         OversampledTruePeakMeter(channelCount = 2)
             .processInterleavedPcm(floatArrayOf(0.1f, 0.2f, 0.3f))

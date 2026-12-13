@@ -10,25 +10,26 @@ The active playback limiter remains a linked-channel, instant-attack sample-peak
 
 ## Measurement method
 
-The estimator uses the four-phase, 12-tap FIR example described in Annex 2 of ITU-R BS.1770-5. The standard's 48 kHz example uses 4x oversampling to 192 kHz, a low-pass interpolator and the absolute maximum; it defines dBTP relative to 100% full scale. The FIR is evaluated independently for each channel, alongside the delayed direct-sample path.
+The estimator uses the four-phase, 12-tap FIR example described in Annex 2 of ITU-R BS.1770-5. That coefficient set is tied to the standard's 48 kHz example and 4x oversampling to 192 kHz; the API therefore rejects input sample rates other than 48 kHz rather than silently applying mismatched coefficients. The FIR is evaluated independently for each channel, alongside the delayed direct-sample path. dBTP is relative to 100% full scale.
 
 The processor retains 12 samples per channel across calls. Therefore arbitrary frame-aligned input chunks produce the same measurement as one contiguous block. Call finish() at end of stream to drain the FIR tail; it returns the trailing peak and clears the history.
 
 ## Validation fixtures
 
 Unit tests cover:
-- EBU Tech 3341 quarter-rate, sixth-rate and eighth-rate sine tests with 10 ms fades.
-- EBU tolerance windows of +0.2 / -0.4 dB around the specified dBTP values.
+- EBU Tech 3341:2023 true-peak minimum tests 15–19: quarter-rate phases 0°/45°, sixth-rate 60°, eighth-rate 67.5°, and the 1.41-FFS over-full-scale tone. The applicable sine fixtures use 10 ms fades.
+- The EBU acceptance window of +0.2 / -0.4 dB around the specified dBTP values for those fixtures.
+- Unsupported sample rates, non-finite input sanitization, bounded array slices, overflow-safe range validation, and source-array immutability.
 - A 0.50-FS quarter-rate 45-degree sine where sample-peak under-reads the inter-sample peak.
 - A 1.41-FS quarter-rate tone, verifying that the reported level can exceed 0 dBTP.
 - Multi-channel independence, arbitrary chunk boundaries, end-of-stream tail handling, and reset/no-history-leak behavior.
 
-The EBU sine tests are synthetic regression fixtures, not a full certification run of the EBU test-signal pack. The estimator has not yet been benchmarked for throughput or integrated into the playback path.
+The EBU tests are locally generated synthetic fixtures for cases 15–19, not a full certification run of the EBU test-signal pack; cases 20–23 (high-rate synthesized and downsampled signals) are not yet implemented. The estimator has not yet been benchmarked for throughput or integrated into the playback path.
 
 ## Known limitations and next gate
 
 - This is a meter, not a true-peak limiter. No gain-control look-ahead, attack/release law, ceiling guarantee, or limiter latency is implemented.
-- The FIR example is a 4x measurement stage, not a proof of identical accuracy at every sample rate and content condition.
+- The current implementation is deliberately limited to 48 kHz input. It does not resample or adapt the coefficients for 44.1 kHz, 88.2 kHz, 96 kHz, or other input rates.
 - No CPU, allocation, power, thermal, underrun, or physical-device measurements have been completed.
 - Production integration requires block/stream continuity tests, transient-heavy programme fixtures, comparison against a high-resolution reference, and profiling before any real-time use.
 - The active sample-peak limiter must remain explicitly labelled until a separately validated true-peak limiter exists.

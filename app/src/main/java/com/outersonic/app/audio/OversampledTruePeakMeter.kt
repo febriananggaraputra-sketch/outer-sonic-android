@@ -14,7 +14,8 @@ import kotlin.math.log10
  * outside [-1, 1] are accepted so measurements can report positive dBTP.
  */
 class OversampledTruePeakMeter(
-    private val channelCount: Int
+    private val channelCount: Int,
+    val sampleRateHz: Int = SUPPORTED_SAMPLE_RATE_HZ
 ) {
     data class Reading(
         /** Maximum absolute input sample in this block, relative to full scale. */
@@ -37,6 +38,8 @@ class OversampledTruePeakMeter(
     }
 
     companion object {
+        const val SUPPORTED_SAMPLE_RATE_HZ = 48_000
+
         private const val TAP_COUNT = 12
         private const val PHASE_COUNT = 4
         private const val INTEGER_DELAY = 5
@@ -75,6 +78,9 @@ class OversampledTruePeakMeter(
 
     init {
         require(channelCount > 0) { "Channel count must be positive." }
+        require(sampleRateHz == SUPPORTED_SAMPLE_RATE_HZ) {
+            "The current Annex 2 FIR coefficient set supports 48 kHz input only."
+        }
     }
 
     /**
@@ -90,7 +96,7 @@ class OversampledTruePeakMeter(
         length: Int = samples.size - offset
     ): Reading {
         require(offset >= 0 && offset <= samples.size) { "Offset is outside the input array." }
-        require(length >= 0 && offset + length <= samples.size) {
+        require(length >= 0 && length <= samples.size - offset) {
             "Length is outside the input array."
         }
         require(length % channelCount == 0) {
