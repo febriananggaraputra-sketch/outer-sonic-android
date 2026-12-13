@@ -57,16 +57,33 @@ class AudioEffectReceiverOrderProbeInstrumentedTest {
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 PackageManager.DONT_KILL_APP
             )
-            assertTrue(receiverInfo(packageManager, component).enabled)
+            val enabledInfo = receiverInfo(packageManager, component)
+            assertTrue(enabledInfo.enabled)
+            assertEquals(RECEIVER_PERMISSION, enabledInfo.permission)
+
+            val appHasReceiverPermission =
+                context.checkSelfPermission(RECEIVER_PERMISSION) == PackageManager.PERMISSION_GRANTED
+            Log.i(
+                TAG,
+                "probe_component_enabled=true receiver_permission=$RECEIVER_PERMISSION " +
+                    "app_has_receiver_permission=$appHasReceiverPermission"
+            )
 
             listOf(ACTION_OPEN, ACTION_CLOSE).forEach { action ->
                 val candidates = queryReceivers(packageManager, action)
                 val probeIndex = candidates.indexOfFirst { it.isProbe(context.packageName) }
 
-                assertTrue(
-                    "Debug probe must be visible for the declared action query: $action",
-                    probeIndex >= 0
-                )
+                // A receiver requiring a signature|privileged permission can be filtered
+                // out of the app's own PackageManager query when the app does not hold it.
+                // Do not treat that as proof about the privileged system-server query.
+                if (probeIndex < 0) {
+                    Log.i(
+                        TAG,
+                        "action=$action probe_not_app_visible=true " +
+                            "likely_reason=receiver_permission_or_package_visibility_filter " +
+                            "app_has_receiver_permission=$appHasReceiverPermission"
+                    )
+                }
 
                 candidates.forEachIndexed { index, resolveInfo ->
                     val receiver = resolveInfo.activityInfo
@@ -85,7 +102,8 @@ class AudioEffectReceiverOrderProbeInstrumentedTest {
                     TAG,
                     "action=$action app_visible_first_candidate=" +
                         (first?.let { "${it.packageName}/${it.name}" } ?: "none") +
-                        " probe_index=$probeIndex candidate_count=${candidates.size}"
+                        " probe_index=${if (probeIndex >= 0) probeIndex else "not-visible"} " +
+                        "candidate_count=${candidates.size}"
                 )
             }
         } finally {
