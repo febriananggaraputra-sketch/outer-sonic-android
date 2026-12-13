@@ -69,7 +69,7 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 **Next gated work**
 1. Build a debug-only, disabled-by-default manifest receiver to observe the AOSP forwarding path on API 35.
-2. Verify the forwarded sender UID/package, source metadata behavior, receiver selection, and whether a component-level `MODIFY_DEFAULT_AUDIO_EFFECTS` gate is compatible.
+2. Verify the forwarded sender UID/package, source metadata behavior, the complete ordered `queryBroadcastReceivers()` result, and whether a component-level `MODIFY_DEFAULT_AUDIO_EFFECTS` gate is compatible. Do not rely on positive intent-filter priority; Android caps it for non-privileged apps.
 3. Define an explicit user-choice/opt-in strategy that does not silently replace the user's existing EQ.
 4. Define a separate user-visible service-lifetime design; do not repurpose the Media3 `mediaPlayback` service.
 5. Only then evaluate session-scoped effect creation, native band mapping, effect ownership, and signal-path verification.

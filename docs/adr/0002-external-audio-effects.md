@@ -33,7 +33,7 @@ The existing Media3 Internal Player has its own PCM DSP chain. It cannot by itse
 - Keep the current Media3 Internal Player and its PCM16 DSP chain unchanged and independently testable.
 - Keep platform effect inventory read-only; do not instantiate, attach, enable, or mutate an effect during discovery.
 - Keep the pure Kotlin API 34+ sender validator as a **direct/OEM broadcast candidate only**. It validates the OS sender package/UID and package extra, but does not parse the framework-forwarded AOSP channel.
-- Treat AOSP framework-forwarded session events as a distinct protocol. Before implementation, verify the forwarded sender identity, source metadata trust boundary, receiver selection, and behavior when another EQ panel is installed/enabled.
+- Treat AOSP framework-forwarded session events as a distinct protocol. Before implementation, verify the forwarded sender identity, source metadata trust boundary, receiver selection, result ordering, and behavior when another EQ panel is installed/enabled. Do not try to gain selection through a positive intent-filter priority: non-privileged requests above zero are capped by Android.
 - Do not add an always-enabled manifest receiver. Any future receiver must have an explicit user opt-in and a demonstrated way to avoid unexpectedly displacing or competing with the current platform EQ.
 - Evaluate `android.permission.MODIFY_DEFAULT_AUDIO_EFFECTS` only as a receiver-level permission gate in a debug/emulator test; do not request it as an app permission and do not assume OEM/Play compatibility.
 - Do not require a PackageManager lookup to rediscover the UID for a sender whose identity is already provided by Android on the direct/OEM route.
@@ -64,7 +64,7 @@ Never collapse these states into a generic "System EQ active" badge.
 
 - **Completed:** read-only `AudioEffect.queryEffects()` inventory, pure JVM descriptor classification tests, and API 35 emulator inventory instrumentation. No effect is created, attached, enabled, or modified.
 - **Completed:** pure Kotlin validator and owner registry for a direct/OEM OPEN/CLOSE event path. It requires API 34+ OS sender metadata, matches the OS sender package against the package extra, validates a nonnegative OS sender UID, rejects session 0 and invalid payloads, makes duplicate opens idempotent, and rejects collisions or owner-mismatched closes. It performs no PackageManager lookup.
-- **Not implemented yet:** AOSP framework-forwarded receiver, direct/OEM dynamic receiver, receiver permission gate, component opt-in UI, service lifecycle, AudioEffect instantiation/attachment, native band mapping, effect-control handling, and signal-path verification.
+- **Not implemented yet:** AOSP framework-forwarded receiver, direct/OEM dynamic receiver, receiver permission gate, component opt-in UI, service lifecycle, AudioEffect instantiation/attachment, native band mapping, effect-control handling, and signal-path verification. Receiver ordering cannot be safely influenced by requesting a positive intent-filter priority from an ordinary app.
 - **No new audio-capture/microphone permission, broad package-visibility permission, audio-effect receiver, effect instance, or foreground-service type has been added.**
 - CI #86: 106 JVM + 3 API 35 emulator tests = 109 passed; zero failures/errors/skips.
 - CI #87: 120 JVM + 3 API 35 emulator tests = 123 passed; zero failures/errors/skips.
@@ -73,6 +73,7 @@ Never collapse these states into a generic "System EQ active" badge.
 
 ## Verification strategy
 
+- A debug-only receiver-selection experiment must capture the complete ordered `queryBroadcastReceivers()` result on the target emulator and record which receiver AOSP actually forwards to. Do not infer selection from filter declarations alone; positive filter priorities above zero are capped for non-privileged apps.
 - JVM tests cover descriptor classification, direct-route event validation, sender identity availability/API guards, package mismatch, invalid/session-zero rejection, duplicate opens, session collisions, close ownership, and registry clearing.
 - API 35 emulator instrumentation currently covers read-only effect inventory, local preference persistence, and Compose workspace navigation. It does not yet test AOSP forwarded receiver selection, system sender identity, component permission gating, or effect attachment.
 - Further emulator tests should first exercise a **debug-only, disabled-by-default** manifest receiver to measure framework dispatch, sender UID/package, selected receiver behavior, and receiver-level permission semantics. Do not introduce a production receiver until these tests are conclusive.
@@ -101,6 +102,8 @@ Never collapse these states into a generic "System EQ active" badge.
 - Android capture guide: https://developer.android.com/media/platform/av-capture
 - AOSP current `AudioService`: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/audio/AudioService.java
 - AOSP current `MusicFxHelper`: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/audio/MusicFxHelper.java
+- Android `PackageManager.queryBroadcastReceivers()` result ordering: https://developer.android.com/reference/android/content/pm/PackageManager#queryBroadcastReceivers(android.content.Intent,int)
+- Android `<intent-filter android:priority>` and non-privileged priority cap: https://developer.android.com/guide/topics/manifest/intent-filter-element
 - Android 16 QPR2 `MODIFY_DEFAULT_AUDIO_EFFECTS` declaration: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android16-qpr2-release/core/res/AndroidManifest.xml
 - AOSP component permission check for ROOT/SYSTEM UID: https://android.googlesource.com/platform/frameworks/base/+/1a008c1/core/java/android/app/ActivityManager.java
 - AOSP Android 14 MusicFX manifest: https://android.googlesource.com/platform/packages/apps/MusicFX/+/refs/tags/android-14.0.0_r59/AndroidManifest.xml
