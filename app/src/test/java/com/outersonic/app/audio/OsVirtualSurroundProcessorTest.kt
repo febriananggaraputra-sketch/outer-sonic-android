@@ -76,6 +76,9 @@ class OsVirtualSurroundProcessorTest {
         val output = processor.getOutput().order(ByteOrder.nativeOrder())
         val samples = ShortArray(frameCount * 2) { output.short }
 
+        assertEquals("The direct path must have no extra frame latency", 14_500, samples[0].toInt())
+        assertEquals("The direct path must preserve stereo polarity", -14_500, samples[1].toInt())
+        assertEquals("The processor must preserve the input frame count", frameCount * 2, samples.size)
         assertEquals(0, samples[239 * 2].toInt())
         assertTrue("Expected a delayed left-side reflection", samples[240 * 2] in 249..251)
         assertTrue("Expected the reflection to remain stereo-opposed", samples[240 * 2 + 1] in -251..-249)
@@ -405,6 +408,146 @@ class OsVirtualSurroundProcessorTest {
             "Active OS ULTRA output must remain under its documented PCM16 soft-clip ceiling",
             maximumAbsoluteSample <= declaredCeiling
         )
+    }
+
+    @Test
+    fun stereoCorrelationAndPerChannelLevelChangeMatchBoundedV1Model() {
+        val sampleRate = 48_000
+        val frameCount = 4_800
+        val midFrequencyHz = 400.0
+        val sideFrequencyHz = 1_200.0
+        val componentPeak = 5_000.0
+        val analysisStartFrame = (sampleRate * 0.005).toInt()
+
+        listOf(40f, 100f).forEach { intensityPercent ->
+            val processor = configuredProcessor(
+                enabled = true,
+                intensityPercent = intensityPercent
+            )
+            val inputLeft = ShortArray(frameCount)
+            val inputRight = ShortArray(frameCount)
+            val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+                .order(ByteOrder.nativeOrder())
+
+            repeat(frameCount) { frame ->
+                val time = frame.toDouble() / sampleRate
+                val mid = (
+                    componentPeak * sin(2.0 * PI * midFrequencyHz * time)
+                    ).roundToInt()
+                val side = (
+                    componentPeak * sin(2.0 * PI * sideFrequencyHz * time)
+                    ).roundToInt()
+                val left = (mid + side).toShort()
+                val right = (mid - side).toShort()
+                inputLeft[frame] = left
+                inputRight[frame] = right
+                input.putShort(left)
+                input.putShort(right)
+            }
+            input.flip()
+
+            processor.queueInput(input)
+            val output = processor.getOutput().order(ByteOrder.nativeOrder())
+            val outputLeft = ShortArray(frameCount)
+            val outputRight = ShortArray(frameCount)
+            repeat(frameCount) { frame ->
+                outputLeft[frame] = output.short
+                outputRight[frame] = output.short
+            }
+
+            val inputCorrelation = estimateCorrelation(
+                inputLeft, inputRight, analysisStartFrame
+            )
+            val outputCorrelation = estimateCorrelation(
+                outputLeft, outputRight, analysisStartFrame
+            )
+            val inputRms = (
+                estimateRms(inputLeft, analysisStartFrame) +
+                    estimateRms(inputRight, analysisStartFrame)
+                ) / 2.0
+            val outputRms = (
+                estimateRms(outputLeft, analysisStartFrame) +
+                    estimateRms(outputRight, analysisStartFrame)
+                ) / 2.0
+            val measuredRmsGain = outputRms / inputRms
+
+            // The 1,200 Hz side tone completes six cycles in the 5 ms
+            // reflection delay, so the direct width and reflection are in phase.
+            val intensity = intensityPercent / 100.0
+            val delayPhase = 2.0 * PI * sideFrequencyHz * 0.005
+            val expectedSideReal = 1.0 + 0.45 * intensity +
+                0.025 * intensity * cos(delayPhase)
+            val expectedSideImaginary = 0.025 * intensity * sin(delayPhase)
+            val expectedSideGain = sqrt(
+                expectedSideReal * expectedSideReal +
+                    expectedSideImaginary * expectedSideImaginary
+            )
+            val expectedCorrelation = (1.0 - expectedSideGain * expectedSideGain) /
+                (1.0 + expectedSideGain * expectedSideGain)
+            val expectedRmsGain = sqrt(
+                (1.0 + expectedSideGain * expectedSideGain) / 2.0
+            )
+
+            assertTrue(
+                "The synthetic mid/side fixture should begin effectively uncorrelated",
+                abs(inputCorrelation) < 0.002
+            )
+            assertEquals(
+                "Stereo correlation at $intensityPercent% must match the v1 width model",
+                expectedCorrelation,
+                outputCorrelation,
+                0.002
+            )
+            assertEquals(
+                "Per-channel RMS change at $intensityPercent% must match the v1 model",
+                expectedRmsGain,
+                measuredRmsGain,
+                0.002
+            )
+            assertTrue(
+                "OS ULTRA widening should measurably lower this fixture's channel correlation",
+                outputCorrelation < inputCorrelation
+            )
+        }
+    }
+
+    private fun estimateCorrelation(
+        leftSamples: ShortArray,
+        rightSamples: ShortArray,
+        startFrame: Int
+    ): Double {
+        val analysedFrames = leftSamples.size - startFrame
+        var leftMean = 0.0
+        var rightMean = 0.0
+        for (frame in startFrame until leftSamples.size) {
+            leftMean += leftSamples[frame].toDouble()
+            rightMean += rightSamples[frame].toDouble()
+        }
+        leftMean /= analysedFrames
+        rightMean /= analysedFrames
+
+        var covariance = 0.0
+        var leftEnergy = 0.0
+        var rightEnergy = 0.0
+        for (frame in startFrame until leftSamples.size) {
+            val left = leftSamples[frame].toDouble() - leftMean
+            val right = rightSamples[frame].toDouble() - rightMean
+            covariance += left * right
+            leftEnergy += left * left
+            rightEnergy += right * right
+        }
+
+        return covariance / sqrt(leftEnergy * rightEnergy)
+    }
+
+    private fun estimateRms(samples: ShortArray, startFrame: Int): Double {
+        val analysedFrames = samples.size - startFrame
+        var sumSquares = 0.0
+        for (frame in startFrame until samples.size) {
+            val sample = samples[frame].toDouble()
+            sumSquares += sample * sample
+        }
+        return sqrt(sumSquares / analysedFrames)
     }
 
     private fun estimatePeakAmplitude(
