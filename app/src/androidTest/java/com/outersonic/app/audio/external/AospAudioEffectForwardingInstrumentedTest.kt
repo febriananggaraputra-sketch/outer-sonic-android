@@ -130,13 +130,13 @@ class AospAudioEffectForwardingInstrumentedTest {
             )
             setComponentState(
                 musicFxComponent,
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 userId
             )
             val disabledMusicFxState = packageManager.getComponentEnabledSetting(musicFxComponent)
             assertEquals(
                 "MusicFX receiver must be disabled for the isolated forwarding test",
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 disabledMusicFxState
             )
 
@@ -356,8 +356,10 @@ class AospAudioEffectForwardingInstrumentedTest {
             PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> "default-state"
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "enable"
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> "disable"
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER -> "disable-user"
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED -> "disable-until-used"
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER ->
+                error("DISABLED_USER is an application state; use DISABLED for a component")
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED ->
+                error("DISABLED_UNTIL_USED is an application state; unsupported for a component")
             else -> error("Unsupported component enabled state: $state")
         }
         executeShell("cmd package $command --user $userId ${component.flattenToString()}")
