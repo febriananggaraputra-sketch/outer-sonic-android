@@ -65,11 +65,13 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 ## Stage 5 — Adaptive Integration
 
-**System Audio FX scope:** tracked in [Issue #8](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and governed by [ADR 0002](adr/0002-external-audio-effects.md). Read-only platform effect inventory and a pure Kotlin direct/OEM sender-validation prototype are complete. Current AOSP uses a separate system AudioService/MusicFxHelper forwarding path: it selects the first matching manifest receiver, forwards the source package/session metadata, and has MusicFX-specific keep-alive assumptions. No production receiver is registered yet. The direct API 34 identity validator must not be mistaken for the framework-forwarded event protocol.
+**System Audio FX scope:** tracked in [Issue #8](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and governed by [ADR 0002](adr/0002-external-audio-effects.md). Read-only platform effect inventory and a pure Kotlin direct/OEM sender-validation prototype are complete. Current AOSP uses a separate system AudioService/MusicFxHelper forwarding path: it selects the first matching manifest receiver, forwards the source package/session metadata, and has MusicFX-specific keep-alive assumptions. No production receiver is registered.
+
+**Debug discovery harness:** the debug source set now contains an exported manifest probe that is disabled by default and requires the candidate `MODIFY_DEFAULT_AUDIO_EFFECTS` receiver permission. Only the debug manifest declares narrow OPEN/CLOSE intent visibility queries. API 35 instrumentation temporarily enables the probe, records the app-visible ordered candidates and whether the permission is defined, then restores the disabled default. It emits no session broadcasts and creates no effects. This is not proof of the privileged system-server query order or actual AOSP forwarding. The direct API 34 identity validator must not be mistaken for the framework-forwarded event protocol.
 
 **Next gated work**
-1. Build a debug-only, disabled-by-default manifest receiver to observe the AOSP forwarding path on API 35.
-2. Verify the forwarded sender UID/package, source metadata behavior, the complete ordered `queryBroadcastReceivers()` result, and whether a component-level `MODIFY_DEFAULT_AUDIO_EFFECTS` gate is compatible. Do not rely on positive intent-filter priority; Android caps it for non-privileged apps.
+1. On an AOSP/OEM image that actually declares `MODIFY_DEFAULT_AUDIO_EFFECTS`, observe a real system-forwarded OPEN/CLOSE test event and verify its sender UID/package and source metadata boundary. The API 35 probe currently only measures app-visible candidate order.
+2. Compare app-visible candidate order with actual system-side receiver selection; do not infer system selection from the app query alone or from filter priority. Android caps positive priorities requested by non-privileged apps.
 3. Define an explicit user-choice/opt-in strategy that does not silently replace the user's existing EQ.
 4. Define a separate user-visible service-lifetime design; do not repurpose the Media3 `mediaPlayback` service.
 5. Only then evaluate session-scoped effect creation, native band mapping, effect ownership, and signal-path verification.
