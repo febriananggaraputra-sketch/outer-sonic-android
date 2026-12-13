@@ -32,6 +32,22 @@ These are geometric sampling-grid limits, not measured accuracy guarantees for t
 
 The three 32× comparisons in the project tests apply only to their explicitly selected synthetic multi-tone vectors. They are useful regression checks, not a specification for arbitrary programme material.
 
+### Synthetic frequency/phase sweep
+
+A deterministic regression sweep now exercises the current 4-phase, 12-tap FIR over 48 normalized frequencies from 0.01 to 0.45 cycles/input-sample, including the quarter-, sixth-, and eighth-rate reference frequencies, with eight starting phases spaced 45° apart. Each 48 kHz sine uses 0.8-FS amplitude, 64 warm-up frames, and a 2,048-frame measurement window. The reference is the exact continuous-time sine peak (0.8 FS), rather than a sample-peak estimate.
+
+Observed synthetic sweep envelope:
+
+| Interpolator | Prototype | Error range | Maximum absolute error | Fractional-delay MACs / input sample / channel |
+|---|---|---:|---:|---:|
+| Current 4× | Annex 2 example, 4 phases × 12 taps | −0.295 to +0.217 dB | 0.295 dB | 48 |
+| Candidate 8× | 8 phases × 32-tap Blackman-windowed sinc | −0.108 to +0.002 dB | 0.108 dB | 256 |
+| Candidate 16× | 16 phases × 32-tap Blackman-windowed sinc | −0.046 to +0.003 dB | 0.046 dB | 512 |
+
+The 8× and 16× coefficient sets are generated only inside the JVM research test. They are not ITU/EBU reference coefficients, are not in the production audio path, and have not been measured on an Android device. MAC counts are arithmetic-work estimates for the fractional-delay filters, not CPU-time or battery measurements; they exclude other processing and runtime overhead. The sweep uses steady-state pure tones and does not establish performance for arbitrary programme material, EBU compliance, or a limiter ceiling guarantee.
+
+The result shows a meaningful synthetic accuracy improvement as phase density increases, with a substantial arithmetic-cost increase. It is not sufficient reason to replace the existing meter or to integrate a true-peak limiter. The 4× estimator remains a research meter and the playback limiter remains sample-peak.
+
 Before any real-time limiter integration, the next measurement work is to sweep frequency and phase against a higher-resolution reference, compare candidate 8×/16× interpolators, and profile CPU cost, allocations, latency, and sustained operation on physical Android devices. Keep the current sample-peak limiter unchanged until those gates are met.
 
 ## Validation fixtures
