@@ -1,43 +1,59 @@
 package com.outersonic.app.audio.external
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.os.SystemClock
-import android.os.UserHandle
+import android.os.IBinder
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.outersonic.app.audio.external.debug.AudioEffectControlSessionProbeReceiver
+import com.outersonic.app.audio.external.debug.AudioEffectForwardingTestSenderService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Emulator-only verification of the AOSP AudioService -> MusicFxHelper forwarding path.
  *
- * A synthetic session announcement is sent by the shell UID. The MusicFX control-panel receiver
- * is disabled only for the test window so the system helper can select the debug probe. Both
- * changed component states are restored in finally. No AudioEffect is created or attached and no
- * audible audio is processed. This does not claim that any third-party player emits the contract.
+ * A private isolated-UID service emits synthetic OPEN/CLOSE announcements. MusicFX's control-panel
+ * receiver is disabled only for the test window so the system helper can select the debug probe.
+ * Component state is restored in finally. No AudioEffect is created or attached, no audible audio
+ * is processed, and no real third-party player is represented by this synthetic event.
  */
 @RunWith(AndroidJUnit4::class)
 class AospAudioEffectForwardingInstrumentedTest {
 
     @Test
-    fun systemForwarderCanReachProbeWhileDirectShellBroadcastIsDenied() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
+    fun systemForwarderCanReachProbeWhileDirectIsolatedSenderIsDenied() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
         val packageManager = context.packageManager
-        val userId = UserHandle.myUserId()
+        // The CI emulator uses the primary system user.
+        val userId = 0
         val probeComponent = ComponentName(
             context,
             AudioEffectControlSessionProbeReceiver::class.java
+        )
+        val senderServiceComponent = ComponentName(
+            context,
+            AudioEffectForwardingTestSenderService::class.java
         )
         val musicFxComponent = ComponentName(
             MUSIC_FX_PACKAGE,
@@ -49,8 +65,22 @@ class AospAudioEffectForwardingInstrumentedTest {
             .toInt()
             .coerceAtLeast(1)
 
+        val senderConnected = CountDownLatch(1)
+        val senderReference = AtomicReference<Messenger?>()
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) {
+                senderReference.set(Messenger(service))
+                senderConnected.countDown()
+            }
+
+            override fun onServiceDisconnected(name: ComponentName) {
+                senderReference.set(null)
+            }
+        }
+        var senderBound = false
         var openMayHaveBeenForwarded = false
         var failure: Throwable? = null
+        var isolatedSenderUid = -1
 
         try {
             assertEquals(
@@ -80,13 +110,18 @@ class AospAudioEffectForwardingInstrumentedTest {
                 context.checkSelfPermission(RECEIVER_PERMISSION)
             )
 
-            // The activity-manager shell command runs as UID 2000, not system_server.
-            val shellIdentity = executeShell("id")
-            Log.i(TAG, "test_sender_identity=$shellIdentity")
-            assertTrue(
-                "Expected the instrumentation shell command to run as shell UID",
-                shellIdentity.contains("uid=2000")
+            val bindIntent = Intent().setComponent(senderServiceComponent)
+            senderBound = context.bindService(
+                bindIntent,
+                connection,
+                Context.BIND_AUTO_CREATE
             )
+            assertTrue("Could not bind the private isolated-UID sender", senderBound)
+            assertTrue(
+                "Timed out binding the isolated-UID sender",
+                senderConnected.await(SERVICE_BIND_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            )
+            val isolatedSender = requireNotNull(senderReference.get())
 
             packageManager.setComponentEnabledSetting(
                 probeComponent,
@@ -116,50 +151,55 @@ class AospAudioEffectForwardingInstrumentedTest {
                 candidatesWithProbe.firstOrNull()?.isProbe(context.packageName) == true
             )
 
-            // A direct shell -> app broadcast must be blocked by the receiver-level permission.
+            // First send a package-targeted broadcast from the isolated UID. It must be denied.
             executeShell("logcat -c")
-            val directResult = sendSessionBroadcast(
+            val directAck = sendFromIsolatedSender(
+                sender = isolatedSender,
                 action = ACTION_OPEN,
                 sessionId = sessionId,
-                userId = userId,
                 targetPackage = context.packageName
             )
-            Log.i(TAG, "direct_targeted_broadcast_result=$directResult")
+            isolatedSenderUid = directAck.uid
+            assertTrue("Sender service must really run with an isolated UID", directAck.isolated)
+            assertTrue(Process.isIsolatedUid(directAck.uid))
+            assertFalse("Isolated sender must differ from the app's ordinary UID", directAck.uid == Process.myUid())
             val directLogs = executeShell("logcat -d -s $PROBE_LOG_TAG:I")
             assertFalse(
-                "The shell sender must not reach the protected receiver directly",
+                "The isolated sender must not reach the protected receiver directly",
                 directLogs.contains("sessionId=$sessionId")
             )
 
-            // The same shell-origin event, without a target package, reaches AudioService.
-            // MusicFxHelper selects the now-first probe and forwards it from system_server.
+            // Now send the same event without a package target. AudioService receives it and
+            // MusicFxHelper should forward it to the first selected receiver from system_server.
             executeShell("logcat -c")
             openMayHaveBeenForwarded = true
-            val openResult = sendSessionBroadcast(
+            val openAck = sendFromIsolatedSender(
+                sender = isolatedSender,
                 action = ACTION_OPEN,
                 sessionId = sessionId,
-                userId = userId,
                 targetPackage = null
             )
-            Log.i(TAG, "system_forwarded_open_broadcast_result=$openResult")
+            assertEquals(isolatedSenderUid, openAck.uid)
+            assertTrue(openAck.isolated)
             val openEvent = awaitProbeEvent(ACTION_OPEN, sessionId)
-            assertTrue(openEvent.contains("sourcePackageExtra=$SHELL_PACKAGE"))
+            assertTrue(openEvent.contains("sourcePackageExtra=${context.packageName}"))
             assertFalse(
-                "The received event must not identify the shell UID as the forwarding sender",
-                openEvent.contains("osSenderUid=2000")
+                "The forwarded event must not report the original isolated sender UID",
+                openEvent.contains("osSenderUid=$isolatedSenderUid")
             )
             Log.i(TAG, "system_forwarded_open_observed=$openEvent")
 
-            val closeResult = sendSessionBroadcast(
+            val closeAck = sendFromIsolatedSender(
+                sender = isolatedSender,
                 action = ACTION_CLOSE,
                 sessionId = sessionId,
-                userId = userId,
                 targetPackage = null
             )
-            Log.i(TAG, "system_forwarded_close_broadcast_result=$closeResult")
+            assertEquals(isolatedSenderUid, closeAck.uid)
+            assertTrue(closeAck.isolated)
             val closeEvent = awaitProbeEvent(ACTION_CLOSE, sessionId)
-            assertTrue(closeEvent.contains("sourcePackageExtra=$SHELL_PACKAGE"))
-            assertFalse(closeEvent.contains("osSenderUid=2000"))
+            assertTrue(closeEvent.contains("sourcePackageExtra=${context.packageName}"))
+            assertFalse(closeEvent.contains("osSenderUid=$isolatedSenderUid"))
             Log.i(TAG, "system_forwarded_close_observed=$closeEvent")
             openMayHaveBeenForwarded = false
         } catch (throwable: Throwable) {
@@ -167,13 +207,14 @@ class AospAudioEffectForwardingInstrumentedTest {
             throw throwable
         } finally {
             val cleanupErrors = mutableListOf<String>()
+            val sender = senderReference.get()
 
-            if (openMayHaveBeenForwarded) {
+            if (openMayHaveBeenForwarded && sender != null) {
                 runCatching {
-                    sendSessionBroadcast(
+                    sendFromIsolatedSender(
+                        sender = sender,
                         action = ACTION_CLOSE,
                         sessionId = sessionId,
-                        userId = userId,
                         targetPackage = null
                     )
                 }.onFailure {
@@ -202,6 +243,12 @@ class AospAudioEffectForwardingInstrumentedTest {
                 cleanupErrors += "Outer Sonic probe restore failed: ${it.message}"
             }
 
+            if (senderBound) {
+                runCatching { context.unbindService(connection) }.onFailure {
+                    cleanupErrors += "Isolated sender unbind failed: ${it.message}"
+                }
+            }
+
             if (cleanupErrors.isNotEmpty()) {
                 val cleanupFailure = AssertionError(
                     "Test cleanup did not restore all component states: ${cleanupErrors.joinToString()}"
@@ -215,18 +262,52 @@ class AospAudioEffectForwardingInstrumentedTest {
         }
     }
 
-    private fun sendSessionBroadcast(
+    private fun sendFromIsolatedSender(
+        sender: Messenger,
         action: String,
         sessionId: Int,
-        userId: Int,
         targetPackage: String?
-    ): String {
-        val targetArgument = targetPackage?.let { " -p $it" } ?: ""
-        return executeShell(
-            "am broadcast --user $userId$targetArgument -a $action " +
-                "--es $EXTRA_PACKAGE_NAME $SHELL_PACKAGE " +
-                "--ei $EXTRA_AUDIO_SESSION $sessionId"
+    ): SenderAcknowledgement {
+        val latch = CountDownLatch(1)
+        val acknowledgement = AtomicReference<SenderAcknowledgement?>()
+        val replyMessenger = Messenger(
+            Handler(Looper.getMainLooper()) { message ->
+                if (message.what == AudioEffectForwardingTestSenderService.MSG_SESSION_EVENT_SENT &&
+                    message.arg1 == sessionId
+                ) {
+                    acknowledgement.set(
+                        SenderAcknowledgement(
+                            uid = message.arg2,
+                            isolated = message.data.getBoolean(
+                                AudioEffectForwardingTestSenderService.KEY_SENDER_ISOLATED
+                            )
+                        )
+                    )
+                    latch.countDown()
+                    true
+                } else {
+                    false
+                }
+            }
         )
+
+        val request = Message.obtain(
+            null,
+            AudioEffectForwardingTestSenderService.MSG_SEND_SESSION_EVENT
+        ).apply {
+            data = Bundle().apply {
+                putString(AudioEffectForwardingTestSenderService.KEY_ACTION, action)
+                putInt(AudioEffectForwardingTestSenderService.KEY_SESSION_ID, sessionId)
+                putString(AudioEffectForwardingTestSenderService.KEY_TARGET_PACKAGE, targetPackage)
+            }
+            replyTo = replyMessenger
+        }
+        sender.send(request)
+        assertTrue(
+            "Isolated sender did not acknowledge $action",
+            latch.await(SERVICE_ACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        )
+        return requireNotNull(acknowledgement.get())
     }
 
     private fun awaitProbeEvent(action: String, sessionId: Int): String {
@@ -296,18 +377,22 @@ class AospAudioEffectForwardingInstrumentedTest {
                 it.name == AudioEffectControlSessionProbeReceiver::class.java.name
         } == true
 
+    private data class SenderAcknowledgement(
+        val uid: Int,
+        val isolated: Boolean
+    )
+
     private companion object {
         const val TAG = "OSFX-AospForwardTest"
         const val PROBE_LOG_TAG = "OSFX-ReceiverProbe"
         const val MUSIC_FX_PACKAGE = "com.android.musicfx"
         const val MUSIC_FX_RECEIVER_CLASS = "com.android.musicfx.ControlPanelReceiver"
         const val RECEIVER_PERMISSION = "android.permission.MODIFY_DEFAULT_AUDIO_EFFECTS"
-        const val SHELL_PACKAGE = "com.android.shell"
-        const val EXTRA_PACKAGE_NAME = "android.media.extra.PACKAGE_NAME"
-        const val EXTRA_AUDIO_SESSION = "android.media.extra.AUDIO_SESSION"
         const val ACTION_OPEN = "android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION"
         const val ACTION_CLOSE = "android.media.action.CLOSE_AUDIO_EFFECT_CONTROL_SESSION"
         const val EVENT_TIMEOUT_MS = 5_000L
         const val POLL_INTERVAL_MS = 100L
+        const val SERVICE_BIND_TIMEOUT_MS = 10_000L
+        const val SERVICE_ACK_TIMEOUT_MS = 5_000L
     }
 }

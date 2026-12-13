@@ -24,5 +24,12 @@
                 <action android:name="android.media.action.CLOSE_AUDIO_EFFECT_CONTROL_SESSION" />
             </intent-filter>
         </receiver>
+        <!-- Private isolated-UID sender used only by debug emulator instrumentation. -->
+        <service
+            android:name=".audio.external.debug.AudioEffectForwardingTestSenderService"
+            android:enabled="true"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":audioEffectForwardingTestSender" />
     </application>
 </manifest>
