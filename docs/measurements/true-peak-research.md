@@ -24,6 +24,8 @@ Unit tests cover:
 - A 1.41-FS quarter-rate tone, verifying that the reported level can exceed 0 dBTP.
 - Multi-channel independence, arbitrary chunk boundaries, end-of-stream tail handling, and reset/no-history-leak behavior.
 
+A separate high-resolution reference regression also checks three locally synthesized, band-limited multi-tone signals. Their peaks are evaluated at 32× the base sample rate and compared with this meter using a ±0.25 dB project regression tolerance. This is an independent synthetic cross-check, not an EBU Tech 3341 case or a compliance claim.
+
 The EBU tests are locally generated synthetic fixtures for cases 15–19, not a full certification run of the EBU test-signal pack; cases 20–23 (high-rate synthesized and downsampled signals) are not yet implemented. The estimator has not yet been benchmarked for throughput or integrated into the playback path.
 
 ## Known limitations and next gate

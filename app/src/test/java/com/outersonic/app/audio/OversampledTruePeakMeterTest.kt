@@ -1,7 +1,9 @@
 package com.outersonic.app.audio
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.log10
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -117,6 +119,60 @@ class OversampledTruePeakMeterTest {
         assertEquals(0f, meter.processInterleavedPcm(FloatArray(128)).truePeak, 0f)
     }
 
+    @Test
+    fun compositeBandLimitedSignalsTrackHighResolutionReferenceWithinQuarterDb() {
+        val cases = listOf(
+            listOf(
+                TestTone(1_000.0, 0.10, 0.2),
+                TestTone(7_000.0, 0.12, 1.1),
+                TestTone(13_000.0, 0.08, 2.7),
+                TestTone(18_000.0, 0.05, 4.3)
+            ),
+            listOf(
+                TestTone(420.0, 0.08, 1.0),
+                TestTone(3_300.0, 0.09, 2.1),
+                TestTone(8_900.0, 0.07, 3.4),
+                TestTone(15_100.0, 0.05, 0.5),
+                TestTone(20_500.0, 0.03, 4.2)
+            ),
+            listOf(
+                TestTone(1_200.0, 0.12, 0.1),
+                TestTone(5_600.0, 0.11, 1.3),
+                TestTone(11_200.0, 0.07, 2.4),
+                TestTone(17_700.0, 0.04, 3.1),
+                TestTone(21_000.0, 0.025, 4.8)
+            )
+        )
+        val sampleRateHz = 48_000
+        val frameCount = 8_192
+
+        cases.forEachIndexed { caseIndex, tones ->
+            val samples = FloatArray(frameCount) { frame ->
+                tones.sumOf { tone ->
+                    tone.amplitude * sin(
+                        2.0 * PI * tone.frequencyHz * frame / sampleRateHz + tone.phaseRadians
+                    )
+                }.toFloat()
+            }
+            val measured = measure(samples)
+            val referencePeak = highResolutionReferencePeak(
+                tones = tones,
+                frameCount = frameCount,
+                oversamplingFactor = 32,
+                edgeMarginFrames = 16,
+                sampleRateHz = sampleRateHz
+            )
+            val referenceDbTp = (20.0 * log10(referencePeak)).toFloat()
+            val errorDb = measured.truePeakDbTp - referenceDbTp
+
+            assertTrue(
+                "Composite case $caseIndex differs from its high-resolution reference by " +
+                    "$errorDb dB (meter=${measured.truePeakDbTp}, reference=$referenceDbTp)",
+                abs(errorDb) <= 0.25f
+            )
+        }
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsSampleRatesWithoutMatchingFirCoefficients() {
         OversampledTruePeakMeter(channelCount = 2, sampleRateHz = 44_100)
@@ -177,6 +233,36 @@ class OversampledTruePeakMeterTest {
     fun rejectsInputThatDoesNotContainWholeInterleavedFrames() {
         OversampledTruePeakMeter(channelCount = 2)
             .processInterleavedPcm(floatArrayOf(0.1f, 0.2f, 0.3f))
+    }
+
+    private data class TestTone(
+        val frequencyHz: Double,
+        val amplitude: Double,
+        val phaseRadians: Double
+    )
+
+    private fun highResolutionReferencePeak(
+        tones: List<TestTone>,
+        frameCount: Int,
+        oversamplingFactor: Int,
+        edgeMarginFrames: Int,
+        sampleRateHz: Int
+    ): Double {
+        var peak = 0.0
+        for (frame in edgeMarginFrames until frameCount - edgeMarginFrames) {
+            repeat(oversamplingFactor) { subSample ->
+                val position = frame + subSample.toDouble() / oversamplingFactor
+                var value = 0.0
+                tones.forEach { tone ->
+                    value += tone.amplitude * sin(
+                        2.0 * PI * tone.frequencyHz * position / sampleRateHz +
+                            tone.phaseRadians
+                    )
+                }
+                peak = max(peak, abs(value))
+            }
+        }
+        return peak
     }
 
     private fun assertEbuSine(
