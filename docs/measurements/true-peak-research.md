@@ -77,3 +77,10 @@ The EBU tests are locally generated synthetic fixtures for cases 15–19, not a 
 - ITU-R BS.1770-5 (11/2023), Annex 2, especially the 4x oversampling stages, FIR coefficient example and dBTP conversion: https://www.itu.int/rec/R-REC-BS.1770/en
 - EBU Tech 3341 (2023), true-peak meter test signals and tolerances: https://tech.ebu.ch/publications/tech3341/
 - FIR coefficient transcription and implementation discussion cross-check: https://ryukau.github.io/filter_notes/truepeak_computation/truepeak_computation.html
+
+
+### Four-phase downsampling transient regression
+
+A separate locally generated transient regression now synthesizes a 4×-rate composite signal (0.50-FS fs/6 base tone plus one fs/4 burst period), applies the project's own 33-tap Blackman-windowed anti-alias low-pass, and decimates it with each of the four possible sample offsets. The filtered waveform is **not rescaled** after filtering. Each 4× meter result is compared with an independent 32×, 65-tap windowed-sinc reference; the project regression tolerance is ±0.25 dB relative to that local reference. The test also checks that sample-peak readings vary materially across offsets while true-peak readings remain close to the reference.
+
+This is an internal synthetic regression inspired by the structure of EBU Tech 3341:2023 cases 20–23. It is **not** an official EBU fixture, does not reproduce an official anti-alias filter or the prescribed 0.0 dBTP response, and is not an EBU compliance result. Official cases 20–23 remain outstanding as standard-conformance fixtures; the active true-peak meter remains measurement-only.
