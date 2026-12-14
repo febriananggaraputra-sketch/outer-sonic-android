@@ -30,13 +30,25 @@ The test is intentionally threshold-free. It checks that the expected number of 
 - No latency, underrun, battery, thermal, allocation, or long-duration stability conclusion can be drawn from this test.
 - A physical-device run is required before setting CPU budgets or comparing phone models. Record the exact device, Android version, thermal state, sample format, active filters, and repeated-run distribution.
 
+## DSP extraction architecture
+
+The reusable PCM/DSP engine is now isolated in the `:audio-engine` Android library. It contains the PCM16 graphic/parametric EQ processor, OS Virtual Surround v1 processor, true-peak measurement utility, preset catalog, device profile recommendation model, and Android output-device model. The app consumes it through `implementation(project(":audio-engine"))`.
+
+DSP unit tests were moved beside the library code into `:audio-engine/src/test`. The app retains application-level tests for personal-preset persistence and route matching, plus the debug instrumentation smoke test. CI now runs the library unit tests and builds the separate benchmark test APK.
+
 ## Benchmark-grade follow-up
 
-The next step is **not** to relabel this smoke test or run it with relaxed checks. AndroidX Microbenchmark's regular project setup isolates the code under test in a dedicated Gradle library module, then runs a separate Microbenchmark module against that library. For Outer Sonic, this means extracting the reusable DSP engine from the application module into a dedicated `:audio-engine` library, then adding a separate `:audio-engine-benchmark` module that depends on it.
+A separate `:audio-engine-benchmark` module now uses AndroidX Microbenchmark 1.5.0 and `BenchmarkRule` to measure the flat and full PCM16 stereo processing scenarios. Its release test build is non-debuggable and depends directly on `:audio-engine`. The benchmark APK is built in CI but deliberately **not executed on the hosted emulator**.
 
-That benchmark path must use a non-debuggable benchmark target and run on a physical Android device. AndroidX Microbenchmark explicitly rejects emulator runs for release-accurate measurements. Keep the existing debug smoke test as a CI regression/diagnostic check; do not make the physical-device benchmark a required emulator CI job.
+Run the real benchmark only with a physical Android device connected:
 
-This extraction is a planned architecture step, not something implemented by the current smoke harness.
+```bash
+./gradlew :audio-engine-benchmark:connectedCheck
+```
+
+AndroidX Microbenchmark rejects emulator and debuggable runs for release-accurate results. Keep the existing app debug smoke test as a CI regression/diagnostic check; do not treat its timings as release performance or make the physical-device benchmark a required emulator CI job.
+
+The benchmark module is a measurement harness only. No physical-device result has been recorded yet.
 
 ## Current DSP implementation inspection
 

@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "OuterSonic"
-include(":app")
+include(":app", ":audio-engine", ":audio-engine-benchmark")

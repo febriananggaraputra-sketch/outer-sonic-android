@@ -51,8 +51,12 @@ jobs:
       - name: Run Android checks
         run: |
           gradle --no-daemon --stacktrace \
+            :audio-engine:lintDebug \
+            :audio-engine-benchmark:lintRelease \
+            :audio-engine:testDebugUnitTest \
             :app:lintDebug \
             :app:testDebugUnitTest \
+            :audio-engine-benchmark:assembleReleaseAndroidTest \
             :app:assembleDebug
 
       - name: Enable KVM or allow TCG fallback
