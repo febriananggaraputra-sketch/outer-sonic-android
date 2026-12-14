@@ -92,12 +92,22 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload Audio Engine benchmark APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: outer-sonic-audio-engine-benchmark-apk
+          path: audio-engine-benchmark/build/outputs/apk/androidTest/release/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: outer-sonic-test-reports
           path: |
+            audio-engine/build/test-results/testDebugUnitTest/
+            audio-engine/build/reports/tests/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/
             app/build/reports/tests/testDebugUnitTest/
             app/build/outputs/androidTest-results/connected/debug/

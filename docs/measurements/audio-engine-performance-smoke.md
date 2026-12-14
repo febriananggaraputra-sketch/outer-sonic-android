@@ -34,7 +34,7 @@ The test is intentionally threshold-free. It checks that the expected number of 
 
 The reusable PCM/DSP engine is now isolated in the `:audio-engine` Android library. It contains the PCM16 graphic/parametric EQ processor, OS Virtual Surround v1 processor, true-peak measurement utility, preset catalog, device profile recommendation model, and Android output-device model. The app consumes it through `implementation(project(":audio-engine"))`.
 
-DSP unit tests were moved beside the library code into `:audio-engine/src/test`. The app retains application-level tests for personal-preset persistence and route matching, plus the debug instrumentation smoke test. CI now runs the library unit tests and builds the separate benchmark test APK.
+DSP unit tests were moved beside the library code into `:audio-engine/src/test`. The device-profile key is part of the shared engine API so both the recommender tests and app-private profile store use the same normalization logic. The app retains application-level tests for personal-preset persistence and route matching, plus the debug instrumentation smoke test. CI runs the library and app unit tests, uploads both report sets, and builds/uploads the separate benchmark test APK.
 
 ## Benchmark-grade follow-up
 
