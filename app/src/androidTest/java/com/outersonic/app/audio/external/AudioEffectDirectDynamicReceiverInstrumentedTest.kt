@@ -1,19 +1,25 @@
 package com.outersonic.app.audio.external
 
-import android.app.BroadcastOptions
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.ServiceConnection
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
+import android.os.Message
+import android.os.Messenger
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.outersonic.app.audio.external.debug.AudioEffectForwardingTestSenderService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,14 +28,15 @@ import org.junit.runner.RunWith
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Exercises the public OPEN/CLOSE event contract through an exported dynamic receiver.
  *
- * The instrumentation package acts as a separate synthetic broadcaster and targets only the
- * Outer Sonic test receiver. One event uses the default identity-sharing behavior; the second
- * explicitly opts in through BroadcastOptions. No installed/system package is modified, no
- * manifest receiver is enabled, and no AudioEffect is created or attached.
+ * A private isolatedProcess service sends the synthetic events so the broadcaster has a real,
+ * distinct isolated UID. The test records the OS-provided sender identity with and without the
+ * API 34 identity-sharing opt-in. No installed/system package is modified and no AudioEffect is
+ * created or attached.
  *
  * This is a transport/identity test only. It does not prove that Spotify, YouTube, or another
  * real media player sends these events or that an external audio signal is processed.
@@ -39,14 +46,7 @@ class AudioEffectDirectDynamicReceiverInstrumentedTest {
 
     @Test
     fun exportedReceiverObservesOpenCloseAndSenderIdentityOptIn() {
-        // The effect app and instrumentation APK are distinct packages in the test installation.
         val receiverContext = InstrumentationRegistry.getInstrumentation().targetContext
-        val senderContext = InstrumentationRegistry.getInstrumentation().context
-        assertFalse(
-            "The synthetic broadcaster must be a package separate from the receiver app",
-            senderContext.packageName == receiverContext.packageName
-        )
-
         val sessionId = (SystemClock.elapsedRealtime() % Int.MAX_VALUE)
             .toInt()
             .coerceAtLeast(1)
@@ -83,7 +83,24 @@ class AudioEffectDirectDynamicReceiverInstrumentedTest {
             addAction(ACTION_CLOSE)
         }
         val mainHandler = Handler(Looper.getMainLooper())
-        var registered = false
+        val senderService = ComponentName(
+            receiverContext,
+            AudioEffectForwardingTestSenderService::class.java
+        )
+        val senderConnected = CountDownLatch(1)
+        val senderReference = AtomicReference<Messenger?>()
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) {
+                senderReference.set(Messenger(service))
+                senderConnected.countDown()
+            }
+
+            override fun onServiceDisconnected(name: ComponentName) {
+                senderReference.set(null)
+            }
+        }
+        var receiverRegistered = false
+        var senderBound = false
 
         try {
             registerExportedReceiver(
@@ -92,30 +109,48 @@ class AudioEffectDirectDynamicReceiverInstrumentedTest {
                 filter = filter,
                 handler = mainHandler
             )
-            registered = true
+            receiverRegistered = true
 
-            val openIntent = sessionIntent(
+            senderBound = receiverContext.bindService(
+                Intent().setComponent(senderService),
+                connection,
+                Context.BIND_AUTO_CREATE
+            )
+            assertTrue("Could not bind the private isolated-UID sender", senderBound)
+            assertTrue(
+                "Timed out binding the isolated-UID sender",
+                senderConnected.await(SERVICE_BIND_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            )
+            val isolatedSender = requireNotNull(senderReference.get())
+
+            val openAcknowledgement = sendSessionEvent(
+                sender = isolatedSender,
                 action = ACTION_OPEN,
-                senderPackage = senderContext.packageName,
                 sessionId = sessionId,
-                receiverPackage = receiverContext.packageName
+                targetPackage = receiverContext.packageName,
+                shareIdentity = false
             )
-            senderContext.sendBroadcast(openIntent)
+            assertTrue("OPEN sender service must run with an isolated UID", openAcknowledgement.isolated)
+            assertTrue(Process.isIsolatedUid(openAcknowledgement.uid))
+            assertFalse(
+                "The isolated sender must differ from the app's ordinary UID",
+                openAcknowledgement.uid == Process.myUid()
+            )
+            assertEquals("OPEN broadcast send failed", null, openAcknowledgement.sendError)
 
-            val closeIntent = sessionIntent(
+            val identityOptInSupported =
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+            val closeAcknowledgement = sendSessionEvent(
+                sender = isolatedSender,
                 action = ACTION_CLOSE,
-                senderPackage = senderContext.packageName,
                 sessionId = sessionId,
-                receiverPackage = receiverContext.packageName
+                targetPackage = receiverContext.packageName,
+                shareIdentity = identityOptInSupported
             )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                val options = BroadcastOptions.makeBasic()
-                    .setShareIdentityEnabled(true)
-                    .toBundle()
-                senderContext.sendBroadcast(closeIntent, null, options)
-            } else {
-                senderContext.sendBroadcast(closeIntent)
-            }
+            assertTrue("CLOSE sender service must run with an isolated UID", closeAcknowledgement.isolated)
+            assertEquals(openAcknowledgement.uid, closeAcknowledgement.uid)
+            assertEquals("CLOSE broadcast send failed", null, closeAcknowledgement.sendError)
+            assertEquals(identityOptInSupported, closeAcknowledgement.identityShared)
 
             assertTrue(
                 "The exported dynamic receiver did not observe both synthetic session events",
@@ -128,34 +163,112 @@ class AudioEffectDirectDynamicReceiverInstrumentedTest {
             val closeEvent = snapshot.single { it.action == ACTION_CLOSE }
 
             listOf(openEvent, closeEvent).forEach { event ->
-                assertEquals(senderContext.packageName, event.sourcePackageExtra)
+                assertEquals(receiverContext.packageName, event.sourcePackageExtra)
                 assertEquals(sessionId, event.sessionId)
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                // Explicit sender opt-in should make the OS-provided identity available.
-                assertEquals(senderContext.packageName, closeEvent.senderPackage)
-                assertTrue(
-                    "Opted-in sender identity must include a valid UID",
-                    closeEvent.senderUid >= 0
+            if (identityOptInSupported) {
+                assertEquals(
+                    "A sender that did not opt in must not expose its identity",
+                    Process.INVALID_UID,
+                    openEvent.senderUid
                 )
+                assertEquals(null, openEvent.senderPackage)
+                assertEquals(
+                    "Opted-in OS sender UID must match the isolated service UID",
+                    closeAcknowledgement.uid,
+                    closeEvent.senderUid
+                )
+                assertTrue(
+                    "Opted-in sender identity must retain the isolated UID",
+                    Process.isIsolatedUid(closeEvent.senderUid)
+                )
+                assertEquals(receiverContext.packageName, closeEvent.senderPackage)
             }
 
             Log.i(
                 TAG,
                 "direct_dynamic_session_events_observed=true " +
-                    "senderPackageExtra=${senderContext.packageName} " +
-                    "openOsSenderPackage=${openEvent.senderPackage ?: "unavailable"} " +
-                    "openOsSenderUid=${openEvent.senderUid} " +
-                    "closeOsSenderPackage=${closeEvent.senderPackage ?: "unavailable"} " +
-                    "closeOsSenderUid=${closeEvent.senderUid} " +
-                    "closeIdentityExplicitlyShared=${Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE}"
+                    "isolatedSenderUid=" + closeAcknowledgement.uid +
+                    " isolatedSender=true " +
+                    "openOsSenderPackage=" + (openEvent.senderPackage ?: "unavailable") +
+                    " openOsSenderUid=" + openEvent.senderUid +
+                    " closeOsSenderPackage=" + (closeEvent.senderPackage ?: "unavailable") +
+                    " closeOsSenderUid=" + closeEvent.senderUid +
+                    " closeIdentityExplicitlyShared=" + identityOptInSupported
             )
         } finally {
-            if (registered) {
+            if (senderBound) {
+                receiverContext.unbindService(connection)
+            }
+            if (receiverRegistered) {
                 receiverContext.unregisterReceiver(receiver)
             }
         }
+    }
+
+    private fun sendSessionEvent(
+        sender: Messenger,
+        action: String,
+        sessionId: Int,
+        targetPackage: String,
+        shareIdentity: Boolean
+    ): SenderAcknowledgement {
+        val latch = CountDownLatch(1)
+        val acknowledgement = AtomicReference<SenderAcknowledgement?>()
+        val replyMessenger = Messenger(
+            Handler(Looper.getMainLooper()) { message ->
+                if (message.what == AudioEffectForwardingTestSenderService.MSG_SESSION_EVENT_SENT &&
+                    message.arg1 == sessionId
+                ) {
+                    acknowledgement.set(
+                        SenderAcknowledgement(
+                            uid = message.arg2,
+                            isolated = message.data.getBoolean(
+                                AudioEffectForwardingTestSenderService.KEY_SENDER_ISOLATED
+                            ),
+                            identityShared = message.data.getBoolean(
+                                AudioEffectForwardingTestSenderService.KEY_SENDER_IDENTITY_SHARED
+                            ),
+                            sendError = message.data.getString(
+                                AudioEffectForwardingTestSenderService.KEY_SEND_ERROR
+                            )
+                        )
+                    )
+                    latch.countDown()
+                    true
+                } else {
+                    false
+                }
+            }
+        )
+
+        val request = Message.obtain(
+            null,
+            AudioEffectForwardingTestSenderService.MSG_SEND_SESSION_EVENT
+        ).apply {
+            setData(
+                Bundle().apply {
+                    putString(AudioEffectForwardingTestSenderService.KEY_ACTION, action)
+                    putInt(AudioEffectForwardingTestSenderService.KEY_SESSION_ID, sessionId)
+                    putString(
+                        AudioEffectForwardingTestSenderService.KEY_TARGET_PACKAGE,
+                        targetPackage
+                    )
+                    putBoolean(
+                        AudioEffectForwardingTestSenderService.KEY_SHARE_SENDER_IDENTITY,
+                        shareIdentity
+                    )
+                }
+            )
+            replyTo = replyMessenger
+        }
+        sender.send(request)
+        assertTrue(
+            "Isolated sender did not acknowledge the " + action + " attempt",
+            latch.await(SERVICE_ACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        )
+        return requireNotNull(acknowledgement.get())
     }
 
     /**
@@ -183,24 +296,19 @@ class AudioEffectDirectDynamicReceiverInstrumentedTest {
         }
     }
 
-    private fun sessionIntent(
-        action: String,
-        senderPackage: String,
-        sessionId: Int,
-        receiverPackage: String
-    ): Intent = Intent(action)
-        // Restrict the synthetic event to Outer Sonic's dynamic test receiver. This avoids
-        // invoking MusicFX or other system control panels during instrumentation.
-        .setPackage(receiverPackage)
-        .putExtra(EXTRA_PACKAGE_NAME, senderPackage)
-        .putExtra(EXTRA_AUDIO_SESSION, sessionId)
-
     private data class ObservedEvent(
         val action: String?,
         val sourcePackageExtra: String?,
         val sessionId: Int?,
         val senderPackage: String?,
         val senderUid: Int
+    )
+
+    private data class SenderAcknowledgement(
+        val uid: Int,
+        val isolated: Boolean,
+        val identityShared: Boolean,
+        val sendError: String?
     )
 
     private companion object {
@@ -210,5 +318,7 @@ class AudioEffectDirectDynamicReceiverInstrumentedTest {
         const val EXTRA_PACKAGE_NAME = "android.media.extra.PACKAGE_NAME"
         const val EXTRA_AUDIO_SESSION = "android.media.extra.AUDIO_SESSION"
         const val EVENT_TIMEOUT_MS = 5_000L
+        const val SERVICE_BIND_TIMEOUT_MS = 10_000L
+        const val SERVICE_ACK_TIMEOUT_MS = 5_000L
     }
 }
