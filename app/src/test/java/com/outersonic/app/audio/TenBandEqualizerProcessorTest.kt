@@ -509,6 +509,46 @@ class TenBandEqualizerProcessorTest {
     }
 
     @Test
+    fun samplePeakLimiterAppliesSharedGainToQuieterStereoChannel() {
+        val processor = TenBandEqualizerProcessor()
+        processor.setAutoHeadroomEnabled(false)
+        processor.setPreampDb(TenBandEqualizerProcessor.MAX_PREAMP_DB)
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+
+        val frames = 4_800
+        val input = ByteBuffer.allocateDirect(frames * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(frames) { index ->
+            val quiet = (3_000.0 * sin(2.0 * PI * 125.0 * index / 48_000)).toInt()
+            input.putShort(quiet.toShort())
+            input.putShort((quiet * 10).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+        }
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        var largestQuietChannelSample = 0
+        var correspondingLoudChannelSample = 0
+        while (output.remaining() >= 2 * Short.SIZE_BYTES) {
+            val quiet = output.short.toInt()
+            val loud = output.short.toInt()
+            if (kotlin.math.abs(quiet) > largestQuietChannelSample) {
+                largestQuietChannelSample = kotlin.math.abs(quiet)
+                correspondingLoudChannelSample = kotlin.math.abs(loud)
+            }
+        }
+
+        assertTrue("The linked limiter must engage on the louder channel", processor.limiterGainReductionDb < -10f)
+        assertTrue("The quiet channel must retain measurable output", largestQuietChannelSample > 0)
+        val channelRatio = largestQuietChannelSample.toFloat() / correspondingLoudChannelSample
+        assertTrue(
+            "The quieter channel must receive the same gain envelope; observed ratio=$channelRatio",
+            channelRatio in 0.085f..0.115f
+        )
+    }
+
+    @Test
     fun samplePeakLimiterKeepsLinkedStereoOutputWithinCeiling() {
         val processor = TenBandEqualizerProcessor()
         processor.setAutoHeadroomEnabled(false)
