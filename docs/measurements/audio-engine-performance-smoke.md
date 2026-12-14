@@ -25,9 +25,18 @@ The test is intentionally threshold-free. It checks that the expected number of 
 
 - This is a smoke measurement, **not** the AndroidX Microbenchmark library. It does not provide benchmark-grade stabilization, allocation counts, trace profiling, clock control, or thermal handling.
 - CI runs on an emulator. Android's guidance says emulators are not supported for release-accurate Microbenchmark results; emulator numbers are only useful for checking that the harness executes and produces plausible diagnostics.
+- CI currently builds and tests the `debug` variant (`:app:assembleDebug` and `:app:connectedDebugAndroidTest`). The measured APK is therefore a debuggable development build, not a release-equivalent binary. Debuggable execution can materially distort runtime performance, so these figures must not be used to predict release performance.
 - The measured path excludes decoding, Media3 scheduling, AudioTrack writes, output routing, Bluetooth transport, device effects, display/UI work, and the operating system's audio server.
 - No latency, underrun, battery, thermal, allocation, or long-duration stability conclusion can be drawn from this test.
 - A physical-device run is required before setting CPU budgets or comparing phone models. Record the exact device, Android version, thermal state, sample format, active filters, and repeated-run distribution.
+
+## Benchmark-grade follow-up
+
+The next step is **not** to relabel this smoke test or run it with relaxed checks. AndroidX Microbenchmark's regular project setup isolates the code under test in a dedicated Gradle library module, then runs a separate Microbenchmark module against that library. For Outer Sonic, this means extracting the reusable DSP engine from the application module into a dedicated `:audio-engine` library, then adding a separate `:audio-engine-benchmark` module that depends on it.
+
+That benchmark path must use a non-debuggable benchmark target and run on a physical Android device. AndroidX Microbenchmark explicitly rejects emulator runs for release-accurate measurements. Keep the existing debug smoke test as a CI regression/diagnostic check; do not make the physical-device benchmark a required emulator CI job.
+
+This extraction is a planned architecture step, not something implemented by the current smoke harness.
 
 ## Current DSP implementation inspection
 
@@ -35,7 +44,7 @@ The per-frame processing loop uses preallocated channel/filter state, reusable m
 
 ## References
 
-- Android Microbenchmark overview and guidance: https://developer.android.com/topic/performance/benchmarking/microbenchmark-overview
+- Android Microbenchmark full project setup, benchmarkable library module, and physical-device requirements: https://developer.android.com/topic/performance/benchmarking/microbenchmark-write
 - AndroidX Benchmark release/dependency guidance: https://developer.android.com/jetpack/androidx/releases/benchmark
 - Android `Debug.threadCpuTimeNanos()` API: https://developer.android.com/reference/android/os/Debug
 
