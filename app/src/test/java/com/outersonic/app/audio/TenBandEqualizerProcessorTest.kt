@@ -549,6 +549,48 @@ class TenBandEqualizerProcessorTest {
     }
 
     @Test
+    fun samplePeakLimiterReleaseRecoversWithConfiguredEightyMillisecondTimeConstant() {
+        val processor = TenBandEqualizerProcessor()
+        processor.setAutoHeadroomEnabled(false)
+        processor.setPreampDb(TenBandEqualizerProcessor.MAX_PREAMP_DB)
+        processor.configure(AudioProcessor.AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT))
+        processor.flush()
+
+        processConstantPcm(processor, 30_000, 4_800)
+        val initialGainReductionDb = processor.limiterGainReductionDb
+        assertTrue(
+            "The high-level block must engage the limiter before release is measured",
+            initialGainReductionDb < -10f
+        )
+
+        val recoveryStepsDb = List(4) {
+            processConstantPcm(processor, 1_000, 960) // 20 ms per step at 48 kHz.
+            processor.limiterGainReductionDb
+        }
+
+        assertTrue(
+            "Limiter gain reduction must recover monotonically during a below-ceiling signal: " +
+                recoveryStepsDb,
+            recoveryStepsDb.zipWithNext().all { (previous, next) -> next > previous }
+        )
+        assertTrue(
+            "An 80 ms release should retain measurable attenuation after the first 20 ms",
+            recoveryStepsDb.first() < -5f
+        )
+        assertTrue(
+            "After one 80 ms time constant, release should be progressing but not fully open: " +
+                recoveryStepsDb.last(),
+            recoveryStepsDb.last() in -4.5f..-2f
+        )
+
+        processConstantPcm(processor, 1_000, 24_000) // Five additional release time constants.
+        assertTrue(
+            "The limiter should return close to unity after sustained below-ceiling audio",
+            processor.limiterGainReductionDb > -0.2f
+        )
+    }
+
+    @Test
     fun samplePeakLimiterKeepsLinkedStereoOutputWithinCeiling() {
         val processor = TenBandEqualizerProcessor()
         processor.setAutoHeadroomEnabled(false)
