@@ -1,6 +1,5 @@
 package com.outersonic.app.audio.external.debug
 
-import android.app.BroadcastOptions
 import android.app.Service
 import android.content.Intent
 import android.os.Bundle
@@ -34,8 +33,6 @@ class AudioEffectForwardingTestSenderService : Service() {
                 val action = data.getString(KEY_ACTION) ?: return
                 val sessionId = data.getInt(KEY_SESSION_ID)
                 val targetPackage = data.getString(KEY_TARGET_PACKAGE)
-                val shareSenderIdentity = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-                    data.getBoolean(KEY_SHARE_SENDER_IDENTITY, false)
 
                 val broadcast = Intent(action)
                     .putExtra(EXTRA_PACKAGE_NAME, packageName)
@@ -48,14 +45,7 @@ class AudioEffectForwardingTestSenderService : Service() {
                 val senderIsolated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && Process.isIsolated()
                 var sendError: String? = null
                 try {
-                    if (shareSenderIdentity) {
-                        val options = BroadcastOptions.makeBasic()
-                            .setShareIdentityEnabled(true)
-                            .toBundle()
-                        sendBroadcast(broadcast, null, options)
-                    } else {
-                        sendBroadcast(broadcast)
-                    }
+                    sendBroadcast(broadcast)
                 } catch (exception: SecurityException) {
                     // Some platform builds throw; others silently filter a receiver protected by
                     // a permission the sender does not hold. Both outcomes must remain observable.
@@ -66,7 +56,6 @@ class AudioEffectForwardingTestSenderService : Service() {
                     "test_broadcast_attempted=true action=$action sessionId=$sessionId " +
                         "targetPackage=${targetPackage ?: "none"} " +
                         "senderUid=$senderUid senderIsolated=$senderIsolated " +
-                        "senderIdentityShared=$shareSenderIdentity " +
                         "sendBroadcastSecurityException=${sendError ?: "none"}"
                 )
 
@@ -75,7 +64,6 @@ class AudioEffectForwardingTestSenderService : Service() {
                         setData(
                             Bundle().apply {
                                 putBoolean(KEY_SENDER_ISOLATED, senderIsolated)
-                                putBoolean(KEY_SENDER_IDENTITY_SHARED, shareSenderIdentity)
                                 putString(KEY_SEND_ERROR, sendError)
                             }
                         )
@@ -93,9 +81,7 @@ class AudioEffectForwardingTestSenderService : Service() {
         const val KEY_ACTION = "action"
         const val KEY_SESSION_ID = "session_id"
         const val KEY_TARGET_PACKAGE = "target_package"
-        const val KEY_SHARE_SENDER_IDENTITY = "share_sender_identity"
         const val KEY_SENDER_ISOLATED = "sender_isolated"
-        const val KEY_SENDER_IDENTITY_SHARED = "sender_identity_shared"
         const val KEY_SEND_ERROR = "send_error"
         const val EXTRA_PACKAGE_NAME = "android.media.extra.PACKAGE_NAME"
         const val EXTRA_AUDIO_SESSION = "android.media.extra.AUDIO_SESSION"
