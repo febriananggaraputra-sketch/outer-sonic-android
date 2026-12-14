@@ -38,3 +38,15 @@ The per-frame processing loop uses preallocated channel/filter state, reusable m
 - Android Microbenchmark overview and guidance: https://developer.android.com/topic/performance/benchmarking/microbenchmark-overview
 - AndroidX Benchmark release/dependency guidance: https://developer.android.com/jetpack/androidx/releases/benchmark
 - Android `Debug.threadCpuTimeNanos()` API: https://developer.android.com/reference/android/os/Debug
+
+
+## First CI emulator diagnostic snapshot — CI #124
+
+The first successful run of `AudioEnginePerformanceSmokeTest` was CI [#124](https://github.com/0utershouse-id/outer-sonic-android/actions/runs/49270903002), commit `19973b4`, on the API 35 x86_64 Android emulator configured by the workflow. The test report records one passing instrumentation test and the logcat output records:
+
+| Scenario | Measured audio | Median wall time | Median thread CPU | CPU / audio duration |
+|---|---:|---:|---:|---:|
+| Flat | 7,500 ms | 132.76 ms | 92.60 ms | 0.0123 (1.23%) |
+| Full EQ + tone + five PEQ bands | 7,500 ms | 525.01 ms | 253.93 ms | 0.0339 (3.39%) |
+
+Each scenario also processed 100 warm-up blocks (1 second of PCM) before the three measured batches; total frame counter was 408,000 frames. The figures are the median of three batches in this one emulator session. They are recorded to verify the measurement harness and provide a repeatable diagnostic reference, **not** as a device performance baseline, power/thermal estimate, comparative benchmark, or release acceptance result. Background emulator activity and VM scheduling are visible in the captured logcat, and no physical Android device was measured.
