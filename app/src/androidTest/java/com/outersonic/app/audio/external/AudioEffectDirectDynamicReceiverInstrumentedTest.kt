@@ -1,6 +1,7 @@
 package com.outersonic.app.audio.external
 
 import android.app.BroadcastOptions
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -85,18 +86,12 @@ class AudioEffectDirectDynamicReceiverInstrumentedTest {
         var registered = false
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                receiverContext.registerReceiver(
-                    receiver,
-                    filter,
-                    null,
-                    mainHandler,
-                    Context.RECEIVER_EXPORTED
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                receiverContext.registerReceiver(receiver, filter, null, mainHandler)
-            }
+            registerExportedReceiver(
+                context = receiverContext,
+                receiver = receiver,
+                filter = filter,
+                handler = mainHandler
+            )
             registered = true
 
             val openIntent = sessionIntent(
@@ -160,6 +155,31 @@ class AudioEffectDirectDynamicReceiverInstrumentedTest {
             if (registered) {
                 receiverContext.unregisterReceiver(receiver)
             }
+        }
+    }
+
+    /**
+     * Uses an explicitly exported dynamic receiver on API 33+. The legacy overload is retained
+     * only for supported API 26–32 devices where the flags overload does not exist.
+     */
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private fun registerExportedReceiver(
+        context: Context,
+        receiver: BroadcastReceiver,
+        filter: IntentFilter,
+        handler: Handler
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(
+                receiver,
+                filter,
+                null,
+                handler,
+                Context.RECEIVER_EXPORTED
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.registerReceiver(receiver, filter, null, handler)
         }
     }
 
