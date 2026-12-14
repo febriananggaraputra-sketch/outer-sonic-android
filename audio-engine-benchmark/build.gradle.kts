@@ -18,11 +18,6 @@ android {
 
     testBuildType = "release"
 
-    buildTypes {
-        getByName("release") {
-            isDebuggable = false
-        }
-    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
