@@ -18,33 +18,38 @@ import org.junit.Test
 class OversampledTruePeakDownsampleOffsetTest {
 
     @Test
-    fun fourDownsampleOffsetsKeepTheTransientPeakInsideTheProjectTolerance() {
+    fun fourDownsampleOffsetsTrackIndependentReferenceWithoutRescalingInput() {
         val highRateSignal = createHighRateComposite()
         val filtered = lowPassForBaseRateDecimation(highRateSignal)
         val referencePeak = highResolutionPeak(filtered)
-        assertTrue("The synthetic reference peak must be finite and non-zero", referencePeak.isFinite() && referencePeak > 0.0)
+        assertTrue(
+            "The synthetic reference peak must be finite and non-zero",
+            referencePeak.isFinite() && referencePeak > 0.0
+        )
+        val referenceDbTp = (20.0 * log10(referencePeak)).toFloat()
+        assertTrue(
+            "The fixed synthetic fixture should remain close to its +3 dBTP reference: $referenceDbTp",
+            referenceDbTp in 2.8f..3.2f
+        )
 
-        val normalized = FloatArray(filtered.size) { index ->
-            (filtered[index] / referencePeak).toFloat()
-        }
-        val measuredTruePeakDbTp = mutableListOf<Float>()
+        val unscaled = FloatArray(filtered.size) { filtered[it].toFloat() }
         val measuredSamplePeakDbFs = mutableListOf<Float>()
 
         for (offset in 0 until DECIMATION_FACTOR) {
-            val decimated = decimateStereo(normalized, offset)
+            val decimated = decimateStereo(unscaled, offset)
             val meter = OversampledTruePeakMeter(channelCount = 2)
             val block = meter.processInterleavedPcm(decimated)
             val tail = meter.finish()
             val truePeak = maxOf(block.truePeak, tail.truePeak)
             val truePeakDbTp = (20.0 * log10(truePeak.toDouble())).toFloat()
+            val errorDb = truePeakDbTp - referenceDbTp
 
-            measuredTruePeakDbTp += truePeakDbTp
             measuredSamplePeakDbFs += block.samplePeakDbFs
 
             assertTrue(
-                "4x downsample offset $offset measured $truePeakDbTp dBTP; " +
-                    "expected the project range -0.4 to +0.2 dBTP",
-                truePeakDbTp >= -0.4f && truePeakDbTp <= 0.2f
+                "4x downsample offset $offset differs from the 32x local reference by " +
+                    "$errorDb dB (meter=$truePeakDbTp, reference=$referenceDbTp)",
+                errorDb >= -0.25f && errorDb <= 0.25f
             )
         }
 
@@ -120,7 +125,7 @@ class OversampledTruePeakDownsampleOffsetTest {
     }
 
     /**
-     * 16x windowed-sinc reference interpolation of the already filtered 192 kHz
+     * 32x windowed-sinc reference interpolation of the already filtered 192 kHz
      * waveform. This is a local numerical reference, not an EBU-supplied value.
      */
     private fun highResolutionPeak(input: DoubleArray): Double {
@@ -175,6 +180,6 @@ class OversampledTruePeakDownsampleOffsetTest {
         const val LOW_PASS_CUTOFF = 0.125
         const val REFERENCE_TAP_COUNT = 65
         const val REFERENCE_RADIUS = REFERENCE_TAP_COUNT / 2
-        const val REFERENCE_PHASE_COUNT = 16
+        const val REFERENCE_PHASE_COUNT = 32
     }
 }
