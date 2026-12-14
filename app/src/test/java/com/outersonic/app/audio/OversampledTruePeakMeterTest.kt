@@ -120,6 +120,26 @@ class OversampledTruePeakMeterTest {
     }
 
     @Test
+    fun finishDrainsTheFirTailOnlyOnceAndLeavesMeterReadyForNextStream() {
+        val meter = OversampledTruePeakMeter(channelCount = 1)
+        meter.processInterleavedPcm(FloatArray(64) { frame ->
+            if (frame == 63) 0.9f else 0f
+        })
+
+        val firstTail = meter.finish()
+        val secondTail = meter.finish()
+
+        assertTrue("The final impulse must contribute to the drained FIR tail", firstTail.truePeak > 0f)
+        assertEquals("A second finish must not replay the previous stream tail", 0f, secondTail.truePeak, 0f)
+        assertEquals(
+            "The next stream must begin with cleared interpolation history",
+            0f,
+            meter.processInterleavedPcm(FloatArray(64)).truePeak,
+            0f
+        )
+    }
+
+    @Test
     fun compositeBandLimitedSignalsTrackHighResolutionReferenceWithinQuarterDb() {
         val cases = listOf(
             listOf(
