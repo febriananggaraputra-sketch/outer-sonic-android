@@ -15,9 +15,9 @@ import android.util.Log
 /**
  * Private debug-only broadcast sender running under Android's isolated UID.
  *
- * The instrumentation test uses it to prove that a normal, unprivileged sender cannot directly
- * reach the protected probe, while the AOSP system forwarder can. It does not attach AudioEffects
- * or process playback.
+ * The instrumentation test uses it to verify that an unprivileged isolated UID cannot directly
+ * reach the protected debug probe. It does not emulate system_server, attach AudioEffects, or
+ * process playback.
  */
 class AudioEffectForwardingTestSenderService : Service() {
 
@@ -43,12 +43,20 @@ class AudioEffectForwardingTestSenderService : Service() {
 
                 val senderUid = Process.myUid()
                 val senderIsolated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && Process.isIsolated()
-                sendBroadcast(broadcast)
+                var sendError: String? = null
+                try {
+                    sendBroadcast(broadcast)
+                } catch (exception: SecurityException) {
+                    // Some platform builds throw; others silently filter a receiver protected by
+                    // a permission the sender does not hold. Both outcomes must remain observable.
+                    sendError = exception.javaClass.simpleName
+                }
                 Log.i(
                     TAG,
-                    "test_broadcast_sent=true action=$action sessionId=$sessionId " +
+                    "test_broadcast_attempted=true action=$action sessionId=$sessionId " +
                         "targetPackage=${targetPackage ?: "none"} " +
-                        "senderUid=$senderUid senderIsolated=$senderIsolated"
+                        "senderUid=$senderUid senderIsolated=$senderIsolated " +
+                        "sendBroadcastSecurityException=${sendError ?: "none"}"
                 )
 
                 message.replyTo?.send(
@@ -56,6 +64,7 @@ class AudioEffectForwardingTestSenderService : Service() {
                         setData(
                             Bundle().apply {
                                 putBoolean(KEY_SENDER_ISOLATED, senderIsolated)
+                                putString(KEY_SEND_ERROR, sendError)
                             }
                         )
                     }
@@ -73,6 +82,7 @@ class AudioEffectForwardingTestSenderService : Service() {
         const val KEY_SESSION_ID = "session_id"
         const val KEY_TARGET_PACKAGE = "target_package"
         const val KEY_SENDER_ISOLATED = "sender_isolated"
+        const val KEY_SEND_ERROR = "send_error"
         const val EXTRA_PACKAGE_NAME = "android.media.extra.PACKAGE_NAME"
         const val EXTRA_AUDIO_SESSION = "android.media.extra.AUDIO_SESSION"
         private const val TAG = "OSFX-IsolatedProbeSender"
