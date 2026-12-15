@@ -1,6 +1,6 @@
 # Outer Sonic — OEM Audio API Research Matrix
 
-**Last reviewed:** 15 December 2026  
+**Last reviewed:** 15 December 2026 (Android 17 API/CDD and Samsung listing re-check)  
 **Scope:** Android third-party audio effects, karaoke/in-ear monitoring, and app-owned media output routing.  
 **Tracking:** [Issue #8 — System Audio FX](https://github.com/0utershouse-id/outer-sonic-android/issues/8), [ADR 0002](adr/0002-external-audio-effects.md).
 
@@ -44,6 +44,29 @@ References:
 - [Android AudioEffect API](https://developer.android.com/reference/android/media/audiofx/AudioEffect)
 - [Android Equalizer session contract](https://developer.android.com/reference/android/media/audiofx/Equalizer)
 - [Android 17 QPR2 AOSP MusicFxHelper](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android17-qpr2-release/services/core/java/com/android/server/audio/MusicFxHelper.java)
+
+
+
+
+### 1A. Public active-playback metadata does not expose a third-party session ID
+
+The public `AudioManager.getActivePlaybackConfigurations()` API and public `AudioPlaybackConfiguration` class expose playback-configuration metadata, but the public SDK surface does not expose the session ID required by the session-based `AudioEffect` constructor. In AOSP, `AudioPlaybackConfiguration.getSessionId()` is annotated `@SystemApi` and hidden from ordinary SDK use; `getClientUid()` is likewise a system API. Therefore, observing that an app is playing is not sufficient to attach an effect to that app's session. Do not use reflection, hidden API access, or privileged permission workarounds.
+
+References:
+- [Android AudioPlaybackConfiguration public API](https://developer.android.com/reference/android/media/AudioPlaybackConfiguration)
+- [AOSP AudioPlaybackConfiguration source — getSessionId/getClientUid annotations](https://android.googlesource.com/platform/frameworks/base/+/master/media/java/android/media/AudioPlaybackConfiguration.java)
+
+### 1B. Android 17 CDD audio-effect requirements are device conformance, not app-level routing access
+
+Android 17 CDD §5.5.2 requires implementations declaring `android.hardware.audio.output` to support Equalizer and Loudness Enhancer, plus Dynamics Processing. It also specifies floating-point and multichannel behavior when effect results return to the framework pipeline. These requirements describe what a compliant device implementation must provide through the platform effect API. They do not grant a regular third-party APK access to another app's session, a global post-mix insertion point, or an OEM integration contract.
+
+Reference: [Android 17 Compatibility Definition Document, §5.5.2 Audio Effects](https://source.android.com/docs/compatibility/17/android-17-cdd).
+
+### 1C. Samsung Sound Assistant is a device utility, not evidence of a public third-party SDK
+
+The official Galaxy Store listing for Sound Assistant version 9.5.00.7 (17 November 2026) advertises per-application volume, a floating equalizer, application output switching, saved sound settings, and other Samsung user-facing audio utilities. The listing does not document a public third-party SDK, session callback contract, or integration package. Its behavior may rely on Samsung-controlled platform integration and cannot be assumed callable by Outer Sonic's ordinary consumer APK.
+
+Reference: [Samsung Galaxy Store — Sound Assistant](https://galaxystore.samsung.com/detail/com.samsung.android.soundassistant?langCd=en).
 
 ### 2. Device-attached effects use a privileged framework API
 
