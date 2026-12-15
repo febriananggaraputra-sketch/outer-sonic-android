@@ -25,6 +25,17 @@ A documented SDK for (2) or (3) is not proof of capability (1).
 
 ## Findings
 
+### Android effect descriptor taxonomy and API gates
+
+The official `AudioEffect` API exposes public type UUIDs for Acoustic Echo Canceller (AEC), Automatic Gain Control (AGC), Bass Boost, Environmental Reverb, Equalizer, Noise Suppressor (NS), Preset Reverb, Virtualizer, Dynamics Processing, Loudness Enhancer, and Haptic Generator. Dynamics Processing was added in API 28 and Haptic Generator in API 31; the consumer app's minimum API is lower than both, so discovery code must guard those two constants by platform version. Unknown/vendor UUIDs should remain explicitly classified as `Other Effect` rather than guessed.
+
+`AudioEffect` also defines Insert and Auxiliary connection modes, plus Post Processing and Pre Processing modes beginning in API 30. These labels describe the advertised effect's connection category (output-side for post processing and input-side for pre processing); they do not tell the application which third-party session is currently using the effect. Any inventory UI must retain the distinction between descriptor metadata, control ownership, and verified audio signal processing.
+
+References:
+- [Android AudioEffect API — public type UUIDs and connection constants](https://developer.android.com/reference/android/media/audiofx/AudioEffect)
+- [Android AudioEffect.Descriptor — descriptor fields and queryEffects](https://developer.android.com/reference/android/media/audiofx/AudioEffect.Descriptor)
+- [Android AudioEffect Kotlin API — API-level metadata for type constants](https://developer.android.com/reference/kotlin/android/media/audiofx/AudioEffect.html)
+
 ### 1. Android public session effects are not a global app-to-app bus
 
 The public Android contract is session-specific. A controller must know the session ID belonging to the source `AudioTrack` or `MediaPlayer`; an app cannot safely assume it can inspect another app's private session. Android marks insert effects on global session 0 as deprecated. A source app may announce effect sessions, but this is an opt-in contract and stock AOSP/OEM forwarding behavior differs.
