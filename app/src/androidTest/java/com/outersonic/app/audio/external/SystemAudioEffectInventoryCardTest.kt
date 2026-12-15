@@ -1,10 +1,11 @@
 package com.outersonic.app.audio.external
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -110,7 +111,11 @@ class SystemAudioEffectInventoryCardTest {
 
         composeRule.onNodeWithText("Effect 1").assertIsDisplayed()
         composeRule.onNodeWithText("Effect 6").assertIsDisplayed()
-        composeRule.onNodeWithText("Effect 7").assertDoesNotExist()
+        assertEquals(
+            "The seventh descriptor must be omitted from the visible list.",
+            0,
+            composeRule.onAllNodesWithText("Effect 7").fetchSemanticsNodes().size
+        )
         composeRule.onNodeWithText("And 1 more effect descriptor(s).").assertIsDisplayed()
     }
 
