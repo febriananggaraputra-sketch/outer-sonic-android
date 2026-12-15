@@ -18,6 +18,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.outersonic.app.ui.theme.SonicColors
 
+private const val MAX_VISIBLE_EFFECT_DESCRIPTORS = 6
+
+private fun PlatformAudioEffectType.displayLabel(): String = when (this) {
+    PlatformAudioEffectType.EQUALIZER -> "Equalizer"
+    PlatformAudioEffectType.BASS_BOOST -> "Bass Boost"
+    PlatformAudioEffectType.VIRTUALIZER -> "Virtualizer"
+    PlatformAudioEffectType.DYNAMICS_PROCESSING -> "Dynamics Processing"
+    PlatformAudioEffectType.LOUDNESS_ENHANCER -> "Loudness Enhancer"
+    PlatformAudioEffectType.OTHER -> "Other Effect"
+}
+
+private fun PlatformAudioEffectConnectionMode.displayLabel(): String = when (this) {
+    PlatformAudioEffectConnectionMode.INSERT -> "Insert"
+    PlatformAudioEffectConnectionMode.AUXILIARY -> "Auxiliary"
+    PlatformAudioEffectConnectionMode.UNKNOWN -> "Unknown connection"
+}
+
 /**
  * Reports Android's read-only effect inventory without implying that an external
  * application's session is reachable or that any third-party signal is processed.
@@ -90,12 +107,54 @@ fun SystemAudioEffectInventoryCard(
             )
             inventory?.takeIf {
                 it.state == SystemAudioEffectInventoryState.AVAILABLE
-            }?.let {
-                Text(
-                    text = "${it.descriptors.size} descriptor(s) reported by Android",
-                    color = SonicColors.textSecondary,
-                    style = MaterialTheme.typography.labelSmall
-                )
+            }?.let { snapshot ->
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(
+                        text = "${snapshot.descriptors.size} descriptor(s) reported by Android",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Text(
+                        text = "REPORTED EFFECTS",
+                        color = SonicColors.turquoise,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    snapshot.descriptors.take(MAX_VISIBLE_EFFECT_DESCRIPTORS)
+                        .forEachIndexed { index, descriptor ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = descriptor.name.ifBlank { "Unnamed effect ${index + 1}" },
+                                    color = SonicColors.textPrimary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                val implementor = descriptor.implementor
+                                    .takeIf(String::isNotBlank)
+                                Text(
+                                    text = buildString {
+                                        append(descriptor.type.displayLabel())
+                                        append(" · ")
+                                        append(descriptor.connectionMode.displayLabel())
+                                        implementor?.let {
+                                            append(" · ")
+                                            append(it)
+                                        }
+                                    },
+                                    color = SonicColors.textSecondary,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+                    val remaining = snapshot.descriptors.size - MAX_VISIBLE_EFFECT_DESCRIPTORS
+                    if (remaining > 0) {
+                        Text(
+                            text = "And $remaining more effect descriptor(s).",
+                            color = SonicColors.textSecondary,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
             }
             Text(
                 text = "Read-only check: a descriptor does not prove that Outer Sonic can attach to another app's audio session or process Spotify, YouTube, or other third-party playback. Cross-app DSP is not active.",

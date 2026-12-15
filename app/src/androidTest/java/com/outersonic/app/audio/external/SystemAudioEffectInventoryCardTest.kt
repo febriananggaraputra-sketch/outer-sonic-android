@@ -32,6 +32,33 @@ class SystemAudioEffectInventoryCardTest {
     }
 
     @Test
+    fun displaysReportedEffectNameTypeConnectionModeAndImplementor() {
+        composeRule.setContent {
+            MaterialTheme {
+                SystemAudioEffectInventoryCard(
+                    inventory = SystemAudioEffectInventory.fromDescriptors(
+                        listOf(
+                            PlatformAudioEffectDescriptor(
+                                type = PlatformAudioEffectType.EQUALIZER,
+                                typeUuid = "test-type-uuid",
+                                implementationUuid = "test-implementation-uuid",
+                                connectionMode = PlatformAudioEffectConnectionMode.INSERT,
+                                name = "Reference Equalizer",
+                                implementor = "Reference Audio"
+                            )
+                        )
+                    ),
+                    isRefreshing = false,
+                    onRefresh = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Reference Equalizer").assertIsDisplayed()
+        composeRule.onNodeWithText("Equalizer · Insert · Reference Audio").assertIsDisplayed()
+    }
+
+    @Test
     fun showsNotCheckedStateBeforeTheFirstInventoryQuery() {
         composeRule.setContent {
             MaterialTheme {
