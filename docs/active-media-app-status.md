@@ -1,0 +1,108 @@
+# Outer Sonic — Active Media App Status
+
+**Status:** approved product requirement; architecture researched, implementation pending  
+**Roadmap:** Stage 5 — Adaptive Integration, with Home / Device Center presentation  
+**Tracking:** [Issue #8 — System Audio FX](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and [Issue #7 — Sound Studio UI](https://github.com/0utershouse-id/outer-sonic-android/issues/7)
+
+## 1. User-visible requirement
+
+When a supported media app is actively used, Outer Sonic should show the source app and its playback state. Examples include Spotify, YouTube, YouTube Music, and other apps that expose an Android media session.
+
+The information belongs in a visible **Active Media App** status panel on Home / Device Center. Do not hide it only in developer diagnostics.
+
+The panel should distinguish:
+- **Source app:** user-visible application label (for example, Spotify or YouTube).
+- **Playback state:** Playing, Buffering, Connecting, Paused, Stopped, Error, or Unknown.
+- **Detection state:** Permission needed, Connected, No active media session detected, or Source unavailable.
+- **Output route:** show a route only when the platform can identify it reliably for the relevant path. Do not infer that a connected Bluetooth device is carrying this particular app's playback.
+- **DSP state:** Not processed, Internal Player processing, External effect detected/control acquired, or External signal path verified. Never merge this with playback state.
+
+A detected media session means only that Android exposes an active media controller. It does **not** prove that its audio is currently audible, routed to a particular device, or processed by Outer Sonic.
+
+## 2. Public Android API path
+
+Preferred first implementation:
+1. Declare a narrow `NotificationListenerService` component.
+2. Explain the feature and its data boundary before sending the user to Android's notification-access settings. Access must be optional and explicitly enabled by the user.
+3. Once the listener is enabled and connected, use `MediaSessionManager.getActiveSessions(ComponentName)` with the enabled listener component.
+4. Read each returned `MediaController.getPackageName()` and `getPlaybackState()`; map the state to a small, stable UI enum.
+5. Resolve the package label/icon for display. Do not read notification text, message bodies, media title/artist, or unrelated notification contents for this status feature.
+6. Register media-controller callbacks while the panel is active; release callbacks and references at lifecycle boundaries. Respect `onListenerConnected()` / `onListenerDisconnected()`.
+7. Do not persist playback history or upload source-app activity. Keep the current status in memory unless the user explicitly asks for local history later.
+
+Android documents that `MediaSessionManager.getActiveSessions()` requires either the privileged `MEDIA_CONTENT_CONTROL` permission or an enabled `NotificationListenerService`, whose component is passed to the API. An ordinary consumer APK must not request the signature/privileged permission. The media controller exposes the session owner's package name and playback state through public APIs.
+
+Official references:
+- [MediaSessionManager — active sessions](https://developer.android.com/reference/android/media/session/MediaSessionManager#getActiveSessions(android.content.ComponentName))
+- [MediaController — package name and playback state](https://developer.android.com/reference/android/media/session/MediaController)
+- [PlaybackState — playing, buffering, paused, stopped, and active states](https://developer.android.com/reference/android/media/session/PlaybackState)
+- [NotificationListenerService lifecycle](https://developer.android.com/reference/android/service/notification/NotificationListenerService)
+- [Notification listener settings actions](https://developer.android.com/reference/android/provider/Settings#ACTION_NOTIFICATION_LISTENER_SETTINGS)
+
+## 3. Permission and privacy rules
+
+Notification access is a sensitive, user-controlled capability:
+- No silent enablement and no permission prompt at first launch.
+- Explain that access is used only to identify active media sessions and playback status.
+- Offer a clear enable / settings action and a visible disabled state.
+- If the user does not grant access, the rest of Outer Sonic remains usable.
+- No notification-body collection, notification mirroring, message reading, notification dismissal, or notification-history feature.
+- No broad installed-app enumeration permission, Usage Access, Accessibility Service, root, ADB, Shizuku, reflection, or hidden API.
+- Provide a clear disable/revoke path and immediately clear current source state when access is lost.
+
+## 4. Honest fallback and edge cases
+
+The public active-session API does not guarantee that every media app publishes a usable media session. Therefore:
+- If permission is missing: show **Media app detection disabled**.
+- If the listener is connected but no session is returned: show **No active media session detected**.
+- If a session has no package/state data: show **Source/state unavailable** rather than guessing.
+- If the session is paused: show the app as **Paused**, not actively processing audio.
+- If more than one session exists, prefer the active Playing/Buffering session according to Android's session priority and make other active sessions inspectable without falsely claiming they are all audible.
+- If an app's audio is playing without a discoverable media session, do not claim the source app is known. A separate public playback callback may reveal playback configuration/state metadata, but must not use hidden `getClientUid()` / `getSessionId()` methods to identify or attach to another app.
+
+## 5. Independent status model
+
+Home / Device Center must show independent fields so that one signal never implies another:
+
+| Field | Example | What it proves |
+|---|---|---|
+| Media app | Spotify | Android exposed a media session owned by Spotify |
+| Playback state | Playing | Session reports Playing |
+| Output device | AirPods Pro (only when route is actually verified) | Route identity for the stated path |
+| Effect state | DynamicsProcessing control acquired | Effect engine reports that state |
+| Signal path | Not verified / Verified with evidence | Whether the external stream is independently proven to pass through Outer Sonic |
+
+Bluetooth connected, a foreground app guess, a media session, an effect descriptor, `hasControl()`, and `getEnabled()` are never interchangeable proof.
+
+## 6. Verification plan
+
+### JVM tests
+- PlaybackState to UI-state mapping.
+- Source label fallback when package resolution fails.
+- Multiple-session priority selection.
+- Null/unknown playback state handling.
+- Permission and listener lifecycle state machine.
+- Ensure app status and DSP status cannot imply each other.
+
+### API 35+ emulator instrumentation
+- Disabled permission renders the correct explanatory state.
+- Listener connected/disconnected updates the state.
+- Controlled test MediaSession appears with correct package and playback state.
+- State changes (Playing → Paused → Stopped) update the card.
+- Revoking access clears the source and stops observation.
+- No notification text or media title is copied to logs/storage.
+
+### Physical device
+- Spotify and YouTube, plus any additional installed media apps that expose a session.
+- App display name and correct state while playing, buffering, paused, and stopped.
+- Repeat with phone speaker, wired output, Bluetooth TWS/AirPods Pro, Bluetooth headphones, Bluetooth speaker, car audio, and USB DAC where available.
+- Test route changes while playing; the source label should remain independent of the output label.
+- Test cases where a stream plays but no session is exposed; show unknown/unavailable instead of a false negative.
+
+Automated tests prove state handling and API interaction on the test image, not universal app detection or physical audio processing.
+
+## 7. Scope boundary
+
+This feature is **active media-source status**, not a general foreground-app monitor. It identifies media sessions that Android makes visible through the user-enabled notification listener. It does not track every app the user opens. It does not itself process audio, discover a private third-party AudioTrack session ID, or prove a cross-app signal path.
+
+The actual External System Audio FX route remains tracked separately in Issue #8. The Internal Player's own route observer and DSP telemetry remain independent.
