@@ -422,7 +422,7 @@ private fun DeviceCenterScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         BrandHeader()
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        SonicGlassPanel {
             SectionHeading("DEVICE CENTER")
             Text(
                 text = "Audio outputs",
@@ -452,14 +452,9 @@ private fun DeviceCenterScreen(
         }
 
         if (outputs.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)),
-                shape = RoundedCornerShape(18.dp)
-            ) {
+            SonicGlassPanel(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "Android did not report any output endpoints at this scan. Try refreshing the list.",
-                    modifier = Modifier.padding(18.dp),
                     color = SonicColors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -493,13 +488,9 @@ private fun DeviceCenterScreen(
 
 @Composable
 private fun OutputDeviceCard(device: OutputDevice) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(17.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.76f))
-    ) {
+    SonicGlassPanel(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(13.dp)
         ) {
