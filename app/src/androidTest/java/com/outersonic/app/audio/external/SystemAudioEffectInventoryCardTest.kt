@@ -32,7 +32,7 @@ class SystemAudioEffectInventoryCardTest {
     }
 
     @Test
-    fun distinguishesNotCheckedAndUnavailableInventory() {
+    fun showsNotCheckedStateBeforeTheFirstInventoryQuery() {
         composeRule.setContent {
             MaterialTheme {
                 SystemAudioEffectInventoryCard(
@@ -42,8 +42,12 @@ class SystemAudioEffectInventoryCardTest {
                 )
             }
         }
-        composeRule.onNodeWithText("NOT CHECKED").assertIsDisplayed()
 
+        composeRule.onNodeWithText("NOT CHECKED").assertIsDisplayed()
+    }
+
+    @Test
+    fun showsUnavailableStateWhenAndroidQueryCannotBeRead() {
         composeRule.setContent {
             MaterialTheme {
                 SystemAudioEffectInventoryCard(
@@ -53,11 +57,12 @@ class SystemAudioEffectInventoryCardTest {
                 )
             }
         }
+
         composeRule.onNodeWithText("UNAVAILABLE").assertIsDisplayed()
     }
 
     @Test
-    fun distinguishesEmptyInventoryFromMissingEqualizer() {
+    fun showsEmptyStateWhenAndroidReportsNoEffectDescriptors() {
         composeRule.setContent {
             MaterialTheme {
                 SystemAudioEffectInventoryCard(
@@ -67,8 +72,12 @@ class SystemAudioEffectInventoryCardTest {
                 )
             }
         }
-        composeRule.onNodeWithText("NO EFFECTS REPORTED").assertIsDisplayed()
 
+        composeRule.onNodeWithText("NO EFFECTS REPORTED").assertIsDisplayed()
+    }
+
+    @Test
+    fun showsNoInsertEqualizerWhenOnlyOtherEffectsAreAdvertised() {
         composeRule.setContent {
             MaterialTheme {
                 SystemAudioEffectInventoryCard(
@@ -80,6 +89,7 @@ class SystemAudioEffectInventoryCardTest {
                 )
             }
         }
+
         composeRule.onNodeWithText("NO INSERT EQUALIZER FOUND").assertIsDisplayed()
     }
 
