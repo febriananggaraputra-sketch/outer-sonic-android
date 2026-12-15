@@ -103,6 +103,15 @@ class ExternalAudioEffectCapabilityTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun frameworkOnlyMetadataCannotBeAssignedToDirectSourceEvent() {
+        ExternalAudioEffectCapabilitySnapshot(
+            sessionEventOrigin = ExternalAudioSessionEventOrigin.DIRECT_SOURCE_APP,
+            sessionEventAction = ExternalAudioSessionEventAction.OPEN,
+            senderIdentityStatus = ExternalAudioSenderIdentityStatus.FRAMEWORK_SOURCE_METADATA_ONLY
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun insertEqualizerCannotBeReportedWithoutAnAvailableInventory() {
         ExternalAudioEffectCapabilitySnapshot(hasInsertEqualizerDescriptor = true)
     }

@@ -66,7 +66,7 @@ enum class ExternalAudioUnsupportedReason {
  * Evidence reference for a controlled signal-path verification record.
  * It should point to a test report/measurement, not to audio content or private data.
  */
-data class ExternalAudioSignalPathEvidence(
+data class ExternalAudioSignalPathEvidence internal constructor(
     val reference: String
 ) {
     init {
