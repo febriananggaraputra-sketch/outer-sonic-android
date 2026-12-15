@@ -19,12 +19,20 @@ class SystemAudioEffectInventoryTest {
     }
 
     @Test
-    fun auxiliaryEqualizerIsNotClassifiedAsInsertEqualizer() {
+    fun nonInsertEqualizerModesAreNotClassifiedAsInsertEqualizers() {
         val inventory = SystemAudioEffectInventory.fromDescriptors(
             listOf(
                 descriptor(
                     type = PlatformAudioEffectType.EQUALIZER,
                     mode = PlatformAudioEffectConnectionMode.AUXILIARY
+                ),
+                descriptor(
+                    type = PlatformAudioEffectType.EQUALIZER,
+                    mode = PlatformAudioEffectConnectionMode.POST_PROCESSING
+                ),
+                descriptor(
+                    type = PlatformAudioEffectType.EQUALIZER,
+                    mode = PlatformAudioEffectConnectionMode.PRE_PROCESSING
                 )
             )
         )
