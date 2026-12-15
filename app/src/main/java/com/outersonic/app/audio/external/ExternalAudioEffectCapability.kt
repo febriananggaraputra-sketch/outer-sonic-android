@@ -111,6 +111,12 @@ data class ExternalAudioEffectCapabilitySnapshot(
             "Session event origin and action must either both be present or both be NONE."
         }
         require(
+            sessionEventOrigin != ExternalAudioSessionEventOrigin.NONE ||
+                senderIdentityStatus == ExternalAudioSenderIdentityStatus.NOT_CHECKED
+        ) {
+            "Sender identity cannot be reported when no session event was observed."
+        }
+        require(
             senderIdentityStatus != ExternalAudioSenderIdentityStatus.AUTHENTICATED_DIRECT_SENDER ||
                 sessionEventOrigin == ExternalAudioSessionEventOrigin.DIRECT_SOURCE_APP
         ) {
@@ -189,8 +195,16 @@ data class ExternalAudioEffectCapabilitySnapshot(
             ExternalAudioProcessingAvailability.NOT_VERIFIED -> when {
                 effectEnabledState == ExternalAudioEffectEnabledState.ENABLED ->
                     "The effect engine reports enabled; the third-party audio signal path is not verified."
+                effectEnabledState == ExternalAudioEffectEnabledState.DISABLED ->
+                    "The effect engine reports disabled; the third-party signal path is not verified."
+                effectEnabledState == ExternalAudioEffectEnabledState.UNAVAILABLE ->
+                    "The effect engine enabled state is unavailable; the signal path is not verified."
                 effectControlState == ExternalAudioEffectControlState.CONTROL_ACQUIRED ->
                     "Effect control is acquired; third-party audio processing is not verified."
+                effectControlState == ExternalAudioEffectControlState.CONTROL_NOT_ACQUIRED ->
+                    "This instance has not acquired effect control; third-party audio processing is not verified."
+                effectControlState == ExternalAudioEffectControlState.UNAVAILABLE ->
+                    "Effect control state is unavailable; third-party audio processing is not verified."
                 sessionEventOrigin == ExternalAudioSessionEventOrigin.FRAMEWORK_FORWARDER ->
                     "A framework-forwarded session event was observed; original source identity is not authenticated."
                 sessionEventOrigin == ExternalAudioSessionEventOrigin.DIRECT_SOURCE_APP &&

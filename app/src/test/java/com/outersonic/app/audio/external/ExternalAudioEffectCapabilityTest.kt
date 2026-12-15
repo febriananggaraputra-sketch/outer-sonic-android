@@ -125,6 +125,33 @@ class ExternalAudioEffectCapabilityTest {
         )
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun senderIdentityCannotBeReportedWithoutASessionEvent() {
+        ExternalAudioEffectCapabilitySnapshot(
+            senderIdentityStatus = ExternalAudioSenderIdentityStatus.UNAVAILABLE
+        )
+    }
+
+    @Test
+    fun disabledEffectEngineDoesNotClaimAnyThirdPartyProcessing() {
+        val snapshot = ExternalAudioEffectCapabilitySnapshot(
+            effectEnabledState = ExternalAudioEffectEnabledState.DISABLED
+        )
+
+        assertEquals(ExternalAudioProcessingAvailability.NOT_VERIFIED, snapshot.processingAvailability)
+        assertTrue(snapshot.userFacingSummary.contains("reports disabled"))
+    }
+
+    @Test
+    fun controlNotAcquiredIsReportedSeparatelyFromEnabledState() {
+        val snapshot = ExternalAudioEffectCapabilitySnapshot(
+            effectControlState = ExternalAudioEffectControlState.CONTROL_NOT_ACQUIRED
+        )
+
+        assertEquals(ExternalAudioProcessingAvailability.NOT_VERIFIED, snapshot.processingAvailability)
+        assertTrue(snapshot.userFacingSummary.contains("has not acquired effect control"))
+    }
+
     @Test
     fun verifiedSignalPathRequiresAndReportsEvidence() {
         val snapshot = ExternalAudioEffectCapabilitySnapshot(
