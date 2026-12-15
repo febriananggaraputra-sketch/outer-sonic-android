@@ -18,7 +18,23 @@ enum class PlatformAudioEffectType {
 enum class PlatformAudioEffectConnectionMode {
     INSERT,
     AUXILIARY,
-    UNKNOWN
+    POST_PROCESSING,
+    PRE_PROCESSING,
+    UNKNOWN;
+
+    companion object {
+        /**
+         * Maps the stable string values documented by Android's AudioEffect API.
+         * Keeping this mapper pure also makes unknown future/vendor values explicit.
+         */
+        fun fromPlatformValue(value: String): PlatformAudioEffectConnectionMode = when (value) {
+            "Insert" -> INSERT
+            "Auxiliary" -> AUXILIARY
+            "Post Processing" -> POST_PROCESSING
+            "Pre Processing" -> PRE_PROCESSING
+            else -> UNKNOWN
+        }
+    }
 }
 
 data class PlatformAudioEffectDescriptor(
@@ -114,11 +130,8 @@ class SystemAudioEffectInventoryReader {
                 PlatformAudioEffectType.LOUDNESS_ENHANCER
             else -> PlatformAudioEffectType.OTHER
         }
-        val connectionMode = when (descriptor.connectMode) {
-            AudioEffect.EFFECT_INSERT -> PlatformAudioEffectConnectionMode.INSERT
-            AudioEffect.EFFECT_AUXILIARY -> PlatformAudioEffectConnectionMode.AUXILIARY
-            else -> PlatformAudioEffectConnectionMode.UNKNOWN
-        }
+        val connectionMode =
+            PlatformAudioEffectConnectionMode.fromPlatformValue(descriptor.connectMode)
 
         return PlatformAudioEffectDescriptor(
             type = type,

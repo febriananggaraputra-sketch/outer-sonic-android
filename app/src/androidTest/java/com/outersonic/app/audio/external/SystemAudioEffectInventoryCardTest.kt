@@ -1,6 +1,7 @@
 package com.outersonic.app.audio.external
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -56,6 +57,61 @@ class SystemAudioEffectInventoryCardTest {
 
         composeRule.onNodeWithText("Reference Equalizer").assertIsDisplayed()
         composeRule.onNodeWithText("Equalizer · Insert · Reference Audio").assertIsDisplayed()
+    }
+
+    @Test
+    fun displaysKnownPreAndPostProcessingConnectionModes() {
+        composeRule.setContent {
+            MaterialTheme {
+                SystemAudioEffectInventoryCard(
+                    inventory = SystemAudioEffectInventory.fromDescriptors(
+                        listOf(
+                            descriptor(
+                                PlatformAudioEffectType.EQUALIZER,
+                                mode = PlatformAudioEffectConnectionMode.POST_PROCESSING
+                            ),
+                            descriptor(
+                                PlatformAudioEffectType.BASS_BOOST,
+                                mode = PlatformAudioEffectConnectionMode.PRE_PROCESSING
+                            )
+                        ),
+                    ),
+                    isRefreshing = false,
+                    onRefresh = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Equalizer · Post Processing · Test vendor").assertIsDisplayed()
+        composeRule.onNodeWithText("Bass Boost · Pre Processing · Test vendor").assertIsDisplayed()
+    }
+
+    @Test
+    fun capsVisibleDescriptorsAndReportsTheRemainingCount() {
+        val descriptors = (1..7).map { index ->
+            PlatformAudioEffectDescriptor(
+                type = PlatformAudioEffectType.EQUALIZER,
+                typeUuid = "test-type-$index",
+                implementationUuid = "test-implementation-$index",
+                connectionMode = PlatformAudioEffectConnectionMode.INSERT,
+                name = "Effect $index",
+                implementor = "Test vendor"
+            )
+        }
+        composeRule.setContent {
+            MaterialTheme {
+                SystemAudioEffectInventoryCard(
+                    inventory = SystemAudioEffectInventory.fromDescriptors(descriptors),
+                    isRefreshing = false,
+                    onRefresh = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Effect 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Effect 6").assertIsDisplayed()
+        composeRule.onNodeWithText("Effect 7").assertDoesNotExist()
+        composeRule.onNodeWithText("And 1 more effect descriptor(s).").assertIsDisplayed()
     }
 
     @Test
@@ -120,13 +176,15 @@ class SystemAudioEffectInventoryCardTest {
         composeRule.onNodeWithText("NO INSERT EQUALIZER FOUND").assertIsDisplayed()
     }
 
-    private fun descriptor(type: PlatformAudioEffectType) =
-        PlatformAudioEffectDescriptor(
-            type = type,
-            typeUuid = "test-type-uuid",
-            implementationUuid = "test-implementation-uuid",
-            connectionMode = PlatformAudioEffectConnectionMode.INSERT,
-            name = "Test effect",
-            implementor = "Test vendor"
-        )
+    private fun descriptor(
+        type: PlatformAudioEffectType,
+        mode: PlatformAudioEffectConnectionMode = PlatformAudioEffectConnectionMode.INSERT
+    ) = PlatformAudioEffectDescriptor(
+        type = type,
+        typeUuid = "test-type-uuid",
+        implementationUuid = "test-implementation-uuid",
+        connectionMode = mode,
+        name = "Test effect",
+        implementor = "Test vendor"
+    )
 }

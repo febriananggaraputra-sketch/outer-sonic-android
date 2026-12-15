@@ -32,6 +32,8 @@ private fun PlatformAudioEffectType.displayLabel(): String = when (this) {
 private fun PlatformAudioEffectConnectionMode.displayLabel(): String = when (this) {
     PlatformAudioEffectConnectionMode.INSERT -> "Insert"
     PlatformAudioEffectConnectionMode.AUXILIARY -> "Auxiliary"
+    PlatformAudioEffectConnectionMode.POST_PROCESSING -> "Post Processing"
+    PlatformAudioEffectConnectionMode.PRE_PROCESSING -> "Pre Processing"
     PlatformAudioEffectConnectionMode.UNKNOWN -> "Unknown connection"
 }
 

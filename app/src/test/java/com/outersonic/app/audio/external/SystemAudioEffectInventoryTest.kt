@@ -33,6 +33,30 @@ class SystemAudioEffectInventoryTest {
     }
 
     @Test
+    fun mapsAllDocumentedPlatformConnectionModesAndPreservesUnknownValues() {
+        assertEquals(
+            PlatformAudioEffectConnectionMode.INSERT,
+            PlatformAudioEffectConnectionMode.fromPlatformValue("Insert")
+        )
+        assertEquals(
+            PlatformAudioEffectConnectionMode.AUXILIARY,
+            PlatformAudioEffectConnectionMode.fromPlatformValue("Auxiliary")
+        )
+        assertEquals(
+            PlatformAudioEffectConnectionMode.POST_PROCESSING,
+            PlatformAudioEffectConnectionMode.fromPlatformValue("Post Processing")
+        )
+        assertEquals(
+            PlatformAudioEffectConnectionMode.PRE_PROCESSING,
+            PlatformAudioEffectConnectionMode.fromPlatformValue("Pre Processing")
+        )
+        assertEquals(
+            PlatformAudioEffectConnectionMode.UNKNOWN,
+            PlatformAudioEffectConnectionMode.fromPlatformValue("Vendor-specific mode")
+        )
+    }
+
+    @Test
     fun unrelatedEffectsDoNotImplyEqualizerAvailability() {
         val inventory = SystemAudioEffectInventory.fromDescriptors(
             listOf(descriptor(PlatformAudioEffectType.BASS_BOOST))
