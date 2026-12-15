@@ -80,6 +80,8 @@ A compact bottom navigation should expose only the highest-frequency destination
 
 ### Free — complete everyday sound
 
+- **Hybrid Lite (planned):** an original, restrained Dr.-Dre × Dolby-inspired tonal profile using the core EQ/tone path and shared safe headroom/limiter protection. No advanced spatial renderer, HRTF/convolution, or advanced dynamics. It remains useful on its own and is not an artificially crippled trial.
+
 - 10-band graphic equalizer with safe manual range.
 - A curated starter collection of original genre/listening presets.
 - Bass Booster, Treble Enhancement, Vocal Enhancement.
@@ -90,6 +92,8 @@ A compact bottom navigation should expose only the highest-frequency destination
 - Access to core player and offline-first controls.
 
 ### Premium — advanced control and personalization
+
+- **OS Signature Hybrid / OS ULTRA (planned flagship):** the full Outer Sonic interpretation of controlled cinematic sub-bass and kick impact, clean forward vocals, precise presence, smooth detail/air, and a separately validated spatial layer. Premium value comes from better control, measured correction, advanced dynamics and spatial rendering—not simply higher EQ gain. Keep the spatial layer labelled by actual renderer capability; make no Dolby Atmos, object-audio, HRTF, or multichannel claim until that implementation exists and is validated.
 
 Premium should unlock genuine additional capabilities, not merely stronger arbitrary EQ boosts:
 
@@ -118,6 +122,21 @@ Preset families must remain distinct:
 A preset must include ID, name, tier, category, 10-band curve or parametric filters, tone values, headroom requirement, required DSP modules, version, description, and test status. Stronger gains are not automatically better. The complete filter cascade must be analyzed before release and its automatic preamp/headroom must be derived from response measurement, not guessed from a slider maximum.
 
 The active development branch now contains 12 original Free recipes and 12 Premium catalogue entries. Premium entries are visible as locked previews and cannot be applied because production Play Billing entitlement is not implemented. Night Listening remains planned until volume-aware equal-loudness support is validated; Live Stage and Cinema Spatial remain planned until a validated OS ULTRA renderer exists; Custom Signature is a Personal-preset workflow placeholder, not a baked curve. All recipe vectors are candidate starting points, not measured headphone correction. Personal preset create/save/rename/duplicate/favorite/categorize/delete is implemented as local-only v1 on the active branch; cloud sync and import/export remain follow-up work.
+
+
+### Hybrid tonal identity — Dr. Dre × Dolby reference, Outer Sonic implementation
+
+The approved product direction combines the **controlled sub-bass / punch / clean low-mid character** used as a Dr. Dre-style mixing reference with the **vocal definition, instrument separation, smooth detail and spatial openness** used as Dolby-style listening references. These are tonal and listening goals, not a claim that either reference supplied the DSP implementation or that Outer Sonic is affiliated with or certified by Dolby or Beats.
+
+- Free gets a selectable **Hybrid Lite** version with a modest, measured tonal shape and automatic headroom.
+- Premium gets **OS Signature Hybrid**, with advanced parametric shaping, controlled dynamics and the full OS ULTRA spatial layer only as its renderer milestones become real.
+- The user's browser-provided 10-band values are subjective reference curves, not official Dolby/Dr. Dre/Beats specifications and not measured targets. Do not ship those vectors unchanged.
+- Strong sub-bass must remain tight; reduce low-mid masking rather than indiscriminately boosting all bass bands. Preserve vocal centre and transient attack. Treble should resolve detail without harshness or fatigue; 8–16 kHz boosts must be validated on actual transducers/routes, not assumed to be audible or beneficial.
+- The Hybrid profile must not stack an independent Bass Boost on top of an already elevated low shelf. Derive automatic preamp from the full combined filter response. The user's suggested fixed -5/-6 dB preamp is a listening starting point only; it must not replace Outer Sonic's combined-response automatic headroom calculation.
+- A light compressor is optional and content-dependent. Do not flatten transients or use loudness increase as a substitute for sound quality. Keep safety limiter, bypass and neutral reset available to everyone.
+- An EQ curve alone cannot produce Dolby Atmos, object-based rendering, HRTF binaural output or true 3D surround. OS ULTRA V1 remains stereo widening/delayed-side processing; later HRTF/convolution work requires licensed, attributable measurement data and separate mono/phase/latency tests.
+
+**Release gate:** measure combined frequency response, peak/true-peak estimate, clipping, RMS/loudness delta, channel correlation/mono fold-down, latency and CPU; then conduct level-matched A/B listening across music, speech, film and gaming on physical output devices. CI/virtual DSP tests cannot establish subjective superiority or physical route support.
 
 ## 7. Audio engine roadmap
 

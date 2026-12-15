@@ -47,6 +47,31 @@
 | cinema-spatial | Cinema Spatial | Cinema | -1,0,0,0,1,1,1,0,0,-1 | Planned; requires validated OS ULTRA renderer |
 | custom-signature | Custom Signature | Personal | User-defined | Personal-only; no baked curve; use the Personal Presets workflow |
 
+
+## Hybrid signature design — planned, not yet wired into the app catalogue
+
+This is the approved product direction for the next original preset iteration. The live Kotlin catalogue still contains its existing 12 Free and 12 Premium entries; the two hybrid recipes below are design candidates only until source code, bounds tests, DSP response measurements and physical listening validation are complete.
+
+| Tier / candidate | 31 | 62 | 125 | 250 | 500 | 1k | 2k | 4k | 8k | 16k |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Hybrid Lite · Free candidate (dB) | +1.5 | +1.5 | +0.5 | -0.8 | -0.3 | +0.4 | +0.8 | +1.0 | +0.8 | +0.4 |
+| OS Signature Hybrid · Premium candidate (dB) | +2.8 | +2.4 | +0.4 | -1.8 | -0.4 | +0.8 | +1.8 | +2.2 | +1.8 | +1.2 |
+
+These are independently softened starting points, **not final or measured settings**. The Premium distinction is not merely a stronger curve:
+- **Hybrid Lite:** 10-band EQ/tone only, common automatic headroom and sample-peak safety limiter; no spatial renderer, HRTF/convolver or advanced dynamics.
+- **OS Signature Hybrid / OS ULTRA:** advanced parametric shaping, controlled dynamics and a spatial layer only when the relevant OS ULTRA renderer and output route have passed their own tests. HRTF/convolver remains gated on licensed measurements and latency/mono/phase validation.
+- Both tiers keep Flat Reference, full bypass and clipping protection. The profile must not stack an extra Bass Boost on top of its bass shelf by default.
+
+### User-supplied tonal references (benchmark only)
+
+The following 10-band vectors came from browser material supplied for this project. They are **not official Dolby/Dr. Dre/Beats tuning standards**, manufacturer measurements, or approved production preset data. Retain them as comparative reference targets only; do not ship them unchanged.
+
+- Dr. Dre / Beats-style reference: `+5.5, +4.5, +2.0, -2.5, -1.5, +0.5, +2.0, +3.0, +4.0, +4.5 dB`.
+- Dolby-style clarity/spatial reference: `+3.5, +2.0, -1.0, -2.0, -0.5, +1.5, +3.0, +2.5, +4.0, +5.0 dB`.
+- User's combined hybrid reference: `+5.0, +4.0, +0.5, -2.5, -1.0, +1.0, +3.0, +3.0, +4.0, +5.0 dB`.
+
+The supplied fixed -4 to -6 dB preamp advice is not a universal rule. Outer Sonic must calculate headroom from the **combined active filter response** and retain limiter protection. A separate Bass Boost must not double the low-frequency emphasis. Treble and spatial intensity remain conservative until validated on real outputs.
+
 ## Technical metadata and validation
 
 Every built-in entry carries a stable ID, tier, category, required DSP modules, availability state, version, and validation status. Current built-in vectors are marked “Candidate · not measured”. Automated tests validate vector shape, finite values, DSP bounds, unique IDs/labels, tier counts, and that Premium, Planned, and Personal-only entries cannot be selected through the current built-in preset processor.
