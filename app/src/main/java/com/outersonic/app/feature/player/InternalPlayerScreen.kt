@@ -94,6 +94,10 @@ import com.outersonic.app.audio.TenBandEqualizerProcessor
 import com.outersonic.app.device.OutputDevice
 import com.outersonic.app.player.OuterSonicPlaybackService
 import com.outersonic.app.ui.theme.SonicColors
+import com.outersonic.app.ui.theme.SonicAnimatedSpectrum
+import com.outersonic.app.ui.theme.SonicGlassPanel
+import com.outersonic.app.ui.theme.SonicPulseIndicator
+import com.outersonic.app.ui.theme.SonicSectionCaption
 import java.util.concurrent.Executor
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -104,7 +108,8 @@ import kotlin.math.roundToInt
 internal enum class StudioSection(val label: String) {
     PLAYER("PLAYER"),
     SOUND("SOUND"),
-    PRESETS("PRESETS"),
+    FREE("FREE"),
+    PREMIUM("PREMIUM"),
     TOOLS("TOOLS")
 }
 
@@ -324,6 +329,21 @@ fun InternalPlayerScreen(
         }
     }
 
+    fun applyBuiltInPreset(preset: EqualizerPreset) {
+        val processor = equalizerProcessor ?: return
+        processor.applyPreset(preset)
+        processor.snapshot().let { settings ->
+            equalizerEnabled = settings.enabled
+            equalizerGainsDb = settings.gainsDb
+            bassDb = settings.bassDb
+            trebleDb = settings.trebleDb
+            vocalDb = settings.vocalDb
+            preampDb = settings.preampDb
+            autoHeadroomEnabled = settings.autoHeadroomEnabled
+            parametricFilters = settings.parametricFilters
+        }
+    }
+
     val audioPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -345,25 +365,17 @@ fun InternalPlayerScreen(
     ) {
         SoundStudioBrandHeader(sectionLabel = selectedStudioSection.label)
 
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(
-                text = "SOUND WORKSPACE",
-                color = SonicColors.turquoise,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.7.sp
-            )
-            Text(
-                text = "Your sound, organized.",
-                color = SonicColors.textPrimary,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Choose a focused workspace for playback, EQ, presets, or device tools.",
-                color = SonicColors.textSecondary,
-                style = MaterialTheme.typography.bodySmall
-            )
+        SonicGlassPanel {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                SonicSectionCaption("SOUND WORKSPACE / ${selectedStudioSection.label}")
+                Text("OS • 01", color = SonicColors.textSecondary, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("Your sound, organized.", color = SonicColors.textPrimary,
+                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("Choose a focused workspace for playback, precision EQ, Free presets, Premium previews, or device tools.",
+                color = SonicColors.textSecondary, style = MaterialTheme.typography.bodySmall)
+            SonicAnimatedSpectrum(Modifier.fillMaxWidth().padding(top = 2.dp), barCount = 24, minHeight = 4, maxHeight = 23)
         }
 
         StudioSectionNavigation(
@@ -394,7 +406,7 @@ fun InternalPlayerScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+                colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.84f))
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -525,7 +537,7 @@ fun InternalPlayerScreen(
 
             playbackError?.let { error ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = SonicColors.surface),
+                    colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Text(
@@ -539,7 +551,7 @@ fun InternalPlayerScreen(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = SonicColors.surface),
+                colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(
@@ -577,7 +589,7 @@ fun InternalPlayerScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = SonicColors.surface)
+                    colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.76f))
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -697,77 +709,73 @@ fun InternalPlayerScreen(
 
             }
 
-            StudioSection.PRESETS -> {
-            PresetLibraryCard(
-                processorAvailable = equalizerProcessor != null,
-                gainsDb = equalizerGainsDb,
-                onPresetSelected = { preset ->
-                    equalizerProcessor?.applyPreset(preset)
-                    equalizerProcessor?.snapshot()?.let { settings ->
-                        equalizerEnabled = settings.enabled
-                        equalizerGainsDb = settings.gainsDb
-                        bassDb = settings.bassDb
-                        trebleDb = settings.trebleDb
-                        vocalDb = settings.vocalDb
-                        preampDb = settings.preampDb
-                        autoHeadroomEnabled = settings.autoHeadroomEnabled
-                        parametricFilters = settings.parametricFilters
-                    }
-                }
-            )
-
-            PersonalPresetLibraryCard(
-                presets = personalPresets,
-                processorAvailable = equalizerProcessor != null,
-                message = personalPresetMessage,
-                onSaveCurrent = {
-                    personalPresetNameDraft = "My Sound"
-                    personalPresetCategoryDraft = PresetCategory.DAILY
-                    personalPresetDialogError = null
-                    showSavePersonalPresetDialog = true
-                },
-                onApply = { preset ->
-                    equalizerProcessor?.applySettingsSnapshot(preset.settings.toProcessorSettings())
-                    equalizerProcessor?.snapshot()?.let { settings ->
-                        equalizerEnabled = settings.enabled
-                        equalizerGainsDb = settings.gainsDb
-                        parametricFilters = settings.parametricFilters
-                        bassDb = settings.bassDb
-                        trebleDb = settings.trebleDb
-                        vocalDb = settings.vocalDb
-                        preampDb = settings.preampDb
-                        autoHeadroomEnabled = settings.autoHeadroomEnabled
-                    }
-                    personalPresetMessage = "Applied: ${preset.name}"
-                },
-                onFavorite = { preset ->
-                    personalPresets = personalPresetStore.setFavorite(preset.id, !preset.isFavorite)
-                    personalPresetMessage = if (preset.isFavorite) "Removed from favorites." else "Added to favorites."
-                },
-                onCategoryChange = { preset, category ->
-                    personalPresets = personalPresetStore.updateCategory(preset.id, category)
-                    personalPresetMessage = "Category updated."
-                },
-                onRename = { preset ->
-                    presetToRename = preset
-                    personalPresetNameDraft = preset.name
-                    personalPresetDialogError = null
-                    showRenamePersonalPresetDialog = true
-                },
-                onDuplicate = { preset ->
-                    runCatching { personalPresetStore.duplicate(preset.id) }
-                        .onSuccess {
-                            personalPresets = personalPresetStore.loadAll()
-                            personalPresetMessage = "Preset duplicated."
+            StudioSection.FREE -> {
+                PresetLibraryCard(
+                    tier = PresetTier.FREE,
+                    processorAvailable = equalizerProcessor != null,
+                    gainsDb = equalizerGainsDb,
+                    onPresetSelected = ::applyBuiltInPreset
+                )
+                PersonalPresetLibraryCard(
+                    presets = personalPresets,
+                    processorAvailable = equalizerProcessor != null,
+                    message = personalPresetMessage,
+                    onSaveCurrent = {
+                        personalPresetNameDraft = "My Sound"
+                        personalPresetCategoryDraft = PresetCategory.DAILY
+                        personalPresetDialogError = null
+                        showSavePersonalPresetDialog = true
+                    },
+                    onApply = { preset ->
+                        equalizerProcessor?.applySettingsSnapshot(preset.settings.toProcessorSettings())
+                        equalizerProcessor?.snapshot()?.let { settings ->
+                            equalizerEnabled = settings.enabled
+                            equalizerGainsDb = settings.gainsDb
+                            parametricFilters = settings.parametricFilters
+                            bassDb = settings.bassDb
+                            trebleDb = settings.trebleDb
+                            vocalDb = settings.vocalDb
+                            preampDb = settings.preampDb
+                            autoHeadroomEnabled = settings.autoHeadroomEnabled
                         }
-                        .onFailure {
-                            personalPresetMessage = it.message ?: "Could not duplicate preset."
-                        }
-                },
-                onDelete = { preset -> presetToDelete = preset }
-            )
+                        personalPresetMessage = "Applied: ${preset.name}"
+                    },
+                    onFavorite = { preset ->
+                        personalPresets = personalPresetStore.setFavorite(preset.id, !preset.isFavorite)
+                        personalPresetMessage = if (preset.isFavorite) "Removed from favorites." else "Added to favorites."
+                    },
+                    onCategoryChange = { preset, category ->
+                        personalPresets = personalPresetStore.updateCategory(preset.id, category)
+                        personalPresetMessage = "Category updated."
+                    },
+                    onRename = { preset ->
+                        presetToRename = preset
+                        personalPresetNameDraft = preset.name
+                        personalPresetDialogError = null
+                        showRenamePersonalPresetDialog = true
+                    },
+                    onDuplicate = { preset ->
+                        runCatching { personalPresetStore.duplicate(preset.id) }
+                            .onSuccess {
+                                personalPresets = personalPresetStore.loadAll()
+                                personalPresetMessage = "Preset duplicated."
+                            }
+                            .onFailure {
+                                personalPresetMessage = it.message ?: "Could not duplicate preset."
+                            }
+                    },
+                    onDelete = { preset -> presetToDelete = preset }
+                )
+            }
 
-
+            StudioSection.PREMIUM -> {
+                PresetLibraryCard(
+                    tier = PresetTier.PREMIUM,
+                    processorAvailable = equalizerProcessor != null,
+                    gainsDb = equalizerGainsDb,
+                    onPresetSelected = ::applyBuiltInPreset
+                )
+                PremiumPreviewNoticeCard()
             }
 
             StudioSection.TOOLS -> {
@@ -1100,7 +1108,7 @@ private fun ActiveOutputRouteCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surface)
+        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.76f))
     ) {
         Column(
             modifier = Modifier.padding(17.dp),
@@ -1173,7 +1181,7 @@ private fun AiPickupCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.84f))
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -1344,7 +1352,7 @@ private fun OsUltraCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.84f))
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -1427,38 +1435,18 @@ private fun OsUltraCard(
 
 @Composable
 private fun SoundStudioBrandHeader(sectionLabel: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(SonicColors.surfaceElevated)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            listOf(9.dp, 15.dp, 22.dp, 16.dp, 10.dp).forEachIndexed { index, height ->
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .height(height)
-                        .clip(CircleShape)
-                        .background(if (index == 2) SonicColors.ice else SonicColors.electricCyan)
-                )
-            }
-        }
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        SonicAnimatedSpectrum(Modifier.size(width = 66.dp, height = 28.dp), barCount = 10, minHeight = 5, maxHeight = 24)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("OUTER SONIC", color = SonicColors.textPrimary, fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
             Text("SOUND STUDIO", color = SonicColors.turquoise, fontSize = 9.sp,
                 fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         }
-        Spacer(modifier = Modifier.weight(1f))
-        Text(sectionLabel, color = SonicColors.electricCyan, fontSize = 10.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+        Spacer(Modifier.weight(1f))
+        Text(sectionLabel, color = SonicColors.electricCyan, fontSize = 9.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
     }
 }
 
@@ -1480,6 +1468,7 @@ internal fun StudioSectionNavigation(
                     role = Role.Tab
                 },
                 shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, if (isSelected) SonicColors.electricCyan.copy(alpha = 0.62f) else SonicColors.glassBorder.copy(alpha = 0.48f)),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     horizontal = 2.dp,
                     vertical = 0.dp
@@ -1488,7 +1477,7 @@ internal fun StudioSectionNavigation(
                     containerColor = if (isSelected) {
                         SonicColors.electricCyan.copy(alpha = 0.16f)
                     } else {
-                        SonicColors.surface
+                        SonicColors.glassSurface.copy(alpha = 0.72f)
                     },
                     contentColor = if (isSelected) {
                         SonicColors.electricCyan
@@ -1511,61 +1500,56 @@ internal fun StudioSectionNavigation(
 
 @Composable
 private fun PresetLibraryCard(
+    tier: PresetTier,
     processorAvailable: Boolean,
     gainsDb: List<Float>,
     onPresetSelected: (EqualizerPreset) -> Unit
 ) {
-    val selectedPreset = EqualizerPreset.entries.firstOrNull {
-        it.isSelectable && it.gainsDb == gainsDb
-    }
-    val freePresets = EqualizerPreset.entries.filter { it.tier == PresetTier.FREE }
-    val premiumPresets = EqualizerPreset.entries.filter { it.tier == PresetTier.PREMIUM }
+    val selectedPreset = EqualizerPreset.entries.firstOrNull { it.isSelectable && it.gainsDb == gainsDb }
+    val presets = EqualizerPreset.entries.filter { it.tier == tier }
+    val isPremium = tier == PresetTier.PREMIUM
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+    SonicGlassPanel {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("PRESET STUDIO", color = SonicColors.electricCyan, fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                Text("Original Outer Sonic sound recipes", color = SonicColors.textPrimary,
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("12 Free presets · 12 Premium previews", color = SonicColors.turquoise,
-                    fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                SonicSectionCaption(if (isPremium) "PREMIUM SOUND COLLECTION" else "FREE SOUND COLLECTION")
+                Text(if (isPremium) "Advanced sound recipes" else "Ready-to-use sound profiles",
+                    color = SonicColors.textPrimary, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold)
+                Text("${presets.size} ${if (isPremium) "preview recipes" else "ready presets"}",
+                    color = SonicColors.turquoise, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-
-            PresetSection(
-                title = "FREE · EVERYDAY LISTENING",
-                presets = freePresets,
-                processorAvailable = processorAvailable,
-                selectedPreset = selectedPreset,
-                onPresetSelected = onPresetSelected
-            )
-
-            PresetSection(
-                title = "PREMIUM · ADVANCED COLLECTION",
-                presets = premiumPresets,
-                processorAvailable = processorAvailable,
-                selectedPreset = selectedPreset,
-                onPresetSelected = onPresetSelected
-            )
-
-            Text(
-                "These are original candidate EQ recipes, not measured headphone corrections. Free presets in this screen affect only audio played by Outer Sonic's Internal Player. Spotify, YouTube, and other apps are not processed by this build; cross-app System Audio FX is still under development. Premium cards are locked previews because billing and purchase/unlock are not available. Planned spatial and volume-aware recipes cannot be applied.",
-                color = SonicColors.textSecondary,
-                style = MaterialTheme.typography.labelSmall
-            )
-            Text(
-                "Select an available Free preset to load its curve into the 10-band equalizer. Manual adjustments and bypass remain available.",
-                color = SonicColors.textSecondary,
-                style = MaterialTheme.typography.labelSmall
-            )
+            SonicAnimatedSpectrum(Modifier.size(width = 72.dp, height = 28.dp), barCount = 10, minHeight = 4, maxHeight = 24)
         }
+        PresetSection(
+            title = if (isPremium) "LOCKED · PREMIUM PREVIEW" else "AVAILABLE · EVERYDAY LISTENING",
+            presets = presets,
+            processorAvailable = processorAvailable,
+            selectedPreset = selectedPreset,
+            onPresetSelected = onPresetSelected
+        )
+        Text(
+            if (isPremium) "Premium recipes are preview-only in this build. Purchase, billing, and unlock are not active yet."
+            else "Free presets are ready to apply to supported PCM playback in Outer Sonic's Internal Player. Spotify and YouTube are not processed by this build.",
+            color = SonicColors.textSecondary, style = MaterialTheme.typography.labelSmall
+        )
+        Text("Original candidate EQ recipes; not measured headphone correction or acoustic calibration.",
+            color = SonicColors.textSecondary.copy(alpha = 0.82f), style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun PremiumPreviewNoticeCard() {
+    SonicGlassPanel {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SonicPulseIndicator(active = false)
+            SonicSectionCaption("PREMIUM ACCESS")
+        }
+        Text("The Premium collection is being prepared.", color = SonicColors.textPrimary,
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("This build shows the planned recipes as locked previews. The subscription, purchase verification, and restore-purchase flow will be added only when the Premium service is implemented.",
+            color = SonicColors.textSecondary, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -1622,7 +1606,7 @@ private fun PresetTile(
         ),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) SonicColors.electricCyan.copy(alpha = 0.10f)
-            else SonicColors.surface
+            else SonicColors.glassSurface.copy(alpha = 0.72f)
         )
     ) {
         Column(
@@ -1683,7 +1667,7 @@ private fun PersonalPresetLibraryCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.84f))
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -1751,7 +1735,7 @@ private fun PersonalPresetTile(
     Column(
         modifier = Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(SonicColors.surface)
+            .background(SonicColors.glassSurface.copy(alpha = 0.76f))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -1876,7 +1860,7 @@ private fun EqualizerCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.84f))
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -1954,7 +1938,7 @@ private fun ParametricEqCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.84f))
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -2007,7 +1991,7 @@ private fun ParametricEqBandEditor(
 
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(SonicColors.surface).padding(13.dp),
+            .background(SonicColors.glassSurface.copy(alpha = 0.76f)).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Row(
@@ -2099,7 +2083,7 @@ private fun PreampHeadroomCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.84f))
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -2176,7 +2160,7 @@ private fun ToneEnhancerCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.84f))
     ) {
         Column(
             modifier = Modifier.padding(18.dp),

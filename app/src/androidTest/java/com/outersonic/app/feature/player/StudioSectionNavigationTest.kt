@@ -19,7 +19,7 @@ class StudioSectionNavigationTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun allFourWorkspacesCanBeSelectedAndExposeSelectionSemantics() {
+    fun allFiveWorkspacesCanBeSelectedAndExposeSelectionSemantics() {
         composeRule.setContent {
             var selected by remember { mutableStateOf(StudioSection.PLAYER) }
 
@@ -37,7 +37,8 @@ class StudioSectionNavigationTest {
 
         listOf(
             StudioSection.SOUND,
-            StudioSection.PRESETS,
+            StudioSection.FREE,
+            StudioSection.PREMIUM,
             StudioSection.TOOLS,
             StudioSection.PLAYER
         ).forEach { section ->
@@ -46,5 +47,7 @@ class StudioSectionNavigationTest {
         }
 
         composeRule.onNodeWithText("SOUND").assertIsNotSelected()
+        composeRule.onNodeWithText("FREE").assertIsNotSelected()
+        composeRule.onNodeWithText("PREMIUM").assertIsNotSelected()
     }
 }

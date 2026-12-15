@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +59,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.outersonic.app.feature.player.InternalPlayerScreen
 import com.outersonic.app.ui.theme.SonicColors
+import com.outersonic.app.ui.theme.SonicAnimatedSpectrum
+import com.outersonic.app.ui.theme.SonicFuturisticBackdrop
+import com.outersonic.app.ui.theme.SonicGlassPanel
+import com.outersonic.app.ui.theme.SonicPulseIndicator
+import com.outersonic.app.ui.theme.SonicSectionCaption
 
 private enum class AppTab {
     HOME,
@@ -108,8 +115,10 @@ fun OuterSonicApp() {
         onDispose { observation.close() }
     }
 
-    Scaffold(
-        containerColor = SonicColors.background,
+    Box(Modifier.fillMaxSize()) {
+        SonicFuturisticBackdrop()
+        Scaffold(
+        containerColor = Color.Transparent,
         bottomBar = {
             OuterSonicBottomBar(
                 selectedTab = selectedTab,
@@ -156,8 +165,8 @@ fun OuterSonicApp() {
                     .padding(innerPadding)
             )
         }
+        }
     }
-
 }
 
 @Composable
@@ -175,7 +184,18 @@ private fun HomeScreen(
     ) {
         BrandHeader()
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SonicGlassPanel {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                SonicSectionCaption("ADVANCED AUDIO EXPERIENCE")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SonicPulseIndicator()
+                    Text("INTERFACE ONLINE", color = SonicColors.turquoise, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             Text(
                 text = "Your sound. Your signature.",
                 style = MaterialTheme.typography.headlineMedium,
@@ -183,9 +203,15 @@ private fun HomeScreen(
                 color = SonicColors.textPrimary
             )
             Text(
-                text = "A focused audio studio for every listening setup.",
+                text = "A precision audio studio built around your listening setup.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = SonicColors.textSecondary
+            )
+            SonicAnimatedSpectrum(
+                modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+                barCount = 28,
+                minHeight = 4,
+                maxHeight = 26
             )
         }
 
@@ -268,10 +294,17 @@ private fun BrandHeader() {
                 letterSpacing = 1.4.sp
             )
         }
+        SonicAnimatedSpectrum(
+            modifier = Modifier.size(width = 58.dp, height = 24.dp),
+            barCount = 9,
+            minHeight = 4,
+            maxHeight = 21
+        )
         Spacer(modifier = Modifier.weight(1f))
         Surface(
-            color = SonicColors.surfaceElevated,
-            shape = RoundedCornerShape(50)
+            color = SonicColors.glassSurface.copy(alpha = 0.92f),
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(1.dp, SonicColors.glassBorder.copy(alpha = 0.62f))
         ) {
             Text(
                 text = "DEV",
@@ -295,7 +328,7 @@ private fun DeviceSummaryCard(
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.84f))
     ) {
         Box(
             modifier = Modifier
@@ -362,40 +395,14 @@ private fun FeatureStatusCard(
     description: String,
     status: String
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surface)
-    ) {
-        Column(
-            modifier = Modifier.padding(17.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = title,
-                    modifier = Modifier.weight(1f),
-                    color = SonicColors.textPrimary,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = status,
-                    color = SonicColors.textSecondary,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
-                )
-            }
-            Text(
-                text = description,
-                color = SonicColors.textSecondary,
-                style = MaterialTheme.typography.bodySmall
-            )
+    SonicGlassPanel {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, modifier = Modifier.weight(1f), color = SonicColors.textPrimary,
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(status, color = SonicColors.turquoise, fontSize = 9.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
         }
+        Text(description, color = SonicColors.textSecondary, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -447,7 +454,7 @@ private fun DeviceCenterScreen(
         if (outputs.isEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = SonicColors.surface),
+                colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)),
                 shape = RoundedCornerShape(18.dp)
             ) {
                 Text(
@@ -489,7 +496,7 @@ private fun OutputDeviceCard(device: OutputDevice) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(17.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surface)
+        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.76f))
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -543,8 +550,9 @@ private fun OuterSonicBottomBar(
     onSelect: (AppTab) -> Unit
 ) {
     Surface(
-        color = SonicColors.surface,
-        tonalElevation = 6.dp
+        color = SonicColors.glassSurface.copy(alpha = 0.96f),
+        tonalElevation = 8.dp,
+        border = BorderStroke(1.dp, SonicColors.glassBorder.copy(alpha = 0.72f))
     ) {
         Row(
             modifier = Modifier

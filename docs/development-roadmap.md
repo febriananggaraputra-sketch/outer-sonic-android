@@ -55,6 +55,14 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 - No unsupported acoustic calibration claims.
 - Physical tests include phone speaker, wired headphones, Bluetooth earbuds/TWS (including AirPods Pro), Bluetooth speakers, and USB DAC.
 
+## Cross-cutting UX track — Futuristic glass interface (Issue #7)
+
+**Visual system implementation — 15 December 2026:** the app now uses a dark HUD-inspired backdrop with restrained moving cyan/blue ambient light, fine grid lines, translucent glass panels with illuminated edges, and animated spectrum accents. The motion is decorative and intentionally separate from DSP state; live DSP status text continues to use processor telemetry only. The design avoids platform-specific backdrop-blur APIs so the glass treatment remains compatible with the Android minSdk.
+
+**Navigation update:** the Sound Studio workspaces are separated into Player, Sound, Free, Premium, and Tools. Free recipes and personal saved presets live in the Free workspace. The Premium catalogue has its own independent workspace and remains preview-only until Play Billing and entitlement are implemented. No preset processor eligibility or DSP behavior is changed by this UI reorganization.
+
+**Validation target:** API 35 Compose navigation tests cover all five workspaces and selection semantics. CI must verify build, lint, JVM tests, emulator startup, and navigation before a replacement APK is distributed. Physical contrast, motion comfort, compact-screen, and performance checks remain outstanding.
+
 ## Cross-cutting UX track — Sound Studio workspaces (Issue #7)
 
 **Status:** The Internal Player screen now has four focused in-screen workspaces: Player, Sound, Presets, and Tools. Each workspace groups the controls that belong together, and the 48 dp navigation buttons keep the sections directly reachable. Playback, Media3 observation, and parent-level DSP state remain alive while switching workspaces.
