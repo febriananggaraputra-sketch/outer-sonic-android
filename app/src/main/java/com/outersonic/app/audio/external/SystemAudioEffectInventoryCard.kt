@@ -4,12 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.outersonic.app.ui.theme.SonicColors
+import com.outersonic.app.ui.theme.SonicGlassPanel
 
 private const val MAX_VISIBLE_EFFECT_DESCRIPTORS = 6
 
@@ -75,114 +72,105 @@ fun SystemAudioEffectInventoryCard(
             "Android reports ${inventory.descriptors.size} effect descriptor(s), but none is an insert-mode Equalizer."
     }
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surface)
-    ) {
-        Column(
-            modifier = Modifier.padding(17.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    SonicGlassPanel(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = "SYSTEM AUDIO FX",
+            color = SonicColors.electricCyan,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "SYSTEM AUDIO FX",
-                color = SonicColors.electricCyan,
+                text = "Platform effect inventory",
+                modifier = Modifier.weight(1f),
+                color = SonicColors.textPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = status,
+                color = SonicColors.turquoise,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+        }
+        Text(
+            text = detail,
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+        inventory?.takeIf {
+            it.state == SystemAudioEffectInventoryState.AVAILABLE
+        }?.let { snapshot ->
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(
-                    text = "Platform effect inventory",
-                    modifier = Modifier.weight(1f),
-                    color = SonicColors.textPrimary,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    text = "${snapshot.descriptors.size} descriptor(s) reported by Android",
+                    color = SonicColors.textSecondary,
+                    style = MaterialTheme.typography.labelSmall
                 )
                 Text(
-                    text = status,
+                    text = "REPORTED EFFECTS",
                     color = SonicColors.turquoise,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold
                 )
-            }
-            Text(
-                text = detail,
-                color = SonicColors.textSecondary,
-                style = MaterialTheme.typography.bodySmall
-            )
-            inventory?.takeIf {
-                it.state == SystemAudioEffectInventoryState.AVAILABLE
-            }?.let { snapshot ->
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                snapshot.descriptors.take(MAX_VISIBLE_EFFECT_DESCRIPTORS)
+                    .forEachIndexed { index, descriptor ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = descriptor.name.ifBlank { "Unnamed effect ${index + 1}" },
+                                color = SonicColors.textPrimary,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            val implementor = descriptor.implementor
+                                .takeIf(String::isNotBlank)
+                            Text(
+                                text = buildString {
+                                    append(descriptor.type.displayLabel())
+                                    append(" · ")
+                                    append(descriptor.connectionMode.displayLabel())
+                                    implementor?.let {
+                                        append(" · ")
+                                        append(it)
+                                    }
+                                },
+                                color = SonicColors.textSecondary,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                val remaining = snapshot.descriptors.size - MAX_VISIBLE_EFFECT_DESCRIPTORS
+                if (remaining > 0) {
                     Text(
-                        text = "${snapshot.descriptors.size} descriptor(s) reported by Android",
+                        text = "And $remaining more effect descriptor(s).",
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.labelSmall
                     )
-                    Text(
-                        text = "REPORTED EFFECTS",
-                        color = SonicColors.turquoise,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    snapshot.descriptors.take(MAX_VISIBLE_EFFECT_DESCRIPTORS)
-                        .forEachIndexed { index, descriptor ->
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = descriptor.name.ifBlank { "Unnamed effect ${index + 1}" },
-                                    color = SonicColors.textPrimary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                val implementor = descriptor.implementor
-                                    .takeIf(String::isNotBlank)
-                                Text(
-                                    text = buildString {
-                                        append(descriptor.type.displayLabel())
-                                        append(" · ")
-                                        append(descriptor.connectionMode.displayLabel())
-                                        implementor?.let {
-                                            append(" · ")
-                                            append(it)
-                                        }
-                                    },
-                                    color = SonicColors.textSecondary,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        }
-                    val remaining = snapshot.descriptors.size - MAX_VISIBLE_EFFECT_DESCRIPTORS
-                    if (remaining > 0) {
-                        Text(
-                            text = "And $remaining more effect descriptor(s).",
-                            color = SonicColors.textSecondary,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
                 }
             }
-            Text(
-                text = "Read-only check: a descriptor does not prove that Outer Sonic can attach to another app's audio session or process Spotify, YouTube, or other third-party playback. Cross-app DSP is not active.",
-                color = SonicColors.textSecondary,
-                style = MaterialTheme.typography.labelSmall
+        }
+        Text(
+            text = "Read-only check: a descriptor does not prove that Outer Sonic can attach to another app's audio session or process Spotify, YouTube, or other third-party playback. Cross-app DSP is not active.",
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.labelSmall
+        )
+        Button(
+            onClick = onRefresh,
+            enabled = !isRefreshing,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = SonicColors.electricCyan,
+                contentColor = SonicColors.background
             )
-            Button(
-                onClick = onRefresh,
-                enabled = !isRefreshing,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = SonicColors.electricCyan,
-                    contentColor = SonicColors.background
-                )
-            ) {
-                Text(
-                    text = if (isRefreshing) "Scanning…" else "Refresh effect inventory",
-                    fontWeight = FontWeight.Bold
-                )
-            }
+        ) {
+            Text(
+                text = if (isRefreshing) "Scanning…" else "Refresh effect inventory",
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
