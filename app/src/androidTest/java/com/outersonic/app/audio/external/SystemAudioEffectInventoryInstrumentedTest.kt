@@ -15,78 +15,79 @@ class SystemAudioEffectInventoryInstrumentedTest {
     fun mapsAllPublicAndroidAudioEffectTypeUuids() {
         val dynamicsProcessingType = AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING
         val hapticGeneratorType = AudioEffect.EFFECT_TYPE_HAPTIC_GENERATOR
+        fun map(type: java.util.UUID) = mapPlatformAudioEffectType(
+            type,
+            dynamicsProcessingType,
+            hapticGeneratorType
+        )
 
         assertEquals(
             PlatformAudioEffectType.ACOUSTIC_ECHO_CANCELLER,
-            mapPlatformAudioEffectType(AudioEffect.EFFECT_TYPE_AEC, dynamicsProcessingType, hapticGeneratorType)
+            map(AudioEffect.EFFECT_TYPE_AEC)
         )
         assertEquals(
             PlatformAudioEffectType.AUTOMATIC_GAIN_CONTROL,
-            mapPlatformAudioEffectType(AudioEffect.EFFECT_TYPE_AGC, dynamicsProcessingType, hapticGeneratorType)
+            map(AudioEffect.EFFECT_TYPE_AGC)
         )
         assertEquals(
             PlatformAudioEffectType.BASS_BOOST,
-            mapPlatformAudioEffectType(AudioEffect.EFFECT_TYPE_BASS_BOOST, dynamicsProcessingType, hapticGeneratorType)
+            map(AudioEffect.EFFECT_TYPE_BASS_BOOST)
         )
         assertEquals(
             PlatformAudioEffectType.ENVIRONMENTAL_REVERB,
-            mapPlatformAudioEffectType(AudioEffect.EFFECT_TYPE_ENV_REVERB, dynamicsProcessingType, hapticGeneratorType)
+            map(AudioEffect.EFFECT_TYPE_ENV_REVERB)
         )
         assertEquals(
             PlatformAudioEffectType.EQUALIZER,
-            mapPlatformAudioEffectType(AudioEffect.EFFECT_TYPE_EQUALIZER, dynamicsProcessingType, hapticGeneratorType)
+            map(AudioEffect.EFFECT_TYPE_EQUALIZER)
         )
         assertEquals(
             PlatformAudioEffectType.NOISE_SUPPRESSOR,
-            mapPlatformAudioEffectType(AudioEffect.EFFECT_TYPE_NS, dynamicsProcessingType, hapticGeneratorType)
+            map(AudioEffect.EFFECT_TYPE_NS)
         )
         assertEquals(
             PlatformAudioEffectType.PRESET_REVERB,
-            mapPlatformAudioEffectType(AudioEffect.EFFECT_TYPE_PRESET_REVERB, dynamicsProcessingType, hapticGeneratorType)
+            map(AudioEffect.EFFECT_TYPE_PRESET_REVERB)
         )
         assertEquals(
             PlatformAudioEffectType.VIRTUALIZER,
-            mapPlatformAudioEffectType(AudioEffect.EFFECT_TYPE_VIRTUALIZER, dynamicsProcessingType, hapticGeneratorType)
+            map(AudioEffect.EFFECT_TYPE_VIRTUALIZER)
         )
         assertEquals(
             PlatformAudioEffectType.DYNAMICS_PROCESSING,
-            mapPlatformAudioEffectType(AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING, dynamicsProcessingType, hapticGeneratorType)
+            map(AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING)
         )
         assertEquals(
             PlatformAudioEffectType.LOUDNESS_ENHANCER,
-            mapPlatformAudioEffectType(AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER, dynamicsProcessingType, hapticGeneratorType)
+            map(AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER)
         )
         assertEquals(
             PlatformAudioEffectType.HAPTIC_GENERATOR,
-            mapPlatformAudioEffectType(AudioEffect.EFFECT_TYPE_HAPTIC_GENERATOR, dynamicsProcessingType, hapticGeneratorType)
+            map(AudioEffect.EFFECT_TYPE_HAPTIC_GENERATOR)
         )
     }
 
     @Test
     fun versionedEffectTypesRemainOtherWhenTheirUuidIsNotAvailable() {
+        fun mapWithoutVersionedTypes(type: java.util.UUID) =
+            mapPlatformAudioEffectType(type, dynamicsProcessingType = null, hapticGeneratorType = null)
+        fun mapWithDynamicsOnly(type: java.util.UUID) = mapPlatformAudioEffectType(
+            type,
+            dynamicsProcessingType = AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING,
+            hapticGeneratorType = null
+        )
+
         assertEquals(
             PlatformAudioEffectType.OTHER,
-            mapPlatformAudioEffectType(
-                AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING,
-                dynamicsProcessingType = null,
-                hapticGeneratorType = null
-            )
+            mapWithoutVersionedTypes(AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING)
         )
         assertEquals(
             PlatformAudioEffectType.OTHER,
-            mapPlatformAudioEffectType(
-                AudioEffect.EFFECT_TYPE_HAPTIC_GENERATOR,
-                dynamicsProcessingType = AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING,
-                hapticGeneratorType = null
-            )
+            mapWithDynamicsOnly(AudioEffect.EFFECT_TYPE_HAPTIC_GENERATOR)
         )
         assertEquals(
             PlatformAudioEffectType.DYNAMICS_PROCESSING,
-            mapPlatformAudioEffectType(
-                AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING,
-                dynamicsProcessingType = AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING,
-                hapticGeneratorType = null
-            )
+            mapWithDynamicsOnly(AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING)
         )
     }
 

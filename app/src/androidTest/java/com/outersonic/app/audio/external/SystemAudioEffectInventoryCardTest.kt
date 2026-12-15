@@ -61,6 +61,49 @@ class SystemAudioEffectInventoryCardTest {
     }
 
     @Test
+    fun displaysAdditionalStandardAndroidEffectCategories() {
+        val types = listOf(
+            PlatformAudioEffectType.ACOUSTIC_ECHO_CANCELLER,
+            PlatformAudioEffectType.AUTOMATIC_GAIN_CONTROL,
+            PlatformAudioEffectType.ENVIRONMENTAL_REVERB,
+            PlatformAudioEffectType.NOISE_SUPPRESSOR,
+            PlatformAudioEffectType.PRESET_REVERB,
+            PlatformAudioEffectType.HAPTIC_GENERATOR
+        )
+        composeRule.setContent {
+            MaterialTheme {
+                SystemAudioEffectInventoryCard(
+                    inventory = SystemAudioEffectInventory.fromDescriptors(
+                        types.mapIndexed { index, type ->
+                            PlatformAudioEffectDescriptor(
+                                type = type,
+                                typeUuid = "type-$index",
+                                implementationUuid = "implementation-$index",
+                                connectionMode = PlatformAudioEffectConnectionMode.INSERT,
+                                name = "Effect $index",
+                                implementor = "Test vendor"
+                            )
+                        }
+                    ),
+                    isRefreshing = false,
+                    onRefresh = {}
+                )
+            }
+        }
+
+        listOf(
+            "Acoustic Echo Canceller · Insert · Test vendor",
+            "Automatic Gain Control · Insert · Test vendor",
+            "Environmental Reverb · Insert · Test vendor",
+            "Noise Suppressor · Insert · Test vendor",
+            "Preset Reverb · Insert · Test vendor",
+            "Haptic Generator · Insert · Test vendor"
+        ).forEach { label ->
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun displaysKnownPreAndPostProcessingConnectionModes() {
         composeRule.setContent {
             MaterialTheme {
