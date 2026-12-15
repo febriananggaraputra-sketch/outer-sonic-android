@@ -21,11 +21,17 @@ import com.outersonic.app.ui.theme.SonicColors
 private const val MAX_VISIBLE_EFFECT_DESCRIPTORS = 6
 
 private fun PlatformAudioEffectType.displayLabel(): String = when (this) {
-    PlatformAudioEffectType.EQUALIZER -> "Equalizer"
+    PlatformAudioEffectType.ACOUSTIC_ECHO_CANCELLER -> "Acoustic Echo Canceller"
+    PlatformAudioEffectType.AUTOMATIC_GAIN_CONTROL -> "Automatic Gain Control"
     PlatformAudioEffectType.BASS_BOOST -> "Bass Boost"
+    PlatformAudioEffectType.ENVIRONMENTAL_REVERB -> "Environmental Reverb"
+    PlatformAudioEffectType.EQUALIZER -> "Equalizer"
+    PlatformAudioEffectType.NOISE_SUPPRESSOR -> "Noise Suppressor"
+    PlatformAudioEffectType.PRESET_REVERB -> "Preset Reverb"
     PlatformAudioEffectType.VIRTUALIZER -> "Virtualizer"
     PlatformAudioEffectType.DYNAMICS_PROCESSING -> "Dynamics Processing"
     PlatformAudioEffectType.LOUDNESS_ENHANCER -> "Loudness Enhancer"
+    PlatformAudioEffectType.HAPTIC_GENERATOR -> "Haptic Generator"
     PlatformAudioEffectType.OTHER -> "Other Effect"
 }
 

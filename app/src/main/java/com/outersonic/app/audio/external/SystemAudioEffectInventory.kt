@@ -1,18 +1,59 @@
 package com.outersonic.app.audio.external
 
 import android.media.audiofx.AudioEffect
+import java.util.UUID
 
 /**
  * Classifies an effect advertised by Android. This is an inventory record only:
  * it does not create, attach, enable, or modify an AudioEffect instance.
  */
 enum class PlatformAudioEffectType {
-    EQUALIZER,
+    ACOUSTIC_ECHO_CANCELLER,
+    AUTOMATIC_GAIN_CONTROL,
     BASS_BOOST,
+    ENVIRONMENTAL_REVERB,
+    EQUALIZER,
+    NOISE_SUPPRESSOR,
+    PRESET_REVERB,
     VIRTUALIZER,
     DYNAMICS_PROCESSING,
     LOUDNESS_ENHANCER,
+    HAPTIC_GENERATOR,
     OTHER
+}
+
+/**
+ * Maps standard Android effect type UUIDs. Versioned types are supplied only when
+ * the running Android API level exposes the corresponding public UUID constant.
+ */
+internal fun mapPlatformAudioEffectType(
+    type: UUID,
+    dynamicsProcessingType: UUID?,
+    hapticGeneratorType: UUID?
+): PlatformAudioEffectType = when {
+    type == AudioEffect.EFFECT_TYPE_AEC ->
+        PlatformAudioEffectType.ACOUSTIC_ECHO_CANCELLER
+    type == AudioEffect.EFFECT_TYPE_AGC ->
+        PlatformAudioEffectType.AUTOMATIC_GAIN_CONTROL
+    type == AudioEffect.EFFECT_TYPE_BASS_BOOST ->
+        PlatformAudioEffectType.BASS_BOOST
+    type == AudioEffect.EFFECT_TYPE_ENV_REVERB ->
+        PlatformAudioEffectType.ENVIRONMENTAL_REVERB
+    type == AudioEffect.EFFECT_TYPE_EQUALIZER ->
+        PlatformAudioEffectType.EQUALIZER
+    type == AudioEffect.EFFECT_TYPE_NS ->
+        PlatformAudioEffectType.NOISE_SUPPRESSOR
+    type == AudioEffect.EFFECT_TYPE_PRESET_REVERB ->
+        PlatformAudioEffectType.PRESET_REVERB
+    type == AudioEffect.EFFECT_TYPE_VIRTUALIZER ->
+        PlatformAudioEffectType.VIRTUALIZER
+    dynamicsProcessingType != null && type == dynamicsProcessingType ->
+        PlatformAudioEffectType.DYNAMICS_PROCESSING
+    type == AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER ->
+        PlatformAudioEffectType.LOUDNESS_ENHANCER
+    hapticGeneratorType != null && type == hapticGeneratorType ->
+        PlatformAudioEffectType.HAPTIC_GENERATOR
+    else -> PlatformAudioEffectType.OTHER
 }
 
 enum class PlatformAudioEffectConnectionMode {
@@ -115,21 +156,23 @@ class SystemAudioEffectInventoryReader {
         descriptor: AudioEffect.Descriptor
     ): PlatformAudioEffectDescriptor {
         val typeUuid = descriptor.type.toString()
-        val type = when {
-            descriptor.type == AudioEffect.EFFECT_TYPE_EQUALIZER ->
-                PlatformAudioEffectType.EQUALIZER
-            descriptor.type == AudioEffect.EFFECT_TYPE_BASS_BOOST ->
-                PlatformAudioEffectType.BASS_BOOST
-            descriptor.type == AudioEffect.EFFECT_TYPE_VIRTUALIZER ->
-                PlatformAudioEffectType.VIRTUALIZER
-            // DynamicsProcessing was added in API 28; minSdk remains API 26.
-            android.os.Build.VERSION.SDK_INT >= 28 &&
-                descriptor.type == AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING ->
-                PlatformAudioEffectType.DYNAMICS_PROCESSING
-            descriptor.type == AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER ->
-                PlatformAudioEffectType.LOUDNESS_ENHANCER
-            else -> PlatformAudioEffectType.OTHER
+        // API 28 introduced DynamicsProcessing; API 31 introduced Haptic Generator.
+        // Keep version-specific field access inside direct SDK guards for older devices.
+        val dynamicsProcessingType = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING
+        } else {
+            null
         }
+        val hapticGeneratorType = if (android.os.Build.VERSION.SDK_INT >= 31) {
+            AudioEffect.EFFECT_TYPE_HAPTIC_GENERATOR
+        } else {
+            null
+        }
+        val type = mapPlatformAudioEffectType(
+            type = descriptor.type,
+            dynamicsProcessingType = dynamicsProcessingType,
+            hapticGeneratorType = hapticGeneratorType
+        )
         val connectionMode =
             PlatformAudioEffectConnectionMode.fromPlatformValue(descriptor.connectMode)
 
