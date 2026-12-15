@@ -1556,7 +1556,7 @@ private fun PresetLibraryCard(
             )
 
             Text(
-                "These are original candidate EQ recipes, not measured headphone corrections. Premium cards are locked previews: billing and purchase/unlock are not available in this build. Planned spatial and volume-aware recipes cannot be applied.",
+                "These are original candidate EQ recipes, not measured headphone corrections. Free presets in this screen affect only audio played by Outer Sonic's Internal Player. Spotify, YouTube, and other apps are not processed by this build; cross-app System Audio FX is still under development. Premium cards are locked previews because billing and purchase/unlock are not available. Planned spatial and volume-aware recipes cannot be applied.",
                 color = SonicColors.textSecondary,
                 style = MaterialTheme.typography.labelSmall
             )

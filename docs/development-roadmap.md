@@ -65,6 +65,9 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 ## Stage 5 — Adaptive Integration
 
+**Physical smoke-test report — 15 December 2026:** On the CI #141 debug build (commit `9773d834fdf30d94e0f74f96cd50686ee6fac256`), the user reports that the Free preset/internal-player features they tried worked, but Spotify and YouTube streaming showed no audible change. This is consistent with the current architecture: the Media3 PCM processor is installed in Outer Sonic's own Internal Player sink, while no production cross-app effect receiver/adapter is active. This is a one-device observation; handset model, Android build, and output route were not recorded, so it must not be generalized to every OEM or route. Detailed evidence and boundaries: [external audio user smoke test](measurements/external-audio-user-smoke-test.md).
+
+
 **Progress update — 15 December 2026:** Device Center now exposes a user-triggered, read-only Android audio-effect inventory. The UI distinguishes an advertised insert-Equalizer descriptor from an empty or unavailable inventory, lists up to six reported effect names/types/connection modes/implementors, and explicitly states that descriptor discovery is not session access or proof of third-party signal processing. Six dedicated Compose UI scenarios passed in CI #133 on an API 35 emulator. This is a discovery/status slice only; no effect is instantiated, attached, enabled, or modified, and cross-app DSP remains unimplemented.
 
 **CI verification — 15 December 2026:** CI #136 validated the Compose matcher repair. The XML reports contain 124 JVM unit tests and 15 API 35 emulator instrumentation tests, with zero failures, errors, or skips. This is emulator evidence only; physical audio routing and listening remain outstanding.
