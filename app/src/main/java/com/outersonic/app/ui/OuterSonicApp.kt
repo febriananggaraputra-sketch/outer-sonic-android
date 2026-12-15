@@ -34,6 +34,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,8 +47,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import com.outersonic.app.R
+import com.outersonic.app.audio.external.SystemAudioEffectInventory
+import com.outersonic.app.audio.external.SystemAudioEffectInventoryCard
+import com.outersonic.app.audio.external.SystemAudioEffectInventoryReader
 import com.outersonic.app.device.AndroidOutputDeviceReader
 import com.outersonic.app.device.OutputDevice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.outersonic.app.feature.player.InternalPlayerScreen
 import com.outersonic.app.ui.theme.SonicColors
 
@@ -62,14 +69,36 @@ private enum class AppTab {
 fun OuterSonicApp() {
     val context = LocalContext.current
     val deviceReader = remember(context) { AndroidOutputDeviceReader(context) }
+    val systemEffectInventoryReader = remember(context) {
+        SystemAudioEffectInventoryReader()
+    }
+    val coroutineScope = rememberCoroutineScope()
 
     var outputs by remember(deviceReader) {
         mutableStateOf(deviceReader.readAvailableOutputs())
     }
+    var systemEffectInventory by remember {
+        mutableStateOf<SystemAudioEffectInventory?>(null)
+    }
+    var isRefreshingSystemEffectInventory by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(AppTab.HOME) }
 
     fun refreshOutputs() {
         outputs = deviceReader.readAvailableOutputs()
+    }
+
+    fun refreshSystemEffectInventory() {
+        if (isRefreshingSystemEffectInventory) return
+        coroutineScope.launch {
+            isRefreshingSystemEffectInventory = true
+            try {
+                systemEffectInventory = withContext(Dispatchers.IO) {
+                    systemEffectInventoryReader.read()
+                }
+            } finally {
+                isRefreshingSystemEffectInventory = false
+            }
+        }
     }
 
     DisposableEffect(deviceReader) {
@@ -86,7 +115,10 @@ fun OuterSonicApp() {
                 selectedTab = selectedTab,
                 onSelect = { tab ->
                     selectedTab = tab
-                    if (tab == AppTab.DEVICES) refreshOutputs()
+                    if (tab == AppTab.DEVICES) {
+                        refreshOutputs()
+                        refreshSystemEffectInventory()
+                    }
                 }
             )
         }
@@ -97,6 +129,7 @@ fun OuterSonicApp() {
                 onOpenPlayer = { selectedTab = AppTab.PLAYER },
                 onOpenDevices = {
                     refreshOutputs()
+                    refreshSystemEffectInventory()
                     selectedTab = AppTab.DEVICES
                 },
                 modifier = Modifier
@@ -115,6 +148,9 @@ fun OuterSonicApp() {
             AppTab.DEVICES -> DeviceCenterScreen(
                 outputs = outputs,
                 onRefresh = ::refreshOutputs,
+                systemEffectInventory = systemEffectInventory,
+                isRefreshingSystemEffectInventory = isRefreshingSystemEffectInventory,
+                onRefreshSystemEffectInventory = ::refreshSystemEffectInventory,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -367,6 +403,9 @@ private fun FeatureStatusCard(
 private fun DeviceCenterScreen(
     outputs: List<OutputDevice>,
     onRefresh: () -> Unit,
+    systemEffectInventory: SystemAudioEffectInventory?,
+    isRefreshingSystemEffectInventory: Boolean,
+    onRefreshSystemEffectInventory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -431,8 +470,14 @@ private fun DeviceCenterScreen(
             }
         }
 
+        SystemAudioEffectInventoryCard(
+            inventory = systemEffectInventory,
+            isRefreshing = isRefreshingSystemEffectInventory,
+            onRefresh = onRefreshSystemEffectInventory
+        )
+
         Text(
-            text = "Bluetooth codec, active-route, and DSP compatibility checks are planned for later stages.",
+            text = "Bluetooth codec and physical route validation remain device-specific work. The system-effect inventory above is read-only and does not indicate that third-party audio is being processed.",
             color = SonicColors.textSecondary,
             style = MaterialTheme.typography.labelSmall
         )

@@ -1,0 +1,95 @@
+package com.outersonic.app.audio.external
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import org.junit.Rule
+import org.junit.Test
+
+class SystemAudioEffectInventoryCardTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun advertisedDescriptorIsNotPresentedAsActiveCrossAppProcessing() {
+        composeRule.setContent {
+            MaterialTheme {
+                SystemAudioEffectInventoryCard(
+                    inventory = SystemAudioEffectInventory.fromDescriptors(
+                        listOf(descriptor(PlatformAudioEffectType.EQUALIZER))
+                    ),
+                    isRefreshing = false,
+                    onRefresh = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("INSERT EQUALIZER ADVERTISED").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Read-only check: a descriptor does not prove that Outer Sonic can attach to another app's audio session or process Spotify, YouTube, or other third-party playback. Cross-app DSP is not active."
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun distinguishesNotCheckedAndUnavailableInventory() {
+        composeRule.setContent {
+            MaterialTheme {
+                SystemAudioEffectInventoryCard(
+                    inventory = null,
+                    isRefreshing = false,
+                    onRefresh = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("NOT CHECKED").assertIsDisplayed()
+
+        composeRule.setContent {
+            MaterialTheme {
+                SystemAudioEffectInventoryCard(
+                    inventory = SystemAudioEffectInventory.unavailable("SecurityException"),
+                    isRefreshing = false,
+                    onRefresh = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("UNAVAILABLE").assertIsDisplayed()
+    }
+
+    @Test
+    fun distinguishesEmptyInventoryFromMissingEqualizer() {
+        composeRule.setContent {
+            MaterialTheme {
+                SystemAudioEffectInventoryCard(
+                    inventory = SystemAudioEffectInventory.fromDescriptors(emptyList()),
+                    isRefreshing = false,
+                    onRefresh = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("NO EFFECTS REPORTED").assertIsDisplayed()
+
+        composeRule.setContent {
+            MaterialTheme {
+                SystemAudioEffectInventoryCard(
+                    inventory = SystemAudioEffectInventory.fromDescriptors(
+                        listOf(descriptor(PlatformAudioEffectType.BASS_BOOST))
+                    ),
+                    isRefreshing = false,
+                    onRefresh = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("NO INSERT EQUALIZER FOUND").assertIsDisplayed()
+    }
+
+    private fun descriptor(type: PlatformAudioEffectType) =
+        PlatformAudioEffectDescriptor(
+            type = type,
+            typeUuid = "test-type-uuid",
+            implementationUuid = "test-implementation-uuid",
+            connectionMode = PlatformAudioEffectConnectionMode.INSERT,
+            name = "Test effect",
+            implementor = "Test vendor"
+        )
+}
