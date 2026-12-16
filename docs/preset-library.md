@@ -23,6 +23,7 @@
 | deep-bass | Deep Bass | Bass | 4,3,2,0,-1,-1,0,0,0,-1 | Sub/low bass emphasis with restrained mids |
 | pop-energy | Pop Energy | Pop | 1,2,2,1,0,0,1,2,1,0 | Modern pop presence |
 | hip-hop-groove | Hip Hop Groove | Hip Hop | 1.5,2.2,1.5,-1,-0.5,0,0.8,1,0.4,0 | Punchy kick/bass and clear rap vocals with restrained treble |
+| karaoke-clean | Karaoke Clean | Karaoke | -2,-1,0,-1.5,-0.8,0.7,1.5,1.2,0.4,-0.5 | Backing-track playback clarity; no microphone processing |
 | rock-punch | Rock Punch | Rock | 3,2,1,-1,-1,0,2,2,1,0 | Kick and guitar presence |
 | jazz-warmth | Jazz Warmth | Jazz | 2,1,0,1,0,0,1,1,1,0 | Warm body with smooth detail |
 | classical-natural | Classical Natural | Classical | 1,1,0,0,0,-1,0,1,1,1 | Open orchestral balance |
@@ -38,6 +39,7 @@
 | studio-reference | Studio Reference | Reference | 0,0,0,0,0,0,0,0,0,0 | Preview; Graphic + Parametric EQ |
 | sub-bass-texture | Sub Bass Texture | Bass | 4,4,2,0,-1,-1,0,0,0,-1 | Preview |
 | hip-hop-studio-pro | Hip Hop Studio Pro | Hip Hop | 2.5,3,1.7,-1.4,-0.8,0.2,1.1,1.5,0.7,0.2 | Locked Premium preview; refined low-mid and vocal/snare balance |
+| karaoke-studio-pro | Karaoke Studio Pro | Karaoke | -2.5,-1.4,-0.2,-1.8,-1,0.9,1.8,1.4,0.3,-0.4 | Locked Premium preview; five-band PEQ for backing-track playback only |
 | electronic-impact | Electronic Impact | Electronic | 3,3,1,-1,-2,-1,1,2,2,1 | Preview |
 | cinematic-dialogue | Cinematic Dialogue | Cinema | -2,-1,-1,0,1,2,3,2,0,-1 | Preview |
 | orchestral-depth | Orchestral Depth | Orchestral | 2,1,0,-1,0,-1,1,2,1,2 | Preview |
@@ -49,6 +51,15 @@
 | cinema-spatial | Cinema Spatial | Cinema | -1,0,0,0,1,1,1,0,0,-1 | Planned; requires validated OS ULTRA renderer |
 | custom-signature | Custom Signature | Personal | User-defined | Personal-only; no baked curve; use the Personal Presets workflow |
 
+
+## Karaoke preset pair — backing-track playback only
+
+The Karaoke pair shapes the playback of a karaoke song or backing track inside Outer Sonic's Internal Player. It does **not** process a microphone input, remove lead vocals, add live reverb/echo, or provide vocal monitoring.
+
+- **Karaoke Clean · Free:** reduces low-frequency rumble and low-mid buildup while adding restrained 1–4 kHz presence. It uses the 10-band graphic EQ with automatic headroom and the existing sample-peak limiter.
+- **Karaoke Studio Pro · Premium:** adds five mild PEQ contours to the graphic curve: a 72 Hz low-shelf cut (-0.5 dB), 280 Hz body cut (-0.6 dB), 1.8 kHz and 3.2 kHz presence lifts (+0.4/+0.5 dB), and a 9.5 kHz high-shelf trim (-0.3 dB). The combined response is included in automatic headroom.
+- Premium remains a locked production preview. The explicit Debug QA path may audition it for engineering validation only.
+- Both curves are candidate recipes, not measured vocal microphones, room correction, or claims that the track's original vocals are removed.
 
 ## Hip Hop preset pair — Dr. Dre-inspired mixing principles
 
@@ -62,7 +73,7 @@ These original Outer Sonic recipes take inspiration from broad hip-hop mixing pr
 
 ## Hybrid signature design — planned, not yet wired into the app catalogue
 
-This is the approved product direction for the next original preset iteration. The live Kotlin catalogue now contains 13 Free and 13 Premium entries, including the Hip Hop pair described above; the two hybrid recipes below remain design candidates only until source code, bounds tests, DSP response measurements and physical listening validation are complete.
+This is the approved product direction for the next original preset iteration. The live Kotlin catalogue now contains 14 Free and 14 Premium entries, including the Hip Hop pair described above; the two hybrid recipes below remain design candidates only until source code, bounds tests, DSP response measurements and physical listening validation are complete.
 
 | Tier / candidate | 31 | 62 | 125 | 250 | 500 | 1k | 2k | 4k | 8k | 16k |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
