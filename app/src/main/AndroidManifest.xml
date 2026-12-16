@@ -17,6 +17,7 @@
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -64,7 +65,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Maintains the user's explicitly enabled External Audio status service and notification-shade controls; it does not capture or play third-party media." />
+                android:value="Maintains the user's explicitly enabled Android external output equalizer and notification-shade controls; it does not capture or play third-party media." />
         </service>
     </application>
 </manifest>

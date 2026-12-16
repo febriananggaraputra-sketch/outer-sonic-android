@@ -33,10 +33,11 @@ data class ExternalAudioStatusSnapshot(
     val mediaAppLabel: String? = null,
     val mediaAppPackage: String? = null,
     val playbackState: ExternalMediaPlaybackState = ExternalMediaPlaybackState.UNKNOWN,
-    val internalPlayerActive: Boolean = false
+    val internalPlayerActive: Boolean = false,
+    val globalOutputEqualizer: LegacyGlobalEqualizerSnapshot = LegacyGlobalEqualizerSnapshot()
 ) {
     val processingPathVerified: Boolean = false
-    val processingStatus: String = "External DSP adapter is not attached; signal path not verified."
+    val processingStatus: String = "External DSP signal path is not independently verified."
 }
 
 internal fun mapExternalPlaybackState(state: Int?): ExternalMediaPlaybackState = when (state) {
@@ -52,10 +53,7 @@ internal fun mapExternalPlaybackState(state: Int?): ExternalMediaPlaybackState =
     else -> ExternalMediaPlaybackState.UNKNOWN
 }
 
-/**
- * Android returns active media controllers in priority order. Prefer the first
- * playing/buffering/connecting source, then retain the first paused/known session.
- */
+/** Prefer first active media session, then first known paused session. */
 internal fun selectPrimaryExternalMediaSession(
     sessions: List<ExternalMediaSessionSnapshot>
 ): ExternalMediaSessionSnapshot? = sessions.firstOrNull { it.isActive } ?: sessions.firstOrNull()
@@ -75,6 +73,10 @@ object ExternalAudioStatusHub {
 
     fun setServiceState(running: Boolean, bypassed: Boolean) {
         publish(current.copy(serviceRunning = running, bypassed = if (running) bypassed else false))
+    }
+
+    fun setGlobalOutputEqualizer(snapshot: LegacyGlobalEqualizerSnapshot) {
+        publish(current.copy(globalOutputEqualizer = snapshot))
     }
 
     fun setMediaListenerState(accessGranted: Boolean, connected: Boolean) {
@@ -110,8 +112,6 @@ object ExternalAudioStatusHub {
 
     private fun publish(next: ExternalAudioStatusSnapshot) {
         current = next
-        listeners.forEach { listener ->
-            runCatching { listener(next) }
-        }
+        listeners.forEach { listener -> runCatching { listener(next) } }
     }
 }

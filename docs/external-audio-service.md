@@ -1,6 +1,6 @@
 # Outer Sonic — External Audio Service and Notification Controls
 
-**Status:** user-started status foreground service, notification-shade controls, and optional media-session detection implemented; CI #157 passed 149 JVM tests and 24 API 35 emulator tests; no external DSP attached
+**Status:** user-started foreground service, notification-shade controls and optional media-session detection implemented. An opt-in, deprecated Android global output-mix Equalizer experiment is now under validation; third-party signal-path processing remains unverified.
 **Roadmap:** Stage 5 — Adaptive Integration  
 **Tracking:** [Issue #8 — System Audio FX](https://github.com/0utershouse-id/outer-sonic-android/issues/8), [Issue #7 — Professional UI](https://github.com/0utershouse-id/outer-sonic-android/issues/7), [Active Media App Status](active-media-app-status.md)
 
@@ -173,3 +173,21 @@ Before production release:
 - Device/app/route compatibility matrix must distinguish Verified, Unsupported, Not tested, and Unknown.
 
 **Current implementation state (16 December 2026):** commits 6645b8a through 96b172e add a dedicated user-started ExternalAudioEffectService, Home status/control card, ongoing notification with Bypass/Resume and Turn Off actions, and optional NotificationListenerService / MediaSessionManager source-app detection. The service does not instantiate an external AudioEffect, so Spotify, YouTube and other third-party audio are not processed. CI #157 on commit 96b172e passed Android lint/build tasks, 89 Audio Engine JVM tests, 60 app JVM tests, 24 API 35 emulator instrumentation tests, debug APK assembly, benchmark APK assembly, and artifact uploads (173 automated tests total, zero failures/errors/skips). This is emulator/build evidence only, not external signal-path or physical-route proof. The current hardening change excludes Outer Sonic's own media session from the external-source label, clears media state and registrations on listener destruction, and gates service start on app notification availability plus the dedicated notification channel. These changes await the CI run triggered by this commit. The specialUse FGS declaration remains a development candidate pending Google Play policy approval.
+
+
+## 11. Experimental Global Output Equalizer — 16 December 2026
+
+An opt-in compatibility experiment now uses the public Android `Equalizer(0, 0)` API on output-mix session 0. Android deprecates insert effects on this session; OEM/firmware implementations may refuse control or route streams around it. This is a best-effort legacy compatibility path, not universal app-session access.
+
+The experiment:
+- Starts only after the user presses **Try Experimental Global Output EQ**.
+- Queries the native band count, center frequencies, millibel level range and control ownership at runtime.
+- Maps the ten-point Outer Sonic Free preset curve to native bands using log-frequency interpolation.
+- Applies a relative downward offset when the preset includes positive gains. This is not a measured preamp or true headroom guarantee.
+- Saves the original native band levels and enabled state; Bypass and Turn Off restore these values when Outer Sonic still owns control.
+- Observes native control loss and does not fight OEM/system effects or other equalizers.
+- Keeps the notification and UI at **Signal path: Not verified** until independent physical A/B evidence exists for a particular device/app/route.
+
+**Important:** Global Output may also affect eligible Internal Player and system audio. Do not use it while evaluating Internal Player DSP. Direct/offloaded paths and some Bluetooth/USB output implementations may not pass through the legacy global effect.
+
+Validation still required: same-volume Spotify and YouTube A/B comparisons with Global EQ enabled versus bypassed, first on the built-in speaker and then Bluetooth/TWS including AirPods Pro. Record handset model, Android build, app version and route. Emulator acquisition/readback tests cannot prove that a real third-party stream is processed.

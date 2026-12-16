@@ -16,9 +16,11 @@ class ExternalAudioControlCardInstrumentedTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun homeShowsServiceAndTruthfulProcessingBoundary() {
+    fun homeShowsGlobalOutputExperimentAndTruthfulProcessingBoundary() {
         composeRule.onNodeWithText("EXTERNAL AUDIO CONTROL").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Signal path: Not verified").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Start status service").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Try Experimental Global Output EQ").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Test preset: Balanced Daily").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Start status service only").performScrollTo().assertIsDisplayed()
     }
 }
