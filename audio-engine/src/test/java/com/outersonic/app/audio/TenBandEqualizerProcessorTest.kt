@@ -405,9 +405,17 @@ class TenBandEqualizerProcessorTest {
         assertTrue(!EqualizerPreset.HIP_HOP_STUDIO_PRO.isSelectable)
         assertEquals(PresetAvailability.AVAILABLE, EqualizerPreset.HIP_HOP_STUDIO_PRO.availability)
         assertTrue(EqualizerPreset.HIP_HOP_GROOVE.gainsDb != EqualizerPreset.HIP_HOP_STUDIO_PRO.gainsDb)
+        assertTrue(EqualizerPreset.HIP_HOP_GROOVE.parametricFilters.none { it.enabled })
+        assertEquals(
+            TenBandEqualizerProcessor.PARAMETRIC_BAND_COUNT,
+            EqualizerPreset.HIP_HOP_STUDIO_PRO.parametricFilters.size
+        )
+        assertTrue(EqualizerPreset.HIP_HOP_STUDIO_PRO.parametricFilters.all { it.enabled })
 
         EqualizerPreset.entries.forEach { preset ->
             assertEquals(TenBandEqualizerProcessor.BAND_COUNT, preset.gainsDb.size)
+            assertEquals(TenBandEqualizerProcessor.PARAMETRIC_BAND_COUNT, preset.parametricFilters.size)
+            assertTrue(preset.parametricFilters.all { it == it.sanitized() })
             assertTrue(preset.requiredModules.isNotEmpty())
             assertEquals(1, preset.version)
             assertTrue(
@@ -449,6 +457,29 @@ class TenBandEqualizerProcessorTest {
         assertEquals(0f, settings.bassDb)
         assertEquals(0f, settings.trebleDb)
         assertEquals(0f, settings.vocalDb)
+    }
+
+    @Test
+    fun applyingHipHopStudioProCandidatePreservesFiveBandPeqAndAutomaticHeadroom() {
+        val preset = EqualizerPreset.HIP_HOP_STUDIO_PRO
+        val processor = TenBandEqualizerProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.applySettingsSnapshot(
+            TenBandEqualizerProcessor.Settings(
+                enabled = true,
+                gainsDb = preset.gainsDb,
+                autoHeadroomEnabled = true,
+                parametricFilters = preset.parametricFilters
+            )
+        )
+
+        val settings = processor.snapshot()
+        assertEquals(preset.gainsDb, settings.gainsDb)
+        assertEquals(preset.parametricFilters, settings.parametricFilters)
+        assertTrue(settings.autoHeadroomEnabled)
+        assertTrue("Premium combined EQ should request finite negative headroom", processor.autoHeadroomDb.isFinite())
+        assertTrue("Premium combined EQ should reserve headroom for its boosts", processor.autoHeadroomDb < 0f)
     }
 
     @Test

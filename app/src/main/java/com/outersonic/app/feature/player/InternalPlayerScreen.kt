@@ -344,7 +344,7 @@ fun InternalPlayerScreen(
         if (preset.isSelectable) {
             processor.applyPreset(preset)
         } else {
-            // Debug-only QA path: audition the 10-band candidate without changing
+            // Debug-only QA path: audition the full EQ candidate without changing
             // the engine's production Premium entitlement guard.
             val defaults = processor.snapshot()
             processor.applySettingsSnapshot(
@@ -356,7 +356,7 @@ fun InternalPlayerScreen(
                     vocalDb = 0f,
                     preampDb = 0f,
                     autoHeadroomEnabled = true,
-                    parametricFilters = ParametricEqDefaults.create()
+                    parametricFilters = preset.parametricFilters
                 )
             )
         }

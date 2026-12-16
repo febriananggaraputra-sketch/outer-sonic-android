@@ -54,7 +54,8 @@ enum class EqualizerPreset(
     val availability: PresetAvailability = PresetAvailability.AVAILABLE,
     val requiredModules: Set<String> = setOf("graphic-eq"),
     val version: Int = 1,
-    val validationStatus: PresetValidationStatus = PresetValidationStatus.CANDIDATE_NOT_MEASURED
+    val validationStatus: PresetValidationStatus = PresetValidationStatus.CANDIDATE_NOT_MEASURED,
+    val parametricFilters: List<ParametricEqBand> = ParametricEqDefaults.create()
 ) {
     FLAT_REFERENCE(
         "flat-reference", "Flat Reference", "Exact neutral reset",
@@ -138,7 +139,29 @@ enum class EqualizerPreset(
         "hip-hop-studio-pro", "Hip Hop Studio Pro",
         "Fuller sub weight, cleaner low mids, and refined vocal/snare detail",
         listOf(2.5f, 3f, 1.7f, -1.4f, -0.8f, 0.2f, 1.1f, 1.5f, 0.7f, 0.2f),
-        PresetTier.PREMIUM, PresetCategory.HIP_HOP
+        PresetTier.PREMIUM, PresetCategory.HIP_HOP,
+        parametricFilters = listOf(
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.LOW_SHELF,
+                frequencyHz = 58f, q = 0.7f, gainDb = 0.5f
+            ),
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.PEAK,
+                frequencyHz = 180f, q = 0.9f, gainDb = -0.8f
+            ),
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.PEAK,
+                frequencyHz = 310f, q = 1.1f, gainDb = -0.6f
+            ),
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.PEAK,
+                frequencyHz = 2_400f, q = 0.9f, gainDb = 0.5f
+            ),
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.HIGH_SHELF,
+                frequencyHz = 10_000f, q = 0.7f, gainDb = -0.3f
+            )
+        )
     ),
     ELECTRONIC_IMPACT(
         "electronic-impact", "Electronic Impact", "Rhythm and transient presence",

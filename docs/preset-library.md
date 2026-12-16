@@ -55,9 +55,10 @@
 These original Outer Sonic recipes take inspiration from broad hip-hop mixing priorities associated with polished West Coast records: firm kick/sub-bass, controlled low-mid buildup, centered and intelligible rap vocals, snare presence, and smooth high frequencies. They are **not** Dr. Dre presets, replicas of any particular record, official manufacturer tuning, or an affiliation/endorsement.
 
 - **Hip Hop Groove · Free:** a moderate 31–125 Hz lift, restrained 250–500 Hz region, and a little 2–4 kHz presence. It uses the existing 10-band graphic EQ, automatic headroom and sample-peak limiter.
-- **Hip Hop Studio Pro · Premium:** a fuller low-bass foundation, a slightly deeper low-mid contour, and more refined vocal/snare presence. It is a distinct candidate curve, not simply a volume increase. It currently uses the same 10-band EQ processing path; no additional Premium-only DSP module is implied by this preset.
+- **Hip Hop Studio Pro · Premium:** a fuller low-bass foundation, controlled low-mid contour, and refined vocal/snare presence. In addition to its 10-band graphic-EQ curve, the QA candidate carries five PEQ filters: a subtle 58 Hz low shelf (+0.5 dB), 180 Hz and 310 Hz low-mid cuts (-0.8/-0.6 dB), a 2.4 kHz presence lift (+0.5 dB), and a gentle 10 kHz high-shelf trim (-0.3 dB). The combined graphic + parametric response is included in automatic headroom calculation.
 - In production builds the Premium entry remains a locked preview until a real entitlement/Billing path exists. The Debug-only QA switch can audition it for internal validation.
-- Both vectors remain **candidate · not measured**. Automatic headroom is retained; neither profile is a measured mastering chain or headphone calibration. Final release requires response/peak measurements and level-matched listening on physical speakers, headphones and Bluetooth routes.
+- The Free profile uses the 10-band graphic EQ; the Premium QA candidate adds five-band parametric shaping within the existing DSP engine. Both retain automatic headroom and the sample-peak limiter. Premium remains unavailable in production until verified Billing/entitlement support exists.
+- Both profiles remain **candidate · not measured**. Automatic headroom is retained; neither profile is a measured mastering chain or headphone calibration. Final release requires response/peak measurements and level-matched listening on physical speakers, headphones and Bluetooth routes.
 
 ## Hybrid signature design — planned, not yet wired into the app catalogue
 
