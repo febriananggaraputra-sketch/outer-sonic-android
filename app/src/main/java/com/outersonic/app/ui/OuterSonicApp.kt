@@ -234,6 +234,8 @@ private fun HomeScreen(
             onClick = onOpenDevices
         )
 
+        ExternalAudioControlCard()
+
         SectionHeading("PLATFORM STATUS")
         FeatureStatusCard(
             title = "Internal Player",
