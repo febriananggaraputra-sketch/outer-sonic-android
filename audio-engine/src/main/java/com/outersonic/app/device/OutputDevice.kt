@@ -1,5 +1,6 @@
 package com.outersonic.app.device
 
+import android.annotation.SuppressLint
 import android.media.AudioDeviceInfo
 
 /**
@@ -35,6 +36,18 @@ enum class OutputDeviceKind(
 }
 
 object OutputDeviceKindMapper {
+    fun toOutputDevice(device: AudioDeviceInfo): OutputDevice {
+        val kind = fromAndroidType(device.type)
+        val reportedName = device.productName.toString().trim()
+        return OutputDevice(
+            id = device.id,
+            name = reportedName.ifBlank { kind.title },
+            kind = kind,
+            androidType = device.type
+        )
+    }
+
+    @SuppressLint("NewApi")
     fun fromAndroidType(type: Int): OutputDeviceKind = when (type) {
         AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> OutputDeviceKind.PHONE_SPEAKER
         AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> OutputDeviceKind.PHONE_EARPIECE
@@ -43,10 +56,6 @@ object OutputDeviceKindMapper {
 
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
         AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> OutputDeviceKind.BLUETOOTH
-
-        AudioDeviceInfo.TYPE_BLE_HEADSET,
-        AudioDeviceInfo.TYPE_BLE_SPEAKER,
-        AudioDeviceInfo.TYPE_BLE_BROADCAST -> OutputDeviceKind.BLUETOOTH_LE
 
         AudioDeviceInfo.TYPE_USB_DEVICE,
         AudioDeviceInfo.TYPE_USB_HEADSET,
@@ -60,6 +69,12 @@ object OutputDeviceKindMapper {
 
         AudioDeviceInfo.TYPE_LINE_DIGITAL -> OutputDeviceKind.DIGITAL_LINE
         AudioDeviceInfo.TYPE_DOCK -> OutputDeviceKind.DOCK
+
+        // Compile-time integer constants; direct matching keeps this mapper deterministic in JVM tests.
+        AudioDeviceInfo.TYPE_BLE_HEADSET,
+        AudioDeviceInfo.TYPE_BLE_SPEAKER,
+        AudioDeviceInfo.TYPE_BLE_BROADCAST -> OutputDeviceKind.BLUETOOTH_LE
+
         else -> OutputDeviceKind.OTHER
     }
 }

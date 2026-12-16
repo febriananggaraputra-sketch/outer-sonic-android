@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Narrow visibility for the two platform audio-effect session actions.
+         This declaration exists only in the debug variant. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.CLOSE_AUDIO_EFFECT_CONTROL_SESSION" />
+        </intent>
+    </queries>
+
+    <application>
+        <!-- Diagnostic-only candidate. Disabled by default and never present in release. -->
+        <receiver
+            android:name=".audio.external.debug.AudioEffectControlSessionProbeReceiver"
+            android:enabled="false"
+            android:exported="true"
+            android:permission="android.permission.MODIFY_DEFAULT_AUDIO_EFFECTS">
+            <intent-filter android:priority="0">
+                <action android:name="android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION" />
+                <action android:name="android.media.action.CLOSE_AUDIO_EFFECT_CONTROL_SESSION" />
+            </intent-filter>
+        </receiver>
+        <!-- Private isolated-UID sender used only by debug emulator instrumentation. -->
+        <service
+            android:name=".audio.external.debug.AudioEffectForwardingTestSenderService"
+            android:enabled="true"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":audioEffectForwardingTestSender" />
+    </application>
+</manifest>

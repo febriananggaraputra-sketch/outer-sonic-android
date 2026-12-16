@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Outer Sonic</string>
+    <string name="media_listener_label">Outer Sonic active media detection</string>
+    <string name="external_audio_notification_title">Outer Sonic · External Audio</string>
+    <string name="external_audio_notification_channel">External Audio Controls</string>
+    <string name="external_audio_notification_channel_description">Status and direct controls for the user-enabled External Audio service.</string>
+    <string name="external_audio_waiting_for_media">Waiting for supported media</string>
+    <string name="external_audio_service_enabled">Service enabled</string>
+    <string name="external_audio_bypassed">Bypassed</string>
+    <string name="external_audio_signal_not_verified">DSP not attached · Signal path not verified</string>
+    <string name="external_audio_bypass">Bypass</string>
+    <string name="external_audio_resume">Resume</string>
+    <string name="external_audio_turn_off">Turn Off</string>
+    <string name="external_audio_enable_app_notifications">Enable Outer Sonic notifications and the External Audio Controls channel in Android Settings to show the service controls.</string>
+    <string name="external_audio_service_start_failed">Android could not start the external-audio status service.</string>
+    <string name="external_audio_notification_permission_required">Notification permission is required for notification-shade controls.</string>
 </resources>

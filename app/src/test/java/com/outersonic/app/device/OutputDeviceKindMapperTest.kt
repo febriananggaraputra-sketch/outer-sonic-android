@@ -1,9 +1,11 @@
 package com.outersonic.app.device
 
+import android.annotation.SuppressLint
 import android.media.AudioDeviceInfo
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+@SuppressLint("NewApi")
 class OutputDeviceKindMapperTest {
     @Test
     fun mapsBuiltInSpeaker() {
@@ -26,6 +28,14 @@ class OutputDeviceKindMapperTest {
         assertEquals(
             OutputDeviceKind.BLUETOOTH_LE,
             OutputDeviceKindMapper.fromAndroidType(AudioDeviceInfo.TYPE_BLE_HEADSET)
+        )
+    }
+
+    @Test
+    fun mapsBleBroadcast() {
+        assertEquals(
+            OutputDeviceKind.BLUETOOTH_LE,
+            OutputDeviceKindMapper.fromAndroidType(AudioDeviceInfo.TYPE_BLE_BROADCAST)
         )
     }
 

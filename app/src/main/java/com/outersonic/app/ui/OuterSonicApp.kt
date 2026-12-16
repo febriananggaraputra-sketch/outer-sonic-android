@@ -1,5 +1,7 @@
 package com.outersonic.app.ui
 
+import androidx.media3.common.util.UnstableApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,12 +16,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -29,51 +31,103 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.outersonic.app.R
+import com.outersonic.app.audio.external.SystemAudioEffectInventory
+import com.outersonic.app.audio.external.SystemAudioEffectInventoryCard
+import com.outersonic.app.audio.external.SystemAudioEffectInventoryReader
 import com.outersonic.app.device.AndroidOutputDeviceReader
 import com.outersonic.app.device.OutputDevice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.outersonic.app.feature.player.InternalPlayerScreen
 import com.outersonic.app.ui.theme.SonicColors
+import com.outersonic.app.ui.theme.SonicAnimatedSpectrum
+import com.outersonic.app.ui.theme.SonicFuturisticBackdrop
+import com.outersonic.app.ui.theme.SonicGlassPanel
+import com.outersonic.app.ui.theme.SonicPulseIndicator
+import com.outersonic.app.ui.theme.SonicSectionCaption
 
 private enum class AppTab {
     HOME,
+    PLAYER,
     DEVICES
 }
 
+@UnstableApi
 @Composable
 fun OuterSonicApp() {
     val context = LocalContext.current
     val deviceReader = remember(context) { AndroidOutputDeviceReader(context) }
+    val systemEffectInventoryReader = remember(context) {
+        SystemAudioEffectInventoryReader()
+    }
+    val coroutineScope = rememberCoroutineScope()
 
     var outputs by remember(deviceReader) {
         mutableStateOf(deviceReader.readAvailableOutputs())
     }
+    var systemEffectInventory by remember {
+        mutableStateOf<SystemAudioEffectInventory?>(null)
+    }
+    var isRefreshingSystemEffectInventory by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(AppTab.HOME) }
 
     fun refreshOutputs() {
         outputs = deviceReader.readAvailableOutputs()
     }
 
-    Scaffold(
-        containerColor = SonicColors.background,
+    fun refreshSystemEffectInventory() {
+        if (isRefreshingSystemEffectInventory) return
+        coroutineScope.launch {
+            isRefreshingSystemEffectInventory = true
+            try {
+                systemEffectInventory = withContext(Dispatchers.IO) {
+                    systemEffectInventoryReader.read()
+                }
+            } finally {
+                isRefreshingSystemEffectInventory = false
+            }
+        }
+    }
+
+    DisposableEffect(deviceReader) {
+        val observation = deviceReader.observeAvailableOutputs { latestOutputs ->
+            outputs = latestOutputs
+        }
+        onDispose { observation.close() }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        SonicFuturisticBackdrop()
+        Scaffold(
+        containerColor = Color.Transparent,
         bottomBar = {
             OuterSonicBottomBar(
                 selectedTab = selectedTab,
                 onSelect = { tab ->
                     selectedTab = tab
-                    if (tab == AppTab.DEVICES) refreshOutputs()
+                    if (tab == AppTab.DEVICES) {
+                        refreshOutputs()
+                        refreshSystemEffectInventory()
+                    }
                 }
             )
         }
@@ -81,10 +135,20 @@ fun OuterSonicApp() {
         when (selectedTab) {
             AppTab.HOME -> HomeScreen(
                 availableOutputCount = outputs.size,
+                onOpenPlayer = { selectedTab = AppTab.PLAYER },
                 onOpenDevices = {
                     refreshOutputs()
+                    refreshSystemEffectInventory()
                     selectedTab = AppTab.DEVICES
                 },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            )
+
+            AppTab.PLAYER -> InternalPlayerScreen(
+                outputs = outputs,
+                onRefreshOutputs = ::refreshOutputs,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -93,21 +157,22 @@ fun OuterSonicApp() {
             AppTab.DEVICES -> DeviceCenterScreen(
                 outputs = outputs,
                 onRefresh = ::refreshOutputs,
+                systemEffectInventory = systemEffectInventory,
+                isRefreshingSystemEffectInventory = isRefreshingSystemEffectInventory,
+                onRefreshSystemEffectInventory = ::refreshSystemEffectInventory,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             )
         }
-    }
-
-    LaunchedEffect(Unit) {
-        refreshOutputs()
+        }
     }
 }
 
 @Composable
 private fun HomeScreen(
     availableOutputCount: Int,
+    onOpenPlayer: () -> Unit,
     onOpenDevices: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -119,18 +184,49 @@ private fun HomeScreen(
     ) {
         BrandHeader()
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SonicGlassPanel {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                SonicSectionCaption("ADVANCED AUDIO EXPERIENCE")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SonicPulseIndicator()
+                    Text("INTERFACE ONLINE", color = SonicColors.turquoise, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             Text(
-                text = "Sound, shaped around you.",
+                text = "Your sound. Your signature.",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = SonicColors.textPrimary
             )
             Text(
-                text = "A smarter home for every listening setup.",
+                text = "A precision audio studio built around your listening setup.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = SonicColors.textSecondary
             )
+            SonicAnimatedSpectrum(
+                modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+                barCount = 28,
+                minHeight = 4,
+                maxHeight = 26
+            )
+        }
+
+        Button(
+            onClick = onOpenPlayer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = SonicColors.electricCyan,
+                contentColor = SonicColors.background
+            )
+        ) {
+            Text("Open Sound Studio", fontWeight = FontWeight.Bold)
         }
 
         DeviceSummaryCard(
@@ -138,25 +234,33 @@ private fun HomeScreen(
             onClick = onOpenDevices
         )
 
+        ExternalAudioControlCard()
+
         SectionHeading("PLATFORM STATUS")
         FeatureStatusCard(
             title = "Internal Player",
-            description = "Local audio, video, and compatible online playback.",
-            status = "NEXT STAGE"
+            description = "Local audio/video playback and compatible direct HTTPS streams are available.",
+            status = "PLAYER STAGE"
         )
         FeatureStatusCard(
             title = "Outer Sonic DSP",
-            description = "The processing engine is not enabled in this foundation build.",
-            status = "NOT ACTIVE"
+            description = "10-band EQ, Bass Booster, Vocal Enhancement, and Treble Enhancement are available in the Internal Player for supported PCM audio.",
+            status = "PLAYER DSP"
         )
         FeatureStatusCard(
             title = "AI Pickup",
-            description = "Device-aware recommendations will be added after verified profiles exist.",
-            status = "NOT ACTIVE"
+            description = "On-device recommendations and saved sound profiles are available in the Internal Player.",
+            status = "PLAYER TOOL"
+        )
+
+        FeatureStatusCard(
+            title = "OS ULTRA",
+            description = "Outer Sonic's stereo spatial enhancement. Current v1 is limited to supported stereo PCM16 playback in the Internal Player.",
+            status = "SPATIAL V1"
         )
 
         Text(
-            text = "Foundation build • Features are only marked active after implementation and verification.",
+            text = "DSP processing currently applies to supported PCM playback inside Outer Sonic. It does not yet enhance audio from other apps system-wide.",
             style = MaterialTheme.typography.labelSmall,
             color = SonicColors.textSecondary
         )
@@ -169,7 +273,13 @@ private fun BrandHeader() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        FrequencyAccent()
+        Image(
+            painter = painterResource(id = R.drawable.outer_sonic_logo),
+            contentDescription = "Outer Sonic logo",
+            modifier = Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+        )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = "OUTER SONIC",
@@ -179,17 +289,24 @@ private fun BrandHeader() {
                 letterSpacing = 2.1.sp
             )
             Text(
-                text = "ADVANCED AUDIO EXPERIENCE",
+                text = "SIGNATURE AUDIO CONTROL",
                 color = SonicColors.turquoise,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.4.sp
             )
         }
+        SonicAnimatedSpectrum(
+            modifier = Modifier.size(width = 58.dp, height = 24.dp),
+            barCount = 9,
+            minHeight = 4,
+            maxHeight = 21
+        )
         Spacer(modifier = Modifier.weight(1f))
         Surface(
-            color = SonicColors.surfaceElevated,
-            shape = RoundedCornerShape(50)
+            color = SonicColors.glassSurface.copy(alpha = 0.92f),
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(1.dp, SonicColors.glassBorder.copy(alpha = 0.62f))
         ) {
             Text(
                 text = "DEV",
@@ -198,30 +315,6 @@ private fun BrandHeader() {
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun FrequencyAccent() {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(SonicColors.surfaceElevated)
-            .padding(horizontal = 9.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        listOf(10.dp, 19.dp, 28.dp, 19.dp, 12.dp).forEachIndexed { index, height ->
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(height)
-                    .clip(CircleShape)
-                    .background(
-                        if (index == 2) SonicColors.ice else SonicColors.electricCyan
-                    )
             )
         }
     }
@@ -237,7 +330,7 @@ private fun DeviceSummaryCard(
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surfaceElevated)
+        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.84f))
     ) {
         Box(
             modifier = Modifier
@@ -304,40 +397,14 @@ private fun FeatureStatusCard(
     description: String,
     status: String
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surface)
-    ) {
-        Column(
-            modifier = Modifier.padding(17.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = title,
-                    modifier = Modifier.weight(1f),
-                    color = SonicColors.textPrimary,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = status,
-                    color = SonicColors.textSecondary,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
-                )
-            }
-            Text(
-                text = description,
-                color = SonicColors.textSecondary,
-                style = MaterialTheme.typography.bodySmall
-            )
+    SonicGlassPanel {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, modifier = Modifier.weight(1f), color = SonicColors.textPrimary,
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(status, color = SonicColors.turquoise, fontSize = 9.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
         }
+        Text(description, color = SonicColors.textSecondary, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -345,6 +412,9 @@ private fun FeatureStatusCard(
 private fun DeviceCenterScreen(
     outputs: List<OutputDevice>,
     onRefresh: () -> Unit,
+    systemEffectInventory: SystemAudioEffectInventory?,
+    isRefreshingSystemEffectInventory: Boolean,
+    onRefreshSystemEffectInventory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -354,7 +424,7 @@ private fun DeviceCenterScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         BrandHeader()
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        SonicGlassPanel {
             SectionHeading("DEVICE CENTER")
             Text(
                 text = "Audio outputs",
@@ -363,7 +433,7 @@ private fun DeviceCenterScreen(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "These are output endpoints currently reported by Android. Their presence does not confirm an active route or Outer Sonic audio processing.",
+                text = "This list updates automatically when Android reports an output device connected or disconnected. These endpoints do not confirm the active media route or Outer Sonic processing.",
                 color = SonicColors.textSecondary,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -384,14 +454,9 @@ private fun DeviceCenterScreen(
         }
 
         if (outputs.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = SonicColors.surface),
-                shape = RoundedCornerShape(18.dp)
-            ) {
+            SonicGlassPanel(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "Android did not report any output endpoints at this scan. Try refreshing the list.",
-                    modifier = Modifier.padding(18.dp),
                     color = SonicColors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -409,8 +474,14 @@ private fun DeviceCenterScreen(
             }
         }
 
+        SystemAudioEffectInventoryCard(
+            inventory = systemEffectInventory,
+            isRefreshing = isRefreshingSystemEffectInventory,
+            onRefresh = onRefreshSystemEffectInventory
+        )
+
         Text(
-            text = "Bluetooth codec, active-route, and DSP compatibility checks are planned for later stages.",
+            text = "Bluetooth codec and physical route validation remain device-specific work. The system-effect inventory above is read-only and does not indicate that third-party audio is being processed.",
             color = SonicColors.textSecondary,
             style = MaterialTheme.typography.labelSmall
         )
@@ -419,13 +490,9 @@ private fun DeviceCenterScreen(
 
 @Composable
 private fun OutputDeviceCard(device: OutputDevice) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(17.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.surface)
-    ) {
+    SonicGlassPanel(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(13.dp)
         ) {
@@ -476,8 +543,9 @@ private fun OuterSonicBottomBar(
     onSelect: (AppTab) -> Unit
 ) {
     Surface(
-        color = SonicColors.surface,
-        tonalElevation = 6.dp
+        color = SonicColors.glassSurface.copy(alpha = 0.96f),
+        tonalElevation = 8.dp,
+        border = BorderStroke(1.dp, SonicColors.glassBorder.copy(alpha = 0.72f))
     ) {
         Row(
             modifier = Modifier
@@ -491,6 +559,12 @@ private fun OuterSonicBottomBar(
                 selected = selectedTab == AppTab.HOME,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(AppTab.HOME) }
+            )
+            BottomBarItem(
+                label = "STUDIO",
+                selected = selectedTab == AppTab.PLAYER,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelect(AppTab.PLAYER) }
             )
             BottomBarItem(
                 label = "DEVICES",
