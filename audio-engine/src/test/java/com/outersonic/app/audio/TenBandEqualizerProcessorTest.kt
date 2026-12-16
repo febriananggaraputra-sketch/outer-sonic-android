@@ -394,11 +394,17 @@ class TenBandEqualizerProcessorTest {
     }
     @Test
     fun builtInPresetLibraryContainsTwelveFreeAndTwelvePremiumRecipes() {
-        assertEquals(24, EqualizerPreset.entries.size)
-        assertEquals(12, EqualizerPreset.entries.count { it.tier == PresetTier.FREE })
-        assertEquals(12, EqualizerPreset.entries.count { it.tier == PresetTier.PREMIUM })
+        assertEquals(26, EqualizerPreset.entries.size)
+        assertEquals(13, EqualizerPreset.entries.count { it.tier == PresetTier.FREE })
+        assertEquals(13, EqualizerPreset.entries.count { it.tier == PresetTier.PREMIUM })
         assertEquals(EqualizerPreset.entries.size, EqualizerPreset.entries.map { it.id }.distinct().size)
         assertEquals(EqualizerPreset.entries.size, EqualizerPreset.entries.map { it.label }.distinct().size)
+        assertEquals(PresetCategory.HIP_HOP, EqualizerPreset.HIP_HOP_GROOVE.category)
+        assertEquals(PresetCategory.HIP_HOP, EqualizerPreset.HIP_HOP_STUDIO_PRO.category)
+        assertTrue(EqualizerPreset.HIP_HOP_GROOVE.isSelectable)
+        assertTrue(!EqualizerPreset.HIP_HOP_STUDIO_PRO.isSelectable)
+        assertEquals(PresetAvailability.AVAILABLE, EqualizerPreset.HIP_HOP_STUDIO_PRO.availability)
+        assertTrue(EqualizerPreset.HIP_HOP_GROOVE.gainsDb != EqualizerPreset.HIP_HOP_STUDIO_PRO.gainsDb)
 
         EqualizerPreset.entries.forEach { preset ->
             assertEquals(TenBandEqualizerProcessor.BAND_COUNT, preset.gainsDb.size)
@@ -429,6 +435,34 @@ class TenBandEqualizerProcessorTest {
             PresetAvailability.PERSONAL_ONLY,
             EqualizerPreset.CUSTOM_SIGNATURE.availability
         )
+    }
+
+    @Test
+    fun applyingFreeHipHopPresetLoadsItsCurveAndKeepsAutomaticHeadroomEnabled() {
+        val processor = TenBandEqualizerProcessor()
+        processor.applyPreset(EqualizerPreset.HIP_HOP_GROOVE)
+
+        val settings = processor.snapshot()
+        assertTrue(settings.enabled)
+        assertTrue(settings.autoHeadroomEnabled)
+        assertEquals(EqualizerPreset.HIP_HOP_GROOVE.gainsDb, settings.gainsDb)
+        assertEquals(0f, settings.bassDb)
+        assertEquals(0f, settings.trebleDb)
+        assertEquals(0f, settings.vocalDb)
+    }
+
+    @Test
+    fun hipHopCurvesEmphasizeKickAndVocalPresenceWithoutExcessiveTopEnd() {
+        listOf(
+            EqualizerPreset.HIP_HOP_GROOVE,
+            EqualizerPreset.HIP_HOP_STUDIO_PRO
+        ).forEach { preset ->
+            val gains = preset.gainsDb
+            assertTrue(gains[0] > 0f && gains[1] > 0f && gains[2] > 0f)
+            assertTrue(gains[3] < 0f && gains[4] < 0f)
+            assertTrue(gains[6] > 0f && gains[7] > 0f)
+            assertTrue(gains[8] <= 1f && gains[9] <= 0.5f)
+        }
     }
 
     @Test(expected = IllegalArgumentException::class)

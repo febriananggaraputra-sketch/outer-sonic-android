@@ -18,6 +18,7 @@ enum class PresetCategory(val label: String) {
     DAILY("Daily"),
     BASS("Bass"),
     POP("Pop"),
+    HIP_HOP("Hip Hop"),
     ROCK("Rock"),
     JAZZ("Jazz"),
     CLASSICAL("Classical"),
@@ -80,6 +81,12 @@ enum class EqualizerPreset(
         listOf(1f, 2f, 2f, 1f, 0f, 0f, 1f, 2f, 1f, 0f),
         PresetTier.FREE, PresetCategory.POP
     ),
+    HIP_HOP_GROOVE(
+        "hip-hop-groove", "Hip Hop Groove",
+        "Punchy kick and tight bass with clear rap vocals",
+        listOf(1.5f, 2.2f, 1.5f, -1f, -0.5f, 0f, 0.8f, 1f, 0.4f, 0f),
+        PresetTier.FREE, PresetCategory.HIP_HOP
+    ),
     ROCK_PUNCH(
         "rock-punch", "Rock Punch", "Kick and guitar presence",
         listOf(3f, 2f, 1f, -1f, -1f, 0f, 2f, 2f, 1f, 0f),
@@ -126,6 +133,12 @@ enum class EqualizerPreset(
         "sub-bass-texture", "Sub Bass Texture", "Deep electronic bass with controlled midrange",
         listOf(4f, 4f, 2f, 0f, -1f, -1f, 0f, 0f, 0f, -1f),
         PresetTier.PREMIUM, PresetCategory.BASS
+    ),
+    HIP_HOP_STUDIO_PRO(
+        "hip-hop-studio-pro", "Hip Hop Studio Pro",
+        "Fuller sub weight, cleaner low mids, and refined vocal/snare detail",
+        listOf(2.5f, 3f, 1.7f, -1.4f, -0.8f, 0.2f, 1.1f, 1.5f, 0.7f, 0.2f),
+        PresetTier.PREMIUM, PresetCategory.HIP_HOP
     ),
     ELECTRONIC_IMPACT(
         "electronic-impact", "Electronic Impact", "Rhythm and transient presence",

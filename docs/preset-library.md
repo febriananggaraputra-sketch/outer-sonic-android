@@ -22,6 +22,7 @@
 | clean-bass | Clean Bass | Bass | 2,2,1,-1,-1,0,0,0,0,0 | Tight low end without a large boom |
 | deep-bass | Deep Bass | Bass | 4,3,2,0,-1,-1,0,0,0,-1 | Sub/low bass emphasis with restrained mids |
 | pop-energy | Pop Energy | Pop | 1,2,2,1,0,0,1,2,1,0 | Modern pop presence |
+| hip-hop-groove | Hip Hop Groove | Hip Hop | 1.5,2.2,1.5,-1,-0.5,0,0.8,1,0.4,0 | Punchy kick/bass and clear rap vocals with restrained treble |
 | rock-punch | Rock Punch | Rock | 3,2,1,-1,-1,0,2,2,1,0 | Kick and guitar presence |
 | jazz-warmth | Jazz Warmth | Jazz | 2,1,0,1,0,0,1,1,1,0 | Warm body with smooth detail |
 | classical-natural | Classical Natural | Classical | 1,1,0,0,0,-1,0,1,1,1 | Open orchestral balance |
@@ -36,6 +37,7 @@
 |---|---|---|---|---|
 | studio-reference | Studio Reference | Reference | 0,0,0,0,0,0,0,0,0,0 | Preview; Graphic + Parametric EQ |
 | sub-bass-texture | Sub Bass Texture | Bass | 4,4,2,0,-1,-1,0,0,0,-1 | Preview |
+| hip-hop-studio-pro | Hip Hop Studio Pro | Hip Hop | 2.5,3,1.7,-1.4,-0.8,0.2,1.1,1.5,0.7,0.2 | Locked Premium preview; refined low-mid and vocal/snare balance |
 | electronic-impact | Electronic Impact | Electronic | 3,3,1,-1,-2,-1,1,2,2,1 | Preview |
 | cinematic-dialogue | Cinematic Dialogue | Cinema | -2,-1,-1,0,1,2,3,2,0,-1 | Preview |
 | orchestral-depth | Orchestral Depth | Orchestral | 2,1,0,-1,0,-1,1,2,1,2 | Preview |
@@ -48,9 +50,18 @@
 | custom-signature | Custom Signature | Personal | User-defined | Personal-only; no baked curve; use the Personal Presets workflow |
 
 
+## Hip Hop preset pair — Dr. Dre-inspired mixing principles
+
+These original Outer Sonic recipes take inspiration from broad hip-hop mixing priorities associated with polished West Coast records: firm kick/sub-bass, controlled low-mid buildup, centered and intelligible rap vocals, snare presence, and smooth high frequencies. They are **not** Dr. Dre presets, replicas of any particular record, official manufacturer tuning, or an affiliation/endorsement.
+
+- **Hip Hop Groove · Free:** a moderate 31–125 Hz lift, restrained 250–500 Hz region, and a little 2–4 kHz presence. It uses the existing 10-band graphic EQ, automatic headroom and sample-peak limiter.
+- **Hip Hop Studio Pro · Premium:** a fuller low-bass foundation, a slightly deeper low-mid contour, and more refined vocal/snare presence. It is a distinct candidate curve, not simply a volume increase. It currently uses the same 10-band EQ processing path; no additional Premium-only DSP module is implied by this preset.
+- In production builds the Premium entry remains a locked preview until a real entitlement/Billing path exists. The Debug-only QA switch can audition it for internal validation.
+- Both vectors remain **candidate · not measured**. Automatic headroom is retained; neither profile is a measured mastering chain or headphone calibration. Final release requires response/peak measurements and level-matched listening on physical speakers, headphones and Bluetooth routes.
+
 ## Hybrid signature design — planned, not yet wired into the app catalogue
 
-This is the approved product direction for the next original preset iteration. The live Kotlin catalogue still contains its existing 12 Free and 12 Premium entries; the two hybrid recipes below are design candidates only until source code, bounds tests, DSP response measurements and physical listening validation are complete.
+This is the approved product direction for the next original preset iteration. The live Kotlin catalogue now contains 13 Free and 13 Premium entries, including the Hip Hop pair described above; the two hybrid recipes below remain design candidates only until source code, bounds tests, DSP response measurements and physical listening validation are complete.
 
 | Tier / candidate | 31 | 62 | 125 | 250 | 500 | 1k | 2k | 4k | 8k | 16k |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
