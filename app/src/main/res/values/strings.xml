@@ -12,7 +12,7 @@
     <string name="external_audio_bypass">Bypass</string>
     <string name="external_audio_resume">Resume</string>
     <string name="external_audio_turn_off">Turn Off</string>
-    <string name="external_audio_enable_app_notifications">Enable Outer Sonic notifications in Android Settings to show the service controls.</string>
+    <string name="external_audio_enable_app_notifications">Enable Outer Sonic notifications and the External Audio Controls channel in Android Settings to show the service controls.</string>
     <string name="external_audio_service_start_failed">Android could not start the external-audio status service.</string>
     <string name="external_audio_notification_permission_required">Notification permission is required for notification-shade controls.</string>
 </resources>

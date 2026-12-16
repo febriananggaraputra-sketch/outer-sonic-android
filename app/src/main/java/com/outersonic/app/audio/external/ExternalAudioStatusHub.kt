@@ -93,7 +93,8 @@ object ExternalAudioStatusHub {
     }
 
     fun setMediaSessions(sessions: List<ExternalMediaSessionSnapshot>, ownPackageName: String) {
-        val primary = selectPrimaryExternalMediaSession(sessions)
+        val externalSessions = sessions.filterNot { it.packageName == ownPackageName }
+        val primary = selectPrimaryExternalMediaSession(externalSessions)
         publish(
             current.copy(
                 mediaSessionDetected = primary != null,

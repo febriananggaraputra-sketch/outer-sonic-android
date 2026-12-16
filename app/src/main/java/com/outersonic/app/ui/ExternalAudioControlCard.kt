@@ -54,7 +54,7 @@ fun ExternalAudioControlCard() {
 
     fun startService() {
         ExternalAudioEffectService.ensureNotificationChannel(context)
-        if (!ExternalAudioAccess.areAppNotificationsEnabled(context)) {
+        if (!ExternalAudioAccess.areExternalAudioNotificationsEnabled(context)) {
             accessHint = enableAppNotificationsMessage
             runCatching {
                 context.startActivity(ExternalAudioAccess.appNotificationSettingsIntent(context))

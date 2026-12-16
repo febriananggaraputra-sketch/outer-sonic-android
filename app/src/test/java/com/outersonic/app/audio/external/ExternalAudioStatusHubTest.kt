@@ -64,6 +64,26 @@ class ExternalAudioStatusHubTest {
     }
 
     @Test
+    fun internalPlayerOnlySessionIsNotReportedAsExternalMediaSource() {
+        ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
+        ExternalAudioStatusHub.setMediaSessions(
+            listOf(
+                ExternalMediaSessionSnapshot(
+                    "com.outersonic.app",
+                    "Outer Sonic",
+                    ExternalMediaPlaybackState.PLAYING
+                )
+            ),
+            "com.outersonic.app"
+        )
+
+        assertFalse(ExternalAudioStatusHub.current.mediaSessionDetected)
+        assertNull(ExternalAudioStatusHub.current.mediaAppLabel)
+        assertNull(ExternalAudioStatusHub.current.mediaAppPackage)
+        assertTrue(ExternalAudioStatusHub.current.internalPlayerActive)
+    }
+
+    @Test
     fun observerReceivesMediaSessionUpdatesForNotificationRefresh() {
         val observed = mutableListOf<ExternalAudioStatusSnapshot>()
         val observation = ExternalAudioStatusHub.observe { observed += it }

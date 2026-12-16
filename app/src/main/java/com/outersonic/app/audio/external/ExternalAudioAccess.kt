@@ -1,6 +1,7 @@
 package com.outersonic.app.audio.external
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -15,10 +16,18 @@ object ExternalAudioAccess {
             PackageManager.PERMISSION_GRANTED
     }
 
-    fun areAppNotificationsEnabled(context: Context): Boolean {
-        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+    fun areExternalAudioNotificationsEnabled(context: Context): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        if (!manager.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+
+        val channel = manager.getNotificationChannel(ExternalAudioEffectService.NOTIFICATION_CHANNEL_ID)
             ?: return false
-        return manager.areNotificationsEnabled()
+        return isNotificationChannelEnabled(channel.importance)
+    }
+
+    internal fun isNotificationChannelEnabled(importance: Int?): Boolean {
+        return importance != null && importance > NotificationManager.IMPORTANCE_NONE
     }
 
     fun hasNotificationListenerAccess(context: Context): Boolean {

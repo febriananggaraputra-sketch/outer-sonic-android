@@ -81,6 +81,11 @@ class OuterSonicMediaNotificationListenerService : NotificationListenerService()
     override fun onDestroy() {
         unregisterAllCallbacks()
         unregisterActiveSessionsListener()
+        ExternalAudioStatusHub.setMediaListenerState(
+            accessGranted = ExternalAudioAccess.hasNotificationListenerAccess(this),
+            connected = false
+        )
+        sessionManager = null
         super.onDestroy()
     }
 
