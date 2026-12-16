@@ -100,10 +100,21 @@ class ExternalAudioEffectService : Service() {
                 val bypassed = preferences.getBoolean(KEY_BYPASSED, false)
                 preferences.edit().putBoolean(KEY_ENABLED, true).apply()
                 ExternalAudioStatusHub.setServiceState(running = true, bypassed = bypassed)
-                if (intent == null && preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)) {
+                if (intent == null &&
+                    preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
+                ) {
                     lastGlobalPresetId = validFreePresetId(
                         preferences.getString(KEY_GLOBAL_PRESET_ID, DEFAULT_GLOBAL_PRESET_ID)
                     ) ?: DEFAULT_GLOBAL_PRESET_ID
+                    if (bypassed) {
+                        ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                            LegacyGlobalEqualizerSnapshot(
+                                state = LegacyGlobalEqualizerState.BYPASSED,
+                                presetLabel = lastGlobalPresetId,
+                                message = "Service restored in bypassed state; Global EQ remains inactive until Resume is requested."
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -115,7 +126,13 @@ class ExternalAudioEffectService : Service() {
             ACTION_START_GLOBAL_EQ -> startGlobalEqualizer(lastGlobalPresetId)
             ACTION_APPLY_GLOBAL_PRESET -> applyGlobalPreset(lastGlobalPresetId)
             null -> {
-                if (preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)) {
+                val globalEqRequested = preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
+                val bypassed = preferences.getBoolean(KEY_BYPASSED, false)
+                if (ExternalAudioServiceRestorePolicy.shouldRestoreGlobalEqualizer(
+                        globalEqRequested = globalEqRequested,
+                        bypassed = bypassed
+                    )
+                ) {
                     startGlobalEqualizer(lastGlobalPresetId)
                 }
             }
