@@ -11,48 +11,79 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import com.outersonic.app.R
+import com.outersonic.app.audio.EqualizerPreset
 
-/**
- * User-started foreground service for External Audio mode status and shade controls.
- *
- * This first service slice deliberately does not attach an AudioEffect. The notification
- * must therefore report signal-path processing as not verified until a separately tested
- * external DSP adapter is implemented.
- */
+/** User-started service for experimental Android output-mix EQ and shade controls. */
 class ExternalAudioEffectService : Service() {
     private val preferences by lazy {
         getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     }
-
     private var statusObservation: AutoCloseable? = null
     private var foregroundStarted = false
+    private var globalEqualizer: LegacyGlobalEqualizerController? = null
+    private var lastGlobalPresetId = DEFAULT_GLOBAL_PRESET_ID
 
     override fun onCreate() {
         super.onCreate()
         ensureNotificationChannel(this)
         statusObservation = ExternalAudioStatusHub.observe { latest ->
-            if (foregroundStarted && latest.serviceRunning) {
-                updateNotification()
-            }
+            if (foregroundStarted && latest.serviceRunning) updateNotification()
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> {
-                preferences.edit().putBoolean(KEY_ENABLED, false).apply()
-                ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                return START_NOT_STICKY
-            }
+        val action = intent?.action
+        if (action == ACTION_STOP) {
+            preferences.edit()
+                .putBoolean(KEY_ENABLED, false)
+                .putBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
+                .apply()
+            closeGlobalEqualizer()
+            ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        when (action) {
             ACTION_BYPASS -> {
+                globalEqualizer?.let {
+                    ExternalAudioStatusHub.setGlobalOutputEqualizer(it.bypass())
+                }
                 preferences.edit().putBoolean(KEY_BYPASSED, true).apply()
                 ExternalAudioStatusHub.setServiceState(running = true, bypassed = true)
             }
             ACTION_RESUME -> {
+                if (globalEqualizer != null) {
+                    ExternalAudioStatusHub.setGlobalOutputEqualizer(globalEqualizer!!.resume())
+                } else if (preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)) {
+                    startGlobalEqualizer(lastGlobalPresetId)
+                }
                 preferences.edit().putBoolean(KEY_BYPASSED, false).apply()
                 ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
+            }
+            ACTION_START_GLOBAL_EQ -> {
+                lastGlobalPresetId = validFreePresetId(intent?.getStringExtra(EXTRA_PRESET_ID))
+                    ?: DEFAULT_GLOBAL_PRESET_ID
+                preferences.edit()
+                    .putBoolean(KEY_ENABLED, true)
+                    .putBoolean(KEY_GLOBAL_EQ_REQUESTED, true)
+                    .putString(KEY_GLOBAL_PRESET_ID, lastGlobalPresetId)
+                    .putBoolean(KEY_BYPASSED, false)
+                    .apply()
+                ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
+                ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                    LegacyGlobalEqualizerSnapshot(
+                        state = LegacyGlobalEqualizerState.NOT_ATTEMPTED,
+                        message = "Opening the Android global output EQ."
+                    )
+                )
+            }
+            ACTION_APPLY_GLOBAL_PRESET -> {
+                lastGlobalPresetId = validFreePresetId(intent?.getStringExtra(EXTRA_PRESET_ID))
+                    ?: lastGlobalPresetId
+                preferences.edit().putString(KEY_GLOBAL_PRESET_ID, lastGlobalPresetId).apply()
             }
             ACTION_START -> {
                 preferences.edit()
@@ -65,14 +96,26 @@ class ExternalAudioEffectService : Service() {
                 val bypassed = preferences.getBoolean(KEY_BYPASSED, false)
                 preferences.edit().putBoolean(KEY_ENABLED, true).apply()
                 ExternalAudioStatusHub.setServiceState(running = true, bypassed = bypassed)
-            }
-            else -> {
-                val bypassed = preferences.getBoolean(KEY_BYPASSED, false)
-                ExternalAudioStatusHub.setServiceState(running = true, bypassed = bypassed)
+                if (intent == null && preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)) {
+                    lastGlobalPresetId = validFreePresetId(
+                        preferences.getString(KEY_GLOBAL_PRESET_ID, DEFAULT_GLOBAL_PRESET_ID)
+                    ) ?: DEFAULT_GLOBAL_PRESET_ID
+                }
             }
         }
 
+        // Post the foreground notification before any native effect operation.
         startAsForeground()
+
+        when (action) {
+            ACTION_START_GLOBAL_EQ -> startGlobalEqualizer(lastGlobalPresetId)
+            ACTION_APPLY_GLOBAL_PRESET -> applyGlobalPreset(lastGlobalPresetId)
+            null -> {
+                if (preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)) {
+                    startGlobalEqualizer(lastGlobalPresetId)
+                }
+            }
+        }
         updateNotification()
         return START_STICKY
     }
@@ -81,11 +124,64 @@ class ExternalAudioEffectService : Service() {
         foregroundStarted = false
         statusObservation?.close()
         statusObservation = null
+        closeGlobalEqualizer()
+        ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
         ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun startGlobalEqualizer(presetId: String) {
+        closeGlobalEqualizer()
+        val preset = findFreePreset(presetId)
+        if (preset == null) {
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                LegacyGlobalEqualizerSnapshot(
+                    state = LegacyGlobalEqualizerState.ERROR,
+                    message = "Requested test preset is not an available Free preset."
+                )
+            )
+            return
+        }
+        when (val result = LegacyGlobalEqualizerController.open { snapshot ->
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(snapshot)
+        }) {
+            is LegacyGlobalEqualizerOpenResult.Ready -> {
+                globalEqualizer = result.controller
+                ExternalAudioStatusHub.setGlobalOutputEqualizer(result.controller.applyPreset(preset))
+            }
+            is LegacyGlobalEqualizerOpenResult.Unavailable -> {
+                ExternalAudioStatusHub.setGlobalOutputEqualizer(result.snapshot)
+            }
+        }
+    }
+
+    private fun applyGlobalPreset(presetId: String) {
+        val preset = findFreePreset(presetId)
+        val controller = globalEqualizer
+        if (preset == null || controller == null) {
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                ExternalAudioStatusHub.current.globalOutputEqualizer.copy(
+                    state = LegacyGlobalEqualizerState.ERROR,
+                    message = "Global EQ is not available. Start the experimental Global Output EQ first."
+                )
+            )
+            return
+        }
+        ExternalAudioStatusHub.setGlobalOutputEqualizer(controller.applyPreset(preset))
+    }
+
+    private fun closeGlobalEqualizer() {
+        globalEqualizer?.close()
+        globalEqualizer = null
+    }
+
+    private fun findFreePreset(presetId: String): EqualizerPreset? =
+        EqualizerPreset.entries.firstOrNull { it.id == presetId && it.isSelectable }
+
+    private fun validFreePresetId(presetId: String?): String? =
+        presetId?.takeIf { findFreePreset(it) != null }
 
     private fun startAsForeground() {
         val notification = buildNotification()
@@ -102,8 +198,7 @@ class ExternalAudioEffectService : Service() {
     }
 
     private fun updateNotification() {
-        val manager = getSystemService(NotificationManager::class.java) ?: return
-        manager.notify(NOTIFICATION_ID, buildNotification())
+        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification())
     }
 
     private fun buildNotification(): Notification {
@@ -113,23 +208,22 @@ class ExternalAudioEffectService : Service() {
         } else {
             getString(R.string.external_audio_waiting_for_media)
         }
-        val mode = if (status.bypassed) {
-            getString(R.string.external_audio_bypassed)
-        } else {
-            getString(R.string.external_audio_service_enabled)
+        val globalState = when (status.globalOutputEqualizer.state) {
+            LegacyGlobalEqualizerState.CONTROL_ACQUIRED ->
+                "Global EQ control acquired · signal path not verified"
+            LegacyGlobalEqualizerState.BYPASSED ->
+                "Global EQ bypassed · original system EQ restored"
+            LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED,
+            LegacyGlobalEqualizerState.CONTROL_LOST -> "Global EQ control unavailable"
+            LegacyGlobalEqualizerState.UNSUPPORTED -> "Global output EQ unsupported on this device"
+            LegacyGlobalEqualizerState.ERROR -> "Global output EQ error"
+            else -> "Status service only · third-party audio path not verified"
         }
-        val detail = source + " · " + mode + " · " +
-            getString(R.string.external_audio_signal_not_verified)
-
+        val detail = "$source · $globalState"
         val contentIntent = packageManager.getLaunchIntentForPackage(packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             ?.let { launchIntent ->
-                PendingIntent.getActivity(
-                    this,
-                    REQUEST_OPEN_APP,
-                    launchIntent,
-                    pendingIntentFlags()
-                )
+                PendingIntent.getActivity(this, REQUEST_OPEN_APP, launchIntent, pendingIntentFlags())
             }
         val toggleAction = if (status.bypassed) {
             Notification.Action.Builder(
@@ -169,32 +263,31 @@ class ExternalAudioEffectService : Service() {
         val command = Intent(this, ExternalAudioEffectService::class.java)
             .setAction(action)
             .setPackage(packageName)
-        return PendingIntent.getService(
-            this,
-            requestCode,
-            command,
-            pendingIntentFlags()
-        )
+        return PendingIntent.getService(this, requestCode, command, pendingIntentFlags())
     }
 
-    private fun pendingIntentFlags(): Int {
-        return PendingIntent.FLAG_UPDATE_CURRENT or
+    private fun pendingIntentFlags(): Int =
+        PendingIntent.FLAG_UPDATE_CURRENT or
             if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
-    }
 
     companion object {
         const val ACTION_START = "com.outersonic.app.action.EXTERNAL_AUDIO_START"
+        const val ACTION_START_GLOBAL_EQ = "com.outersonic.app.action.EXTERNAL_AUDIO_START_GLOBAL_EQ"
+        const val ACTION_APPLY_GLOBAL_PRESET = "com.outersonic.app.action.EXTERNAL_AUDIO_APPLY_GLOBAL_PRESET"
         const val ACTION_BYPASS = "com.outersonic.app.action.EXTERNAL_AUDIO_BYPASS"
         const val ACTION_RESUME = "com.outersonic.app.action.EXTERNAL_AUDIO_RESUME"
         const val ACTION_STOP = "com.outersonic.app.action.EXTERNAL_AUDIO_STOP"
         const val ACTION_REFRESH = "com.outersonic.app.action.EXTERNAL_AUDIO_REFRESH"
+        const val EXTRA_PRESET_ID = "com.outersonic.app.extra.EXTERNAL_PRESET_ID"
 
         const val NOTIFICATION_CHANNEL_ID = "outer_sonic_external_audio"
         const val NOTIFICATION_ID = 5301
-
         private const val PREFERENCES_NAME = "external_audio_service"
         private const val KEY_ENABLED = "enabled"
         private const val KEY_BYPASSED = "bypassed"
+        private const val KEY_GLOBAL_EQ_REQUESTED = "global_eq_requested"
+        private const val KEY_GLOBAL_PRESET_ID = "global_preset_id"
+        private const val DEFAULT_GLOBAL_PRESET_ID = "balanced-daily"
         private const val REQUEST_OPEN_APP = 5302
         private const val REQUEST_TOGGLE = 5303
         private const val REQUEST_STOP = 5304
@@ -218,15 +311,27 @@ class ExternalAudioEffectService : Service() {
 
         fun start(context: Context) {
             ensureNotificationChannel(context)
-            val intent = Intent(context, ExternalAudioEffectService::class.java)
-                .setAction(ACTION_START)
+            val intent = Intent(context, ExternalAudioEffectService::class.java).setAction(ACTION_START)
             context.startForegroundService(intent)
         }
 
-        fun sendAction(context: Context, action: String) {
+        fun startGlobalOutputEqualizer(context: Context, presetId: String) {
+            ensureNotificationChannel(context)
             val intent = Intent(context, ExternalAudioEffectService::class.java)
-                .setAction(action)
+                .setAction(ACTION_START_GLOBAL_EQ)
+                .putExtra(EXTRA_PRESET_ID, presetId)
+            context.startForegroundService(intent)
+        }
+
+        fun applyGlobalPreset(context: Context, presetId: String) {
+            val intent = Intent(context, ExternalAudioEffectService::class.java)
+                .setAction(ACTION_APPLY_GLOBAL_PRESET)
+                .putExtra(EXTRA_PRESET_ID, presetId)
             context.startService(intent)
+        }
+
+        fun sendAction(context: Context, action: String) {
+            context.startService(Intent(context, ExternalAudioEffectService::class.java).setAction(action))
         }
     }
 }

@@ -14,6 +14,7 @@ class ExternalAudioStatusHubTest {
         ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
         ExternalAudioStatusHub.setMediaListenerState(accessGranted = false, connected = false)
         ExternalAudioStatusHub.setMediaSessions(emptyList(), "com.outersonic.app")
+        ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
     }
 
     @Test
@@ -69,14 +70,11 @@ class ExternalAudioStatusHubTest {
         ExternalAudioStatusHub.setMediaSessions(
             listOf(
                 ExternalMediaSessionSnapshot(
-                    "com.outersonic.app",
-                    "Outer Sonic",
-                    ExternalMediaPlaybackState.PLAYING
+                    "com.outersonic.app", "Outer Sonic", ExternalMediaPlaybackState.PLAYING
                 )
             ),
             "com.outersonic.app"
         )
-
         assertFalse(ExternalAudioStatusHub.current.mediaSessionDetected)
         assertNull(ExternalAudioStatusHub.current.mediaAppLabel)
         assertNull(ExternalAudioStatusHub.current.mediaAppPackage)
@@ -92,24 +90,17 @@ class ExternalAudioStatusHubTest {
             ExternalAudioStatusHub.setMediaSessions(
                 listOf(
                     ExternalMediaSessionSnapshot(
-                        "com.spotify.music",
-                        "Spotify",
-                        ExternalMediaPlaybackState.PLAYING
+                        "com.spotify.music", "Spotify", ExternalMediaPlaybackState.PLAYING
                     )
                 ),
                 "com.outersonic.app"
             )
-
             assertTrue(observed.any {
-                it.mediaAppLabel == "Spotify" &&
-                    it.playbackState == ExternalMediaPlaybackState.PLAYING
+                it.mediaAppLabel == "Spotify" && it.playbackState == ExternalMediaPlaybackState.PLAYING
             })
         } finally {
             observation.close()
-            ExternalAudioStatusHub.setMediaListenerState(
-                accessGranted = false,
-                connected = false
-            )
+            ExternalAudioStatusHub.setMediaListenerState(accessGranted = false, connected = false)
             ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
         }
     }
@@ -120,9 +111,7 @@ class ExternalAudioStatusHubTest {
         ExternalAudioStatusHub.setMediaSessions(
             listOf(
                 ExternalMediaSessionSnapshot(
-                    "com.google.android.youtube",
-                    "YouTube",
-                    ExternalMediaPlaybackState.PLAYING
+                    "com.google.android.youtube", "YouTube", ExternalMediaPlaybackState.PLAYING
                 )
             ),
             "com.outersonic.app"
