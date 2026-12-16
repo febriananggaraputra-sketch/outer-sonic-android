@@ -44,4 +44,22 @@ class GlobalEqualizerBandMapperTest {
     fun rejectsInvalidNativeFrequency() {
         GlobalEqualizerBandMapper.map(List(10) { 0f }, listOf(0), -1_500, 1_500)
     }
+    @Test
+    fun sanitizesNonFiniteGainValuesBeforeMapping() {
+        val gains = List(10) { index ->
+            when (index) {
+                0 -> Float.NaN
+                1 -> Float.POSITIVE_INFINITY
+                2 -> Float.NEGATIVE_INFINITY
+                else -> 0f
+            }
+        }
+        val mapped = GlobalEqualizerBandMapper.map(
+            gains, GlobalEqualizerBandMapper.targetFrequenciesHz, -1_500, 1_500
+        )
+        assertEquals(10, mapped.levelsMillibels.size)
+        assertTrue(mapped.levelsMillibels.all { it.toInt() == 0 })
+        assertEquals(0f, mapped.positiveGainOffsetDb)
+    }
+
 }

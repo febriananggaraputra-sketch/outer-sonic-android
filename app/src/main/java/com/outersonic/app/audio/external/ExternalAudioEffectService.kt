@@ -88,8 +88,12 @@ class ExternalAudioEffectService : Service() {
             ACTION_START -> {
                 preferences.edit()
                     .putBoolean(KEY_ENABLED, true)
+                    .putBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
                     .putBoolean(KEY_BYPASSED, false)
                     .apply()
+                // An explicit status-only start must not resurrect a previous global EQ request.
+                closeGlobalEqualizer()
+                ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
                 ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
             }
             ACTION_REFRESH, null -> {

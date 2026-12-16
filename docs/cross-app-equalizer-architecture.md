@@ -35,6 +35,18 @@ References:
 - https://developer.android.com/reference/android/media/AudioPlaybackCaptureConfiguration
 - https://developer.android.com/develop/media/platform/av-capture
 
+### Cooperative per-player session announcements
+
+Android's public AudioEffect contract also defines `ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION` and `ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION`. A media player may broadcast these when it opens/closes a playback session, supplying both the source package and audio-session ID. An effect controller receiving a valid OPEN event can attempt a per-player `Equalizer(sessionId, 0)`, which is more targeted than global session 0.
+
+This is explicitly cooperative, not universal: the source player may never send the broadcast. On Android 14 / API 34+, a direct BroadcastReceiver can query the OS-provided initial sender package and UID, but those values can be unavailable when the sender does not share identity; Android's `BroadcastOptions.setShareIdentityEnabled()` defaults to `false`. Event extras must never be treated as authenticated sender identity. Outer Sonic's existing validator rejects missing identity, API 26–33, non-positive session IDs, and mismatches. Android 17 QPR2 stock AOSP's MusicFX forwarding path uses `MATCH_SYSTEM_ONLY`, so it does not forward these events to a normal user-installed equalizer APK. The direct API-34+ cooperative route is therefore a future, opt-in integration candidate, not an already-working feature in this build.
+
+References:
+- https://developer.android.com/reference/android/media/audiofx/AudioEffect#ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION
+- https://developer.android.com/reference/android/content/BroadcastReceiver#getSentFromPackage()
+- https://developer.android.com/reference/android/app/BroadcastOptions#setShareIdentityEnabled(boolean)
+- https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android17-qpr2-release/services/core/java/com/android/server/audio/MusicFxHelper.java
+
 ## Outer Sonic decision
 
 1. Keep the Internal Player's Media3/PCM DSP path as the high-quality primary path.

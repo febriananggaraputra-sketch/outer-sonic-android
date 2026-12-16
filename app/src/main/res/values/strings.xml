@@ -15,6 +15,6 @@
     <string name="external_audio_enable_app_notifications">Enable Outer Sonic notifications and the External Audio Controls channel in Android Settings to show the service controls.</string>
     <string name="external_audio_service_start_failed">Android could not start the external-audio status service.</string>
     <string name="external_audio_notification_permission_required">Notification permission is required for notification-shade controls.</string>
-    <string name="external_audio_global_eq_warning">Uses Android's legacy global output EQ (session 0). It may affect all eligible app/system audio, including Outer Sonic's Internal Player. It may conflict with OEM sound effects and may not reach direct/offloaded routes. This is device-dependent.</string>
-    <string name="external_audio_global_eq_unverified">Native EQ control does not prove Spotify, YouTube, or another app's audio is passing through the effect. Compare the same stream with Global EQ enabled and bypassed.</string>
+    <string name="external_audio_global_eq_warning">Uses Android\'s legacy global output EQ (session 0). It may affect all eligible app/system audio, including Outer Sonic\'s Internal Player. It may conflict with OEM sound effects and may not reach direct/offloaded routes. This is device-dependent.</string>
+    <string name="external_audio_global_eq_unverified">Native EQ control does not prove Spotify, YouTube, or another app\'s audio is passing through the effect. Compare the same stream with Global EQ enabled and bypassed.</string>
 </resources>

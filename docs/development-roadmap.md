@@ -1,42 +1,180 @@
 # Outer Sonic — Development Roadmap
 
-This roadmap is stage-gated. A stage is not complete because screens or placeholder classes exist; its exit criteria must pass.
+This roadmap is stage-gated. A stage is not considered complete because screens or placeholder classes exist; its exit criteria must pass.
 
 ## Stage 0 — Product baseline and repository foundation
-**Deliverables:** requirements, architecture, quality strategy, repository conventions, ADRs, approved logo and visual assets.
+**Deliverables**
+- Product requirements, technical architecture, quality/test strategy.
+- Repository conventions and decision records.
+- Approved logo and visual asset inventory.
 
-**Exit criteria:** scope is documented, no universal external-audio claim is made, and Android-first boundaries are agreed.
+**Exit criteria**
+- Scope and out-of-scope items are documented.
+- No universal external-audio processing claim is made.
+- Android-first release boundaries are agreed.
 
 ## Stage 1 — Android project skeleton
-**Status:** Kotlin/Gradle Android app, Jetpack Compose theme, Home, Player, Device Center, output inventory and CI build exist. Physical installation checks remain.
+**Deliverables**
+- Kotlin/Gradle Android application.
+- Jetpack Compose theme, Home, Player, and Device Center navigation.
+- Android output inventory and CI debug build.
+
+**Status:** implementation exists; earlier foundation CI passed. Physical installation checks remain.
 
 ## Stage 2 — Internal Player
-**Status:** Media3 playback, local audio/video, compatible direct media URLs, controls and playback service exist. Physical playback, formats and lifecycle acceptance remain.
+**Deliverables**
+- Media3 playback foundation and MediaSession background service.
+- Local audio/video selection and compatible direct media URLs.
+- Playback controls, audio focus handling, and lifecycle handling.
+
+**Status:** implementation exists. Physical-device playback, format coverage, and lifecycle acceptance checks remain.
 
 ## Stage 3 — Core DSP
-**Status:** PCM16 graphic EQ, tone stages, gain staging, five-band parametric EQ, limiter and deterministic signal tests exist. Physical latency, acoustic quality and sustained playback remain.
+**Deliverables**
+- 10-band peaking EQ.
+- Bass low-shelf, Vocal presence, and Treble high-shelf processors.
+- PCM bypass, output soft clipping, presets, and deterministic signal tests.
+
+**Status:** PCM16 graphic EQ, tone stages, gain staging, and five-band parametric EQ are implemented in the active feature branch with automated DSP tests. Physical-device latency, acoustic quality, and sustained playback tests remain.
+
+**Limitations:** the current processor accepts PCM16 and is wired to the Internal Player. It does not claim system-wide processing or guaranteed effect on passthrough/unsupported formats.
 
 ## Stage 4 — Presets and device intelligence
-**Status:** Android output inventory, conservative on-device recommendations, local profile persistence and Personal Presets exist. Real Android persistence and physical route/profile behavior remain.
+**Deliverables**
+- Output device detection.
+- Device-family recommendations and generic neutral fallback.
+- AI Pickup v1 local profile recommender.
+- Profile persistence, custom profiles, and route-change handling.
+
+**Status:** Android output inventory, conservative on-device recommendations, local per-output profile persistence, and AudioTrack route observation are implemented in the active feature branch. When one available output uniquely matches the reported AudioTrack route, AI Pickup selects that output as its recommendation target; it does not automatically apply a profile. Personal Presets also support local save/apply/rename/duplicate/favorite/categorize/delete (up to 50 entries). Real Android SharedPreferences persistence and physical route/profile behavior still need device smoke testing.
+
+**Exit criteria**
+- Presets persist and restore correctly.
+- Unknown devices are handled safely.
+- Recommendations identify the metadata used and disclose uncertainty.
+- No unsupported acoustic calibration claims.
+- Physical tests include phone speaker, wired headphones, Bluetooth earbuds/TWS (including AirPods Pro), Bluetooth speakers, and USB DAC.
+
+## Cross-cutting UX track — Futuristic glass interface (Issue #7)
+
+**Visual system implementation — 15 December 2026:** the app now uses a dark HUD-inspired backdrop with restrained moving cyan/blue ambient light, fine grid lines, translucent glass panels with illuminated edges, and animated spectrum accents. The motion is decorative and intentionally separate from DSP state; live DSP status text continues to use processor telemetry only. The design avoids platform-specific backdrop-blur APIs so the glass treatment remains compatible with the Android minSdk.
+
+**Navigation update:** the Sound Studio workspaces are separated into Player, Sound, Free, Premium, and Tools. Free recipes and personal saved presets live in the Free workspace. The Premium catalogue has its own independent workspace and remains preview-only until Play Billing and entitlement are implemented. No preset processor eligibility or DSP behavior is changed by this UI reorganization.
+
+**Validation target:** API 35 Compose navigation tests cover all five workspaces and selection semantics. CI must verify build, lint, JVM tests, emulator startup, and navigation before a replacement APK is distributed. Physical contrast, motion comfort, compact-screen, and performance checks remain outstanding.
+
+**Device Center / System Audio FX visual alignment — 15 December 2026:** commit `b14002c` migrated Device Center's header and output endpoint panels to `SonicGlassPanel`; commit `b2abaaac` aligned the read-only System Audio FX inventory card with the same glass panel. The second change preserves inventory states, descriptor labels, refresh behavior, and the explicit no-cross-app-DSP disclaimer. CI #147 verified the updated build and Compose instrumentation suite. Visual accessibility, dynamic type, compact-screen layout, motion comfort, and physical-device performance checks remain outstanding.
+
+
+**Reference equalizer review — 15 December 2026:** reviewed Eigentone, RootlessJamesDSP and RootlessViPER4Android (RV4A). Their implementations separate Android built-in `DynamicsProcessing` attachment (Global session `0` / announced Per-App sessions) from playback capture/re-injection. RV4A documents Global mode as experimental, device-dependent, restricted to a subset of its full DSP controls and adding approximately 40 ms; RootlessJamesDSP documents that capture-blocked apps such as Spotify remain unavailable to its normal capture mode. Outer Sonic will not use app patches, Shizuku, privileged session polling or copied GPL code. See [Reference Equalizer Engineering Review](reference-equalizer-review.md) and ADR 0002.
+
+**Hybrid sound identity — 15 December 2026:** approved direction is an original Dr. Dre × Dolby-inspired hybrid. Free receives a useful restrained Hybrid Lite. The Premium flagship is OS Signature Hybrid / OS ULTRA with advanced PEQ/dynamics and the spatial layer only after Stage 6 renderer validation. Candidate vectors are design-only and are not yet in the Kotlin catalogue. They must pass combined-response/headroom, peak, mono/phase, latency, CPU and level-matched physical listening gates before release. See [Preset Studio Catalogue](preset-library.md) and [Professional Audio Product Blueprint](audio-product-blueprint.md).
 
 ## Stage 5 — Adaptive Integration
 
-**Global Output EQ compatibility experiment — 16 December 2026:** reference research records why Poweramp Equalizer combines cooperative per-player sessions with limited Global Output, and why its Advanced Player Tracking path uses ADB; Wavelet documents Legacy mode as manufacturer-dependent. Outer Sonic now has a separate opt-in public `Equalizer(0, 0)` experiment without ADB/root/Shizuku. It queries native band centers/ranges, maps preset curves to device bands, records control loss, and restores original system EQ values on bypass/release when control remains available. Android deprecates session-0 insert effects; OEM/firmware and direct/offload route behavior vary. CI verifies code and API lifecycle only. Acquiring effect control/readback is not proof of third-party processing. Spotify/YouTube support remains pending physical A/B on the user's device and each output route. See [Cross-app Equalizer Architecture Review](cross-app-equalizer-architecture.md).
+**External Audio service prototype and CI verification — 16 December 2026:** commits 6645b8a through 96b172e added a dedicated user-started ExternalAudioEffectService, Home status/control card, ongoing notification with Bypass/Resume and Turn Off actions, and optional NotificationListenerService / MediaSessionManager source-app detection. An opt-in experimental adapter now attempts the public Android Equalizer on global output-mix session 0, maps Free preset curves to native bands, restores original native EQ values on bypass/release, and reports unsupported/control-loss states. Android deprecates session-0 insert effects; OEM/firmware and route behavior vary. Third-party Spotify/YouTube processing is not claimed until physical A/B tests establish a repeatable audible difference. CI #152–#156 exposed and resolved lint, compile, and Compose visibility-test issues. CI #157 on commit 96b172e completed successfully: 89 Audio Engine JVM tests + 60 app JVM tests + 24 API 35 emulator instrumentation tests = 173 passed, zero failures/errors/skips; lint, build, debug APK and benchmark APK assembly, and artifact uploads also succeeded. A follow-up hardening commit now filters Outer Sonic's own MediaSession from external-source reporting, clears source state and registrations when the NotificationListenerService is destroyed, and requires both app notifications and the dedicated External Audio notification channel to be enabled before service start. Validation of this follow-up is pending its own CI run. These results do not verify Spotify/YouTube signal processing, physical output routes, acoustic quality, or Play approval of the specialUse FGS type.
 
-**Non-goals:** no session-ID scraping, hidden API, ADB, Shizuku, root, app patching, playback capture/re-injection or universal compatibility claims.
 
-## Stage 6 — OS ULTRA spatial research
-**Deliverables:** safe stereo renderer research, HRTF data provenance, latency/phase/mono tests and physical listening validation.
+**Physical smoke-test report — 15 December 2026:** On the CI #141 debug build (commit `9773d834fdf30d94e0f74f96cd50686ee6fac256`), the user reports that the Free preset/internal-player features they tried worked, but Spotify and YouTube streaming showed no audible change. This is consistent with the current architecture: the Media3 PCM processor is installed in Outer Sonic's own Internal Player sink, while no production cross-app effect receiver/adapter is active. This is a one-device observation; handset model, Android build, and output route were not recorded, so it must not be generalized to every OEM or route. Detailed evidence and boundaries: [external audio user smoke test](measurements/external-audio-user-smoke-test.md).
 
-**Status:** no HRTF/Dolby Atmos/multichannel equivalence claim.
 
-## Stage 7 — AI advanced, account, cloud and monetization
-**Deliverables:** optional account, privacy/data deletion, cloud sync, billing and entitlement verification.
+**Progress update — 15 December 2026:** Device Center now exposes a user-triggered, read-only Android audio-effect inventory. The UI distinguishes an advertised insert-Equalizer descriptor from an empty or unavailable inventory, lists up to six reported effect names/types/connection modes/implementors, and explicitly states that descriptor discovery is not session access or proof of third-party signal processing. Six dedicated Compose UI scenarios passed in CI #133 on an API 35 emulator. This is a discovery/status slice only; no effect is instantiated, attached, enabled, or modified, and cross-app DSP remains unimplemented.
 
-**Status:** login/cloud/billing are not implemented.
+**CI verification — 15 December 2026:** CI #136 validated the Compose matcher repair. The XML reports contain 124 JVM unit tests and 15 API 35 emulator instrumentation tests, with zero failures, errors, or skips. This is emulator evidence only; physical audio routing and listening remain outstanding.
 
-## Stage 8 — Advanced DSP and external bridge
-**Deliverables:** advanced DSP and OEM-supported integrations only where supported by public SDK and validated per-device contracts.
+**Effect descriptor taxonomy update — 15 December 2026:** the read-only inventory mapper classifies Android's public effect UUID types: AEC, AGC, Bass Boost, Environmental Reverb, Equalizer, Noise Suppressor, Preset Reverb, Virtualizer, Dynamics Processing, Loudness Enhancer, and Haptic Generator. The mapper gates Dynamics Processing to API 28+ and Haptic Generator to API 31+; unknown UUIDs remain `Other Effect`. The API-gate and mapping checks are included in the successful CI #145, #146, and #147 API 35 emulator runs. This adds metadata fidelity only: it does not create/attach effects or establish an external-app signal path.
 
-## Stage 9 — Release validation
-**Deliverables:** release signing, privacy/terms, performance and compatibility gates, and physical test matrix.
+**Capability evidence model — 15 December 2026:** a pure Kotlin snapshot now separates descriptor availability, session-event origin/action, sender-identity confidence, effect control, effect enabled state, and signal-path verification. It rejects contradictory direct-versus-framework sender labels and requires a report/measurement reference before a signal path can be marked verified or failed. This is a data-model foundation only; it is not yet connected to a live receiver, effect instance, Device Center status UI, or third-party signal processing. Its JVM tests passed in CI #145, #146, and #147.
+
+**Vendor documentation re-check — 15 December 2026:** The official Xiaomi HyperOS MiPlay guide (updated 29 June 2026) confirms an app-owned `MediaSession` route-picker/casting path to Xiaomi endpoints, not a third-party audio DSP path. The guide's public Maven example still uses a placeholder repository URL, so no SDK dependency is added until Xiaomi supplies the real artifact source and integration contract. Xiaomi KTV requires app eligibility plus microphone/recording and playback threads; vivo's public in-ear SDK summary is likewise a Karaoke/live microphone-monitoring workflow and explicitly lists wired-headset use. These are kept separate from the general Spotify/YouTube equalizer target. See the expanded [OEM Audio API Research Matrix](oem-audio-api-research.md).
+
+
+**Public active-playback API review — 15 December 2026:** the public `AudioManager.getActivePlaybackConfigurations()` / `AudioPlaybackConfiguration` surface can expose playback-configuration metadata, but the public SDK does not expose the source session ID needed to attach a session effect. AOSP source marks `AudioPlaybackConfiguration.getSessionId()` and `getClientUid()` as `@SystemApi` / hidden. This is not a consumer-app integration route; do not use reflection or hidden APIs. References: [public AudioPlaybackConfiguration API](https://developer.android.com/reference/android/media/AudioPlaybackConfiguration) and [AOSP AudioPlaybackConfiguration source](https://android.googlesource.com/platform/frameworks/base/+/master/media/java/android/media/AudioPlaybackConfiguration.java).
+
+**Android 17 CDD clarification — 15 December 2026:** Android 17 CDD §5.5.2 requires device implementations declaring `android.hardware.audio.output` to support Equalizer, Loudness Enhancer, and Dynamics Processing implementations. These are device-conformance requirements for the platform's audio-effect API; they do not grant an ordinary APK access to another app's private session or establish a universal post-mix insert. Reference: [Android 17 CDD §5.5.2](https://source.android.com/docs/compatibility/17/android-17-cdd).
+
+**Samsung Sound Assistant listing review — 15 December 2026:** the official Galaxy Store listing for Sound Assistant version 9.5.00.7 (listed 17 November 2026) describes customer-facing functions including individual application volume, a floating EQ, application output switching, and saved sound settings. The public listing does not document a third-party developer SDK or integration contract. It is evidence of Samsung's own device utility, not evidence that a normal third-party APK can invoke the same signal path. Reference: [Samsung Galaxy Store — Sound Assistant](https://galaxystore.samsung.com/detail/com.samsung.android.soundassistant?langCd=en).
+
+**System Audio FX scope:** tracked in [Issue #8](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and governed by [ADR 0002](adr/0002-external-audio-effects.md). Read-only platform effect inventory and a pure Kotlin direct/OEM sender-validation prototype are complete. Source inspection of the exact Android 17 QPR2 branch found that stock AOSP `MusicFxHelper` calls `queryBroadcastReceivers(..., MATCH_SYSTEM_ONLY)` and then chooses the first result. Because this query is limited to apps marked `FLAG_SYSTEM`, a normal user-installed/Google Play Outer Sonic APK is not eligible for stock Android 17 QPR2 framework forwarding. Its keep-alive binding is also hard-coded to MusicFX. This closes the stock AOSP framework route for the normal consumer APK on that release; it does not prove that every OEM lacks a separate public integration. No production receiver is registered.
+**Device-addressed effect API research:** AOSP also documents `AudioEffect(UUID, AudioDeviceAttributes)` and `isEffectSupportedForDevice()` for attaching an effect to a selected input/output device. The source marks these methods `@SystemApi` / hidden and requires `MODIFY_DEFAULT_AUDIO_EFFECTS`, a signature|privileged permission. This is not a public SDK route for the normal consumer APK. It is relevant only to an explicitly supported OEM/system-preinstalled build with the required platform permission and vendor cooperation. No reflection, hidden-API calls, permission workaround, or production effect instance will be added. Public third-party OEM adapters remain an open research gate; current status is unknown per OEM, not assumed supported or universally unavailable. Official vendor documentation now identifies Xiaomi KTV/ear-return and vivo in-ear monitoring SDKs, but these are microphone-based Karaoke/live workflows with device/app eligibility limits, not general third-party playback processors. Xiaomi MiPlay is a separate app-owned MediaSession casting/route-picker option for the Internal Player, not DSP. Outer Sonic already uses Media3 `MediaSessionService`; Media3 internally creates a platform `android.media.session.MediaSession` for backwards compatibility, so this is a plausible API-level prerequisite, but real MiPlay route-picker/device compatibility remains untested. Full evidence and limitations are in [OEM Audio API Research Matrix](oem-audio-api-research.md). See also [AOSP audio effects](https://source.android.com/docs/core/audio/audio-effects) and the [AOSP API annotations](https://android.googlesource.com/platform/prebuilts/fullsdk/sources/android-30/+/refs/heads/main/android/media/audiofx/AudioEffect.java).
+
+**Debug discovery and permission harness:** the debug source set contains an exported manifest probe that is disabled by default and declares the candidate `MODIFY_DEFAULT_AUDIO_EFFECTS` receiver permission. Only the debug manifest declares narrow OPEN/CLOSE intent visibility queries. CI #94's API 35 QPR2 app-visible query listed the enabled probe second after MusicFX; this is not the privileged server-side receiver query. CI #105 and CI #106 passed the isolated-sender direct-permission test: only the Outer Sonic-owned probe is enabled/restored, and a package-targeted synthetic OPEN from isolated UID `99000` raises `SecurityException` with no probe event. This proves the direct sender gate on the test image, not framework forwarding. The exact Android 17 QPR2 AOSP source uses `MATCH_SYSTEM_ONLY`, so the stock system forwarder excludes a normal user-installed Outer Sonic APK regardless of this app-visible query. CI #104's unsafe attempt to disable/restore MusicFX was removed; the harness must never mutate another installed/system package.
+
+**Historical CI verification — 15 December 2026, CI #144:** commit `fb649b7` passed all configured jobs. Its archived XML reports confirm **143 JVM unit tests and 22 API 35 emulator instrumentation tests**, with zero failures, errors, or skips. The emulator suite included the five-workspace navigation journey, read-only effect-inventory UI/API checks, direct dynamic-receiver sender-identity and permission-boundary probes, personal-preset persistence, app startup/logo checks, and a threshold-free PCM processing smoke test. The debug APK, benchmark test APK, and test reports were uploaded. The separate AndroidX Microbenchmark APK was built but **not executed**. CI does not validate Spotify/YouTube signal processing, physical audio routes, acoustic quality, or release performance.
+
+
+
+
+**CI verification — 15 December 2026, CI #147:** commit `b2abaaac87bdcc13d51973ff51ddcaa9fb8f6cb4` completed successfully. The archived XML reports confirm **54 app JVM tests + 89 audio-engine JVM tests + 22 API 35 emulator instrumentation tests = 165 tests**, with **zero failures, errors, or skipped tests**. The emulator suite includes System Audio FX inventory UI states and descriptor metadata, effect taxonomy/API-gate checks, dynamic-receiver sender identity and permission-boundary probes, personal-preset persistence, five-workspace navigation, app startup/logo checks, and the PCM processing smoke test. Artifacts uploaded: debug APK [16898158192](https://github.com/0utershouse-id/outer-sonic-android/actions/runs/49576516739/artifacts/16898158192), benchmark APK [16897478699](https://github.com/0utershouse-id/outer-sonic-android/actions/runs/49576516739/artifacts/16897478699), and test reports [16897144089](https://github.com/0utershouse-id/outer-sonic-android/actions/runs/49576516739/artifacts/16897144089). CI #146 reported the same 165-test split and zero failures/errors/skips. The AndroidX Microbenchmark APK was built but not executed. CI #147's separate emulator smoke log measured 7.5 seconds of PCM processing: flat scenario median wall time 293.1 ms / thread CPU 69.1 ms; full scenario median wall time 518.7 ms / thread CPU 134.4 ms. These are emulator-only diagnostic measurements, not physical-device benchmarks, sustained-load results, or acoustic-quality evidence. CI does not validate third-party Spotify/YouTube signal processing or physical output routes.
+
+**Next gated work**
+1. Do not repeat stock Android 17 QPR2 forwarding tests expecting a normal installed APK to be selected: `MATCH_SYSTEM_ONLY` excludes it before receiver ordering. Do not try to bypass this with priority, shell component changes, root, or permissions.
+2. Continue vendor research using the [OEM Audio API Research Matrix](oem-audio-api-research.md). Xiaomi KTV and vivo in-ear monitoring are candidates only for a separately scoped, user-consented Karaoke/live-monitoring feature; MiPlay is only an app-owned Internal Player route. None satisfies the general system-wide equalizer requirement. Obtain full SDK contracts and OEM approval before implementing any of these optional integrations.
+3. Treat an OEM-preinstalled/`FLAG_SYSTEM` Outer Sonic edition as a separate product/distribution track only if an OEM partner explicitly supports it; do not conflate it with the consumer APK.
+4. For any viable adapter, design explicit user opt-in, separate user-visible service lifetime, effect-control ownership, route-change release, native band mapping, and measured signal-path verification.
+5. Maintain a compatibility matrix by OEM/firmware, source app, and route; unsupported combinations must leave normal playback unchanged.
+
+**Deliverables**
+- External audio capability detection.
+- Authenticated direct/OEM source-app event handling plus a separately modeled AOSP framework-forwarded event path.
+- Supported Android audio-effect adapters and compliant service lifecycle.
+- Compatibility Center and truthful status reporting.
+- Device/app/OS compatibility test matrix.
+
+**Exit criteria**
+- Processing status is verifiable.
+- Unavailable and unknown states are handled.
+- Unauthenticated direct events are rejected; framework-forwarded events disclose their weaker original-source identity boundary.
+- Receiver registration cannot silently hijack another EQ panel.
+- No broad installed-app inventory permission, hidden capture, permission bypass, or universal compatibility claim.
+
+## Stage 6 — OS Virtual Surround
+**Deliverables**
+- Spatial DSP design and HRTF/spatial processing prototype.
+- Headphone profile support.
+- Quality, artifact, CPU, and latency testing.
+
+**Exit criteria**
+- Controlled A/B tests show intended behavior.
+- Speech/detail integrity is reviewed.
+- Feature works only on validated supported paths.
+
+## Stage 7 — AI advanced, account, cloud, and monetization
+**Deliverables**
+- Advanced AI assistant and recommendations.
+- Optional account, profile sync, and backup.
+- Subscription entitlement and purchase restoration.
+- Free-tier ad policy without interrupting playback.
+
+**Exit criteria**
+- Offline core remains functional.
+- Account/data deletion and privacy flows are implemented.
+- Entitlement tests pass.
+- No ad plays over active listening.
+
+## Stage 8 — Professional sound-system capabilities
+**Deliverables**
+- Advanced parametric EQ, measurement, and spectrum tools.
+- Supported crossover/limiter/delay features.
+- External DSP bridge for documented hardware protocols.
+- Professional profiles for car, PA, event, concert, and club systems.
+
+**Exit criteria**
+- Each supported external hardware path is individually tested.
+- Safety limits and hardware requirements are documented.
+- No generic phone-only claim of universal PA calibration.
+
+## Stage 9 — Release validation and handoff
+**Deliverables**
+- Emulator and cloud device test reports.
+- DSP regression report and physical-device verification notes.
+- Signed APK and AAB.
+- Privacy policy, terms, release notes, and installation guide.
+
+**Exit criteria**
+- All release gates in the quality strategy pass.
+- Known limitations are disclosed.
+- Installation and first-run flows are verified.
+
+
+**Global Output EQ compatibility experiment — 16 December 2026:** reference research records why Poweramp Equalizer combines cooperative per-player sessions with limited Global Output, and why its Advanced Player Tracking setup uses ADB; Wavelet documents Legacy mode as manufacturer-dependent. Outer Sonic adds a separate opt-in public `Equalizer(0, 0)` session-0 experiment without root/ADB/Shizuku. It maps ten-point curves to native band centers/ranges, applies a relative curve offset for positive peaks, saves/restores original native EQ settings, and stops rather than fighting when effect control is lost. Emulator/JVM checks validate mapping and API lifecycle only. Session-0 control/readback is not proof of third-party signal processing. Spotify/YouTube support remains pending physical A/B on this handset and each output route. See [Cross-app Equalizer Architecture Review](cross-app-equalizer-architecture.md).
