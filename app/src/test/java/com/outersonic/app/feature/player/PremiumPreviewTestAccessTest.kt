@@ -27,6 +27,14 @@ class PremiumPreviewTestAccessTest {
     }
 
     @Test
+    fun hipHopStudioProRequiresDebugBuildAndExplicitQaSwitch() {
+        val preset = EqualizerPreset.HIP_HOP_STUDIO_PRO
+        assertFalse(PremiumPreviewTestAccess.canApply(preset, isDebugBuild = false, testModeEnabled = true))
+        assertFalse(PremiumPreviewTestAccess.canApply(preset, isDebugBuild = true, testModeEnabled = false))
+        assertTrue(PremiumPreviewTestAccess.canApply(preset, isDebugBuild = true, testModeEnabled = true))
+    }
+
+    @Test
     fun plannedAndPersonalOnlyPremiumEntriesRemainUnavailableInQaMode() {
         assertFalse(PremiumPreviewTestAccess.canApply(plannedPremium, isDebugBuild = true, testModeEnabled = true))
         assertFalse(PremiumPreviewTestAccess.canApply(personalOnlyPremium, isDebugBuild = true, testModeEnabled = true))

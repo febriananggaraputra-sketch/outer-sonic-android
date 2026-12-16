@@ -181,7 +181,13 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         require(preset.isSelectable) {
             "Only available Free presets can be applied in this build."
         }
-        updateSettings { Settings(enabled = true, gainsDb = preset.gainsDb) }
+        updateSettings {
+            Settings(
+                enabled = true,
+                gainsDb = preset.gainsDb,
+                parametricFilters = preset.parametricFilters
+            )
+        }
     }
 
     fun applySettingsSnapshot(snapshot: Settings) {

@@ -18,6 +18,7 @@ enum class PresetCategory(val label: String) {
     DAILY("Daily"),
     BASS("Bass"),
     POP("Pop"),
+    HIP_HOP("Hip Hop"),
     ROCK("Rock"),
     JAZZ("Jazz"),
     CLASSICAL("Classical"),
@@ -53,7 +54,8 @@ enum class EqualizerPreset(
     val availability: PresetAvailability = PresetAvailability.AVAILABLE,
     val requiredModules: Set<String> = setOf("graphic-eq"),
     val version: Int = 1,
-    val validationStatus: PresetValidationStatus = PresetValidationStatus.CANDIDATE_NOT_MEASURED
+    val validationStatus: PresetValidationStatus = PresetValidationStatus.CANDIDATE_NOT_MEASURED,
+    val parametricFilters: List<ParametricEqBand> = ParametricEqDefaults.create()
 ) {
     FLAT_REFERENCE(
         "flat-reference", "Flat Reference", "Exact neutral reset",
@@ -79,6 +81,12 @@ enum class EqualizerPreset(
         "pop-energy", "Pop Energy", "Modern pop presence",
         listOf(1f, 2f, 2f, 1f, 0f, 0f, 1f, 2f, 1f, 0f),
         PresetTier.FREE, PresetCategory.POP
+    ),
+    HIP_HOP_GROOVE(
+        "hip-hop-groove", "Hip Hop Groove",
+        "Punchy kick and tight bass with clear rap vocals",
+        listOf(1.5f, 2.2f, 1.5f, -1f, -0.5f, 0f, 0.8f, 1f, 0.4f, 0f),
+        PresetTier.FREE, PresetCategory.HIP_HOP
     ),
     ROCK_PUNCH(
         "rock-punch", "Rock Punch", "Kick and guitar presence",
@@ -126,6 +134,34 @@ enum class EqualizerPreset(
         "sub-bass-texture", "Sub Bass Texture", "Deep electronic bass with controlled midrange",
         listOf(4f, 4f, 2f, 0f, -1f, -1f, 0f, 0f, 0f, -1f),
         PresetTier.PREMIUM, PresetCategory.BASS
+    ),
+    HIP_HOP_STUDIO_PRO(
+        "hip-hop-studio-pro", "Hip Hop Studio Pro",
+        "Fuller sub weight, cleaner low mids, and refined vocal/snare detail",
+        listOf(2.5f, 3f, 1.7f, -1.4f, -0.8f, 0.2f, 1.1f, 1.5f, 0.7f, 0.2f),
+        PresetTier.PREMIUM, PresetCategory.HIP_HOP,
+        parametricFilters = listOf(
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.LOW_SHELF,
+                frequencyHz = 58f, q = 0.7f, gainDb = 0.5f
+            ),
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.PEAK,
+                frequencyHz = 180f, q = 0.9f, gainDb = -0.8f
+            ),
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.PEAK,
+                frequencyHz = 310f, q = 1.1f, gainDb = -0.6f
+            ),
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.PEAK,
+                frequencyHz = 2_400f, q = 0.9f, gainDb = 0.5f
+            ),
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.HIGH_SHELF,
+                frequencyHz = 10_000f, q = 0.7f, gainDb = -0.3f
+            )
+        )
     ),
     ELECTRONIC_IMPACT(
         "electronic-impact", "Electronic Impact", "Rhythm and transient presence",
