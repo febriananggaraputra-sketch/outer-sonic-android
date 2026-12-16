@@ -3,6 +3,7 @@ package com.outersonic.app.ui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import com.outersonic.app.MainActivity
 import org.junit.Rule
 import org.junit.Test
@@ -16,8 +17,8 @@ class ExternalAudioControlCardInstrumentedTest {
 
     @Test
     fun homeShowsServiceAndTruthfulProcessingBoundary() {
-        composeRule.onNodeWithText("EXTERNAL AUDIO CONTROL").assertIsDisplayed()
-        composeRule.onNodeWithText("Signal path: Not verified").assertIsDisplayed()
-        composeRule.onNodeWithText("Start status service").assertIsDisplayed()
+        composeRule.onNodeWithText("EXTERNAL AUDIO CONTROL").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Signal path: Not verified").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Start status service").performScrollTo().assertIsDisplayed()
     }
 }
