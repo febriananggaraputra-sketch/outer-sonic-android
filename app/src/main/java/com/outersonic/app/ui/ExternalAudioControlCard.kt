@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +36,11 @@ fun ExternalAudioControlCard() {
     val context = LocalContext.current
     var status by remember { mutableStateOf(ExternalAudioStatusHub.current) }
     var accessHint by remember { mutableStateOf<String?>(null) }
+    val enableAppNotificationsMessage = stringResource(R.string.external_audio_enable_app_notifications)
+    val serviceStartFailedMessage = stringResource(R.string.external_audio_service_start_failed)
+    val notificationPermissionRequiredMessage = stringResource(
+        R.string.external_audio_notification_permission_required
+    )
 
     fun refreshAccess() {
         val listenerAccess = ExternalAudioAccess.hasNotificationListenerAccess(context)
@@ -49,7 +55,7 @@ fun ExternalAudioControlCard() {
     fun startService() {
         ExternalAudioEffectService.ensureNotificationChannel(context)
         if (!ExternalAudioAccess.areAppNotificationsEnabled(context)) {
-            accessHint = context.getString(R.string.external_audio_enable_app_notifications)
+            accessHint = enableAppNotificationsMessage
             runCatching {
                 context.startActivity(ExternalAudioAccess.appNotificationSettingsIntent(context))
             }
@@ -59,7 +65,7 @@ fun ExternalAudioControlCard() {
             ExternalAudioEffectService.start(context)
             accessHint = null
         }.onFailure {
-            accessHint = context.getString(R.string.external_audio_service_start_failed) +
+            accessHint = serviceStartFailedMessage +
                 " (" + it.javaClass.simpleName + ")"
         }
     }
@@ -68,9 +74,7 @@ fun ExternalAudioControlCard() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) startService()
-        else accessHint = context.getString(
-            R.string.external_audio_notification_permission_required
-        )
+        else accessHint = notificationPermissionRequiredMessage
     }
 
     DisposableEffect(context) {
