@@ -1,6 +1,6 @@
 package com.outersonic.app.ui
 
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.outersonic.app.MainActivity
@@ -16,8 +16,8 @@ class ExternalAudioControlCardInstrumentedTest {
 
     @Test
     fun homeShowsServiceAndTruthfulProcessingBoundary() {
-        composeRule.onNodeWithText("EXTERNAL AUDIO CONTROL").assertExists()
-        composeRule.onNodeWithText("Signal path: Not verified").assertExists()
-        composeRule.onNodeWithText("Start status service").assertExists()
+        composeRule.onNodeWithText("EXTERNAL AUDIO CONTROL").assertIsDisplayed()
+        composeRule.onNodeWithText("Signal path: Not verified").assertIsDisplayed()
+        composeRule.onNodeWithText("Start status service").assertIsDisplayed()
     }
 }
