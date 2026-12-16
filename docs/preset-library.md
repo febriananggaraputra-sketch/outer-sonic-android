@@ -6,7 +6,7 @@
 - Each vector uses the exact graphic EQ order: 31, 62, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz.
 - Candidate vectors are not measured headphone correction, AutoEQ data, or acoustic calibration.
 - Free entries are selectable in the current Internal Player.
-- Premium entries are visible previews only. There is no production Play Billing entitlement, purchase, or unlock path in this build; Premium previews cannot be applied by the DSP processor.
+- Premium entries are locked previews in normal/release builds; there is no production Play Billing entitlement, purchase, or unlock path. Debug builds include an explicit, opt-in QA switch that applies only Premium entries marked `AVAILABLE` through the existing 10-band Internal Player EQ. This is not a paid entitlement, is held only in memory for the current app session, and does not unlock `PLANNED` or `PERSONAL_ONLY` entries.
 - Planned entries remain unavailable until their required modules are implemented and validated.
 - Personal Presets are implemented as a local, offline-first library in the Internal Player. Users can save the current sound, apply a saved preset, rename, duplicate, favorite, categorize, and delete presets. The library is limited to 50 entries and stored in app-private SharedPreferences.
 - A personal preset stores the EQ enabled state, all ten graphic EQ gains, Bass, Treble, Vocal, manual preamp, auto-headroom preference, and all five Parametric EQ bands. OS ULTRA spatial state is deliberately separate.

@@ -74,6 +74,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
+import com.outersonic.app.BuildConfig
 import com.outersonic.app.audio.ActiveOutputRouteMatcher
 import com.outersonic.app.audio.DeviceAudioProfile
 import com.outersonic.app.audio.DeviceAudioProfileKey
@@ -168,6 +169,7 @@ fun InternalPlayerScreen(
     var effectivePreampDb by remember { mutableFloatStateOf(0f) }
     var limiterGainReductionDb by remember { mutableFloatStateOf(0f) }
     var selectedStudioSection by remember { mutableStateOf(StudioSection.PLAYER) }
+    var premiumPreviewTestModeEnabled by remember { mutableStateOf(false) }
     val workspaceScrollState = rememberScrollState()
 
     LaunchedEffect(selectedStudioSection) {
@@ -332,7 +334,32 @@ fun InternalPlayerScreen(
 
     fun applyBuiltInPreset(preset: EqualizerPreset) {
         val processor = equalizerProcessor ?: return
-        processor.applyPreset(preset)
+        if (!PremiumPreviewTestAccess.canApply(
+                preset = preset,
+                isDebugBuild = BuildConfig.DEBUG,
+                testModeEnabled = premiumPreviewTestModeEnabled
+            )
+        ) return
+
+        if (preset.isSelectable) {
+            processor.applyPreset(preset)
+        } else {
+            // Debug-only QA path: audition the 10-band candidate without changing
+            // the engine's production Premium entitlement guard.
+            val defaults = processor.snapshot()
+            processor.applySettingsSnapshot(
+                defaults.copy(
+                    enabled = true,
+                    gainsDb = preset.gainsDb,
+                    bassDb = 0f,
+                    trebleDb = 0f,
+                    vocalDb = 0f,
+                    preampDb = 0f,
+                    autoHeadroomEnabled = true,
+                    parametricFilters = ParametricEqDefaults.create()
+                )
+            )
+        }
         processor.snapshot().let { settings ->
             equalizerEnabled = settings.enabled
             equalizerGainsDb = settings.gainsDb
@@ -774,9 +801,13 @@ fun InternalPlayerScreen(
                     tier = PresetTier.PREMIUM,
                     processorAvailable = equalizerProcessor != null,
                     gainsDb = equalizerGainsDb,
-                    onPresetSelected = ::applyBuiltInPreset
+                    onPresetSelected = ::applyBuiltInPreset,
+                    premiumPreviewTestModeEnabled = premiumPreviewTestModeEnabled,
+                    onPremiumPreviewTestModeChanged = { premiumPreviewTestModeEnabled = it }
                 )
-                PremiumPreviewNoticeCard()
+                PremiumPreviewNoticeCard(
+                    debugTestModeEnabled = BuildConfig.DEBUG && premiumPreviewTestModeEnabled
+                )
             }
 
             StudioSection.TOOLS -> {
@@ -1504,11 +1535,23 @@ private fun PresetLibraryCard(
     tier: PresetTier,
     processorAvailable: Boolean,
     gainsDb: List<Float>,
-    onPresetSelected: (EqualizerPreset) -> Unit
+    onPresetSelected: (EqualizerPreset) -> Unit,
+    premiumPreviewTestModeEnabled: Boolean = false,
+    onPremiumPreviewTestModeChanged: (Boolean) -> Unit = {}
 ) {
-    val selectedPreset = EqualizerPreset.entries.firstOrNull { it.isSelectable && it.gainsDb == gainsDb }
+    val canApplyPreset: (EqualizerPreset) -> Boolean = { preset ->
+        PremiumPreviewTestAccess.canApply(
+            preset = preset,
+            isDebugBuild = BuildConfig.DEBUG,
+            testModeEnabled = premiumPreviewTestModeEnabled
+        )
+    }
+    val selectedPreset = EqualizerPreset.entries.firstOrNull {
+        it.tier == tier && canApplyPreset(it) && it.gainsDb == gainsDb
+    }
     val presets = EqualizerPreset.entries.filter { it.tier == tier }
     val isPremium = tier == PresetTier.PREMIUM
+    val debugTestModeActive = isPremium && BuildConfig.DEBUG && premiumPreviewTestModeEnabled
 
     SonicGlassPanel {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -1523,16 +1566,48 @@ private fun PresetLibraryCard(
             }
             SonicAnimatedSpectrum(Modifier.size(width = 72.dp, height = 28.dp), barCount = 10, minHeight = 4, maxHeight = 24)
         }
+        if (isPremium && BuildConfig.DEBUG) {
+            OutlinedButton(
+                onClick = { onPremiumPreviewTestModeChanged(!premiumPreviewTestModeEnabled) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (premiumPreviewTestModeEnabled) "DISABLE PREMIUM QA TEST MODE"
+                    else "ENABLE PREMIUM QA TEST MODE"
+                )
+            }
+            Text(
+                if (premiumPreviewTestModeEnabled) {
+                    "Debug-only: available Premium EQ candidates can now be applied in the Internal Player. Planned OS ULTRA/spatial entries remain unavailable."
+                } else {
+                    "Debug-only test access is off by default. Enable it here to audition available Premium EQ candidates; this does not create a paid entitlement."
+                },
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
         PresetSection(
-            title = if (isPremium) "LOCKED · PREMIUM PREVIEW" else "AVAILABLE · EVERYDAY LISTENING",
+            title = when {
+                !isPremium -> "AVAILABLE · EVERYDAY LISTENING"
+                debugTestModeActive -> "DEBUG QA · AVAILABLE TEST RECIPES"
+                else -> "LOCKED · PREMIUM PREVIEW"
+            },
             presets = presets,
             processorAvailable = processorAvailable,
             selectedPreset = selectedPreset,
+            canApplyPreset = canApplyPreset,
             onPresetSelected = onPresetSelected
         )
         Text(
-            if (isPremium) "Premium recipes are preview-only in this build. Purchase, billing, and unlock are not active yet."
-            else "Free presets are ready to apply to supported PCM playback in Outer Sonic's Internal Player. Spotify and YouTube are not processed by this build.",
+            if (isPremium) {
+                if (debugTestModeActive) {
+                    "QA mode applies only existing 10-band EQ candidate vectors. No purchase, subscription, cloud entitlement, or measured acoustic calibration is included."
+                } else {
+                    "Premium recipes are preview-only in normal builds. Purchase, billing, and unlock are not active yet."
+                }
+            } else {
+                "Free presets are ready to apply to supported PCM playback in Outer Sonic's Internal Player. Spotify and YouTube are not processed by this build."
+            },
             color = SonicColors.textSecondary, style = MaterialTheme.typography.labelSmall
         )
         Text("Original candidate EQ recipes; not measured headphone correction or acoustic calibration.",
@@ -1541,16 +1616,25 @@ private fun PresetLibraryCard(
 }
 
 @Composable
-private fun PremiumPreviewNoticeCard() {
+private fun PremiumPreviewNoticeCard(debugTestModeEnabled: Boolean) {
     SonicGlassPanel {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SonicPulseIndicator(active = false)
-            SonicSectionCaption("PREMIUM ACCESS")
+            SonicPulseIndicator(active = debugTestModeEnabled)
+            SonicSectionCaption(if (debugTestModeEnabled) "PREMIUM QA ACCESS" else "PREMIUM ACCESS")
         }
         Text("The Premium collection is being prepared.", color = SonicColors.textPrimary,
             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("This build shows the planned recipes as locked previews. The subscription, purchase verification, and restore-purchase flow will be added only when the Premium service is implemented.",
-            color = SonicColors.textSecondary, style = MaterialTheme.typography.bodySmall)
+        Text(
+            when {
+                debugTestModeEnabled ->
+                    "Debug QA access is active for available EQ preview recipes only. Planned spatial/OS ULTRA entries stay locked. No purchase or subscription is created."
+                BuildConfig.DEBUG ->
+                    "This Debug build includes an optional QA switch above for available EQ preview recipes. It is off by default and is not a paid entitlement."
+                else ->
+                    "Premium recipes remain locked previews. Subscription, purchase verification, and restore-purchase will be added with the Premium service."
+            },
+            color = SonicColors.textSecondary, style = MaterialTheme.typography.bodySmall
+        )
     }
 }
 
@@ -1560,6 +1644,7 @@ private fun PresetSection(
     presets: List<EqualizerPreset>,
     processorAvailable: Boolean,
     selectedPreset: EqualizerPreset?,
+    canApplyPreset: (EqualizerPreset) -> Boolean,
     onPresetSelected: (EqualizerPreset) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1573,6 +1658,7 @@ private fun PresetSection(
                         preset = preset,
                         selected = selectedPreset == preset,
                         processorAvailable = processorAvailable,
+                        isApplicable = canApplyPreset(preset),
                         onClick = { onPresetSelected(preset) }
                     )
                 }
@@ -1588,11 +1674,13 @@ private fun PresetTile(
     preset: EqualizerPreset,
     selected: Boolean,
     processorAvailable: Boolean,
+    isApplicable: Boolean,
     onClick: () -> Unit
 ) {
-    val canApply = processorAvailable && preset.isSelectable
+    val canApply = processorAvailable && isApplicable
     val stateLabel = when {
         selected -> "SELECTED"
+        canApply && preset.tier == PresetTier.PREMIUM -> "DEBUG QA"
         preset.tier == PresetTier.PREMIUM -> "PREMIUM · LOCKED"
         preset.availability == PresetAvailability.PLANNED -> "PLANNED"
         preset.availability == PresetAvailability.PERSONAL_ONLY -> "PERSONAL"
@@ -1627,7 +1715,7 @@ private fun PresetTile(
             }
             Text(
                 stateLabel,
-                color = if (preset.isSelectable) SonicColors.turquoise else SonicColors.textSecondary,
+                color = if (canApply) SonicColors.turquoise else SonicColors.textSecondary,
                 fontSize = 8.sp,
                 fontWeight = FontWeight.ExtraBold
             )

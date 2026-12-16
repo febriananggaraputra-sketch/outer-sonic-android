@@ -201,6 +201,11 @@ fun ExternalAudioControlCard() {
                 Text("Restore notification controls")
             }
         } else {
+            Text(
+                "The status notification appears only after you tap Start status service and grant notification access. This is a status control only; it does not process Spotify, YouTube, or other apps.",
+                color = SonicColors.textSecondary,
+                fontSize = 11.sp
+            )
             Button(
                 onClick = {
                     if (Build.VERSION.SDK_INT >= 33 &&
