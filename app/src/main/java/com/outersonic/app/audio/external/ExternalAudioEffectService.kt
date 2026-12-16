@@ -10,8 +10,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import com.outersonic.app.MainActivity
-import androidx.media3.common.util.UnstableApi
 import com.outersonic.app.R
 
 /**
@@ -21,7 +19,6 @@ import com.outersonic.app.R
  * must therefore report signal-path processing as not verified until a separately tested
  * external DSP adapter is implemented.
  */
-@UnstableApi
 class ExternalAudioEffectService : Service() {
     private val preferences by lazy {
         getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
@@ -124,14 +121,16 @@ class ExternalAudioEffectService : Service() {
         val detail = source + " · " + mode + " · " +
             getString(R.string.external_audio_signal_not_verified)
 
-        val contentIntent = PendingIntent.getActivity(
-            this,
-            REQUEST_OPEN_APP,
-            Intent(this, MainActivity::class.java).addFlags(
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            ),
-            pendingIntentFlags()
-        )
+        val contentIntent = packageManager.getLaunchIntentForPackage(packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            ?.let { launchIntent ->
+                PendingIntent.getActivity(
+                    this,
+                    REQUEST_OPEN_APP,
+                    launchIntent,
+                    pendingIntentFlags()
+                )
+            }
         val toggleAction = if (status.bypassed) {
             Notification.Action.Builder(
                 android.R.drawable.ic_media_play,

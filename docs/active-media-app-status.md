@@ -1,6 +1,6 @@
 # Outer Sonic — Active Media App Status
 
-**Status:** first NotificationListenerService / MediaSessionManager prototype implemented in feature/internal-player; CI #152 failed on lint and the fix is pending a new CI run  
+**Status:** first NotificationListenerService / MediaSessionManager prototype implemented in feature/internal-player; CI #152 and #153 failed at lint; a narrower lint correction is pending CI #154  
 **Roadmap:** Stage 5 — Adaptive Integration, with Home / Device Center presentation  
 **Tracking:** [Issue #8 — System Audio FX](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and [Issue #7 — Sound Studio UI](https://github.com/0utershouse-id/outer-sonic-android/issues/7)
 
@@ -119,4 +119,4 @@ The development branch now includes:
 
 The listener reads only package name and playback state. It does not read notification text, message contents, track title, artist or notification history. Some apps may not expose an Android media session; in that case the source remains unknown. This feature does not observe every foreground app.
 
-CI #152 failed before emulator instrumentation because app lint rejected an UnstableApi use in the notification service. The added status Hub JVM test appears in the CI report and passed (5 tests in that class), but the listener service itself has not yet passed emulator or physical Spotify/YouTube detection testing. The next CI run must verify the lint correction and instrumentation before this prototype is accepted.
+CI #152 failed because the notification service referenced MainActivity without an UnstableApi opt-in. CI #153 then failed because the annotation was placed on the entire ExternalAudioEffectService class, propagating the marker to its callers. The next correction removes the Activity class reference and uses PackageManager.getLaunchIntentForPackage for the notification tap action, avoiding an unstable-API opt-in. CI #153's XML report confirms 149 JVM tests with zero failures/errors/skips; lint still failed and emulator instrumentation did not run. CI #154 must validate the narrower correction and emulator tests before the prototype is accepted.

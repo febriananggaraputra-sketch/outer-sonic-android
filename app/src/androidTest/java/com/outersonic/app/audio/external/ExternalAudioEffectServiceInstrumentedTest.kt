@@ -105,6 +105,11 @@ class ExternalAudioEffectServiceInstrumentedTest {
                     ExternalAudioEffectService.ACTION_STOP
                 )
             }
+            ExternalAudioStatusHub.setMediaListenerState(
+                accessGranted = false,
+                connected = false
+            )
+            ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
             scenario.close()
         }
     }

@@ -27,7 +27,17 @@ class OuterSonicMediaNotificationListenerService : NotificationListenerService()
     override fun onListenerConnected() {
         super.onListenerConnected()
         unregisterActiveSessionsListener()
-        sessionManager = getSystemService(MediaSessionManager::class.java)
+        val manager = getSystemService(MediaSessionManager::class.java)
+        if (manager == null) {
+            sessionManager = null
+            ExternalAudioStatusHub.setMediaListenerState(
+                accessGranted = ExternalAudioAccess.hasNotificationListenerAccess(this),
+                connected = false
+            )
+            Log.w(TAG, "MediaSessionManager is unavailable on this device.")
+            return
+        }
+        sessionManager = manager
         val component = ComponentName(
             this,
             OuterSonicMediaNotificationListenerService::class.java
@@ -37,7 +47,7 @@ class OuterSonicMediaNotificationListenerService : NotificationListenerService()
         }
         activeSessionsListener = activeListener
         try {
-            sessionManager?.addOnActiveSessionsChangedListener(
+            manager.addOnActiveSessionsChangedListener(
                 activeListener,
                 component,
                 mainHandler
@@ -75,10 +85,17 @@ class OuterSonicMediaNotificationListenerService : NotificationListenerService()
     }
 
     private fun refreshActiveSessions() {
+        val manager = sessionManager ?: run {
+            ExternalAudioStatusHub.setMediaListenerState(
+                accessGranted = ExternalAudioAccess.hasNotificationListenerAccess(this),
+                connected = false
+            )
+            return
+        }
         val controllers = try {
-            sessionManager?.getActiveSessions(
+            manager.getActiveSessions(
                 ComponentName(this, OuterSonicMediaNotificationListenerService::class.java)
-            ).orEmpty()
+            )
         } catch (failure: SecurityException) {
             Log.w(TAG, "Media-session access was revoked.")
             ExternalAudioStatusHub.setMediaListenerState(
@@ -88,7 +105,11 @@ class OuterSonicMediaNotificationListenerService : NotificationListenerService()
             return
         } catch (failure: RuntimeException) {
             Log.w(TAG, "Unable to query active media sessions.", failure)
-            emptyList()
+            ExternalAudioStatusHub.setMediaListenerState(
+                accessGranted = true,
+                connected = false
+            )
+            return
         }
 
         val currentTokens = controllers.mapTo(mutableSetOf()) { it.sessionToken }

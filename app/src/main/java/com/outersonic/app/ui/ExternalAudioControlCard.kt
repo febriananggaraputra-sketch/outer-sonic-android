@@ -27,7 +27,6 @@ import com.outersonic.app.R
 import com.outersonic.app.audio.external.ExternalAudioAccess
 import com.outersonic.app.audio.external.ExternalAudioEffectService
 import com.outersonic.app.audio.external.ExternalAudioStatusHub
-import com.outersonic.app.audio.external.ExternalAudioStatusSnapshot
 import com.outersonic.app.ui.theme.SonicColors
 import com.outersonic.app.ui.theme.SonicGlassPanel
 

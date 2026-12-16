@@ -5,9 +5,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class ExternalAudioStatusHubTest {
+    @Before
+    fun resetSharedStatusBeforeEachTest() {
+        ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+        ExternalAudioStatusHub.setMediaListenerState(accessGranted = false, connected = false)
+        ExternalAudioStatusHub.setMediaSessions(emptyList(), "com.outersonic.app")
+    }
+
     @Test
     fun playbackStatesMapToClearUiLabels() {
         assertEquals(ExternalMediaPlaybackState.PLAYING, mapExternalPlaybackState(PlaybackState.STATE_PLAYING))
