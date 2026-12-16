@@ -19,6 +19,7 @@ enum class PresetCategory(val label: String) {
     BASS("Bass"),
     POP("Pop"),
     HIP_HOP("Hip Hop"),
+    KARAOKE("Karaoke"),
     ROCK("Rock"),
     JAZZ("Jazz"),
     CLASSICAL("Classical"),
@@ -87,6 +88,12 @@ enum class EqualizerPreset(
         "Punchy kick and tight bass with clear rap vocals",
         listOf(1.5f, 2.2f, 1.5f, -1f, -0.5f, 0f, 0.8f, 1f, 0.4f, 0f),
         PresetTier.FREE, PresetCategory.HIP_HOP
+    ),
+    KARAOKE_CLEAN(
+        "karaoke-clean", "Karaoke Clean",
+        "Clear backing-track playback with controlled low end; no microphone processing",
+        listOf(-2f, -1f, 0f, -1.5f, -0.8f, 0.7f, 1.5f, 1.2f, 0.4f, -0.5f),
+        PresetTier.FREE, PresetCategory.KARAOKE
     ),
     ROCK_PUNCH(
         "rock-punch", "Rock Punch", "Kick and guitar presence",
@@ -160,6 +167,34 @@ enum class EqualizerPreset(
             ParametricEqBand(
                 enabled = true, type = ParametricFilterType.HIGH_SHELF,
                 frequencyHz = 10_000f, q = 0.7f, gainDb = -0.3f
+            )
+        )
+    ),
+    KARAOKE_STUDIO_PRO(
+        "karaoke-studio-pro", "Karaoke Studio Pro",
+        "Refined backing-track playback with advanced presence shaping; no microphone processing or vocal removal",
+        listOf(-2.5f, -1.4f, -0.2f, -1.8f, -1f, 0.9f, 1.8f, 1.4f, 0.3f, -0.4f),
+        PresetTier.PREMIUM, PresetCategory.KARAOKE,
+        parametricFilters = listOf(
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.LOW_SHELF,
+                frequencyHz = 72f, q = 0.7f, gainDb = -0.5f
+            ),
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.PEAK,
+                frequencyHz = 280f, q = 0.9f, gainDb = -0.6f
+            ),
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.PEAK,
+                frequencyHz = 1_800f, q = 1f, gainDb = 0.4f
+            ),
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.PEAK,
+                frequencyHz = 3_200f, q = 1.2f, gainDb = 0.5f
+            ),
+            ParametricEqBand(
+                enabled = true, type = ParametricFilterType.HIGH_SHELF,
+                frequencyHz = 9_500f, q = 0.7f, gainDb = -0.3f
             )
         )
     ),
