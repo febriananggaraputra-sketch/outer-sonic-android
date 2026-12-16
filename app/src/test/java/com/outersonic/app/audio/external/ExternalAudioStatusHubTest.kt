@@ -56,6 +56,37 @@ class ExternalAudioStatusHubTest {
     }
 
     @Test
+    fun observerReceivesMediaSessionUpdatesForNotificationRefresh() {
+        val observed = mutableListOf<ExternalAudioStatusSnapshot>()
+        val observation = ExternalAudioStatusHub.observe { observed += it }
+        try {
+            ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
+            ExternalAudioStatusHub.setMediaSessions(
+                listOf(
+                    ExternalMediaSessionSnapshot(
+                        "com.spotify.music",
+                        "Spotify",
+                        ExternalMediaPlaybackState.PLAYING
+                    )
+                ),
+                "com.outersonic.app"
+            )
+
+            assertTrue(observed.any {
+                it.mediaAppLabel == "Spotify" &&
+                    it.playbackState == ExternalMediaPlaybackState.PLAYING
+            })
+        } finally {
+            observation.close()
+            ExternalAudioStatusHub.setMediaListenerState(
+                accessGranted = false,
+                connected = false
+            )
+            ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+        }
+    }
+
+    @Test
     fun disconnectingListenerClearsSourceAndNeverVerifiesSignalPath() {
         ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
         ExternalAudioStatusHub.setMediaSessions(

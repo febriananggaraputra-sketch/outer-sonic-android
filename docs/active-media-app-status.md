@@ -1,6 +1,6 @@
 # Outer Sonic — Active Media App Status
 
-**Status:** approved product requirement; architecture researched, implementation pending  
+**Status:** first NotificationListenerService / MediaSessionManager prototype implemented in feature/internal-player; CI #152 failed on lint and the fix is pending a new CI run  
 **Roadmap:** Stage 5 — Adaptive Integration, with Home / Device Center presentation  
 **Tracking:** [Issue #8 — System Audio FX](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and [Issue #7 — Sound Studio UI](https://github.com/0utershouse-id/outer-sonic-android/issues/7)
 
@@ -27,7 +27,7 @@ Preferred first implementation:
 3. Once the listener is enabled and connected, use `MediaSessionManager.getActiveSessions(ComponentName)` with the enabled listener component.
 4. Read each returned `MediaController.getPackageName()` and `getPlaybackState()`; map the state to a small, stable UI enum.
 5. Resolve the package label/icon for display. Do not read notification text, message bodies, media title/artist, or unrelated notification contents for this status feature.
-6. Register media-controller callbacks while the panel is active; release callbacks and references at lifecycle boundaries. Respect `onListenerConnected()` / `onListenerDisconnected()`.
+6. Register both the MediaSessionManager active-session listener and per-controller callbacks while the listener is connected; release both at lifecycle boundaries. Respect onListenerConnected() / onListenerDisconnected().
 7. Do not persist playback history or upload source-app activity. Keep the current status in memory unless the user explicitly asks for local history later.
 
 Android documents that `MediaSessionManager.getActiveSessions()` requires either the privileged `MEDIA_CONTENT_CONTROL` permission or an enabled `NotificationListenerService`, whose component is passed to the API. An ordinary consumer APK must not request the signature/privileged permission. The media controller exposes the session owner's package name and playback state through public APIs.
@@ -106,3 +106,17 @@ Automated tests prove state handling and API interaction on the test image, not 
 This feature is **active media-source status**, not a general foreground-app monitor. It identifies media sessions that Android makes visible through the user-enabled notification listener. It does not track every app the user opens. It does not itself process audio, discover a private third-party AudioTrack session ID, or prove a cross-app signal path.
 
 The actual External System Audio FX route remains tracked separately in Issue #8. The Internal Player's own route observer and DSP telemetry remain independent.
+
+
+## 8. Implementation and current validation
+
+The development branch now includes:
+- An Android NotificationListenerService protected by BIND_NOTIFICATION_LISTENER_SERVICE.
+- MediaSessionManager.getActiveSessions() for initial state and an active-sessions-changed listener for newly starting/stopping sessions.
+- MediaController.Callback for playback-state and session-destroyed updates.
+- A status reducer that selects the primary active controller in platform priority order and tracks the Internal Player separately.
+- A Home control panel that displays the app label/playback state when exposed, otherwise an explicit no-session/permission state.
+
+The listener reads only package name and playback state. It does not read notification text, message contents, track title, artist or notification history. Some apps may not expose an Android media session; in that case the source remains unknown. This feature does not observe every foreground app.
+
+CI #152 failed before emulator instrumentation because app lint rejected an UnstableApi use in the notification service. The added status Hub JVM test appears in the CI report and passed (5 tests in that class), but the listener service itself has not yet passed emulator or physical Spotify/YouTube detection testing. The next CI run must verify the lint correction and instrumentation before this prototype is accepted.

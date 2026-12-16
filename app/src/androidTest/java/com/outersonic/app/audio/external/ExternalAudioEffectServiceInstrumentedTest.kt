@@ -43,6 +43,26 @@ class ExternalAudioEffectServiceInstrumentedTest {
                 awaitCondition(5_000) { currentNotification(manager) != null }
             )
 
+            ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
+            ExternalAudioStatusHub.setMediaSessions(
+                listOf(
+                    ExternalMediaSessionSnapshot(
+                        packageName = "com.spotify.music",
+                        appLabel = "Spotify",
+                        playbackState = ExternalMediaPlaybackState.PLAYING
+                    )
+                ),
+                context.packageName
+            )
+            assertTrue(
+                "Notification should refresh when the active media source changes",
+                awaitCondition(5_000) {
+                    currentNotification(manager)?.extras
+                        ?.getCharSequence(Notification.EXTRA_TEXT)
+                        ?.contains("Spotify · Playing") == true
+                }
+            )
+
             val started = currentNotification(manager)!!
             assertEquals(2, started.actions.size)
             assertEquals("Bypass", started.actions[0].title.toString())

@@ -22,10 +22,34 @@ class OuterSonicMediaNotificationListenerService : NotificationListenerService()
     private val callbacks = mutableMapOf<MediaSession.Token, CallbackRegistration>()
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private var sessionManager: MediaSessionManager? = null
+    private var activeSessionsListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        unregisterActiveSessionsListener()
         sessionManager = getSystemService(MediaSessionManager::class.java)
+        val component = ComponentName(
+            this,
+            OuterSonicMediaNotificationListenerService::class.java
+        )
+        val activeListener = MediaSessionManager.OnActiveSessionsChangedListener {
+            refreshActiveSessions()
+        }
+        activeSessionsListener = activeListener
+        try {
+            sessionManager?.addOnActiveSessionsChangedListener(
+                activeListener,
+                component,
+                mainHandler
+            )
+        } catch (failure: SecurityException) {
+            Log.w(TAG, "Active media-session observation is unavailable.", failure)
+            ExternalAudioStatusHub.setMediaListenerState(
+                accessGranted = ExternalAudioAccess.hasNotificationListenerAccess(this),
+                connected = false
+            )
+            return
+        }
         ExternalAudioStatusHub.setMediaListenerState(
             accessGranted = true,
             connected = true
@@ -35,6 +59,7 @@ class OuterSonicMediaNotificationListenerService : NotificationListenerService()
 
     override fun onListenerDisconnected() {
         unregisterAllCallbacks()
+        unregisterActiveSessionsListener()
         ExternalAudioStatusHub.setMediaListenerState(
             accessGranted = ExternalAudioAccess.hasNotificationListenerAccess(this),
             connected = false
@@ -45,6 +70,7 @@ class OuterSonicMediaNotificationListenerService : NotificationListenerService()
 
     override fun onDestroy() {
         unregisterAllCallbacks()
+        unregisterActiveSessionsListener()
         super.onDestroy()
     }
 
@@ -111,6 +137,14 @@ class OuterSonicMediaNotificationListenerService : NotificationListenerService()
             connected = true
         )
         ExternalAudioStatusHub.setMediaSessions(snapshots, packageName)
+    }
+
+    private fun unregisterActiveSessionsListener() {
+        val listener = activeSessionsListener ?: return
+        runCatching {
+            sessionManager?.removeOnActiveSessionsChangedListener(listener)
+        }
+        activeSessionsListener = null
     }
 
     private fun unregisterAllCallbacks() {

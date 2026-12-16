@@ -1,6 +1,6 @@
 # Outer Sonic — External Audio Service and Notification Controls
 
-**Status:** architecture specification; not implemented  
+**Status:** first foreground-service / notification-control prototype committed in feature/internal-player; current lint failure is under correction; no external DSP attached  
 **Roadmap:** Stage 5 — Adaptive Integration  
 **Tracking:** [Issue #8 — System Audio FX](https://github.com/0utershouse-id/outer-sonic-android/issues/8), [Issue #7 — Professional UI](https://github.com/0utershouse-id/outer-sonic-android/issues/7), [Active Media App Status](active-media-app-status.md)
 
@@ -12,7 +12,7 @@ When the user explicitly enables External Audio FX inside Outer Sonic:
 - A dedicated user-visible service should remain active while the user changes to Spotify, YouTube, a browser, social apps, games, or other apps.
 - A persistent/ongoing Outer Sonic notification should show the real service, source-app, output-route, and DSP states.
 - The user should be able to bypass/resume processing and fully turn off the service directly from the notification shade without opening the app.
-- Switching apps, pausing a stream briefly, or having no currently detected media session must not silently stop the enabled service.
+- Switching apps or pausing a stream briefly must not silently stop the enabled service. A live media-session change refreshes the notification; no detected session is reported honestly and does not stop the service.
 - The service remains enabled until the user turns it off or Android/OEM lifecycle controls stop it. It must not fight OS controls, auto-restart after an explicit user stop, or claim to be impossible to kill.
 
 This is an external-effect service. It is separate from the existing Media3 Internal Player and must not use the Internal Player's mediaPlayback service as a catch-all.
@@ -51,7 +51,7 @@ Expanded actions:
 - **Turn Off:** release the effect handle, unregister callbacks, clear transient source/route state, stop the service, and remove its foreground notification.
 - Notification tap may open the External Audio FX status page, but this is not required for Bypass/Resume/Turn Off.
 
-Use explicit, immutable PendingIntents targeting a non-exported service command receiver/service. Validate each action and make commands idempotent. Never accept arbitrary effect parameters or a caller-supplied session ID from a notification Intent. Do not log private media metadata.
+Use explicit, immutable PendingIntents targeting the non-exported service. Validate each action and make commands idempotent. Never accept arbitrary effect parameters or a caller-supplied session ID from a notification Intent. Do not log private media metadata. The service observes the in-process status Hub so a newly detected media-session source or playback-state change rebuilds the notification while the foreground service is active.
 
 A separate Quick Settings Tile may be evaluated later; it is optional. The ongoing notification with direct controls is the baseline.
 
@@ -67,13 +67,13 @@ A separate Quick Settings Tile may be evaluated later; it is optional. The ongoi
 - Do not automatically start this service from boot or on package replacement in the first release.
 - Treat force-stop, crash, Android Task Manager Stop, OEM process termination, and explicit user Turn Off as possible lifecycle outcomes. Do not evade any system/user control or silently resurrect after explicit user stop.
 
-### FGS type decision — gated
+### FGS type decision — development candidate, release gated
 
 Current candidate: specialUse, only if the documented user-visible, continuous external DSP use case is accepted by platform and Google Play policy review. It requires FOREGROUND_SERVICE_SPECIAL_USE, a truthful PROPERTY_SPECIAL_USE_FGS_SUBTYPE explanation in the service manifest entry, and a Play Console declaration/review. The final use-case text must accurately say the service maintains a user-enabled Android external audio-effect path and shade controls; it must not imply audio playback is supplied by Outer Sonic.
 
 Do not label this service mediaPlayback just because the audio being modified is music. Android describes mediaPlayback for continuing audio or video playback from the app. Outer Sonic's external DSP service does not own or play Spotify/YouTube streams.
 
-No service-type manifest change is approved by this document. First validate:
+The current development manifest declares specialUse with FOREGROUND_SERVICE_SPECIAL_USE and a subtype description because the External Audio status service is not the app's own media playback. This is a development candidate, not Play approval. Before distribution, validate:
 1. Current Android/Google Play target-policy eligibility for the exact proposed DSP use case.
 2. Whether specialUse is accepted for this app's actual distribution and user-visible purpose.
 3. Required permissions, subtype text, and runtime type constant on each supported Android API.
@@ -102,7 +102,7 @@ References:
 
 ## 6. External DSP lifecycle
 
-This service must not claim to process external audio until a supported adapter exists.
+This first service prototype does not create or attach an AudioEffect and does not process third-party audio. Its notification and Home panel always show the signal path as not verified. A Global Mix adapter remains a separate implementation step.
 
 For the optional Global Mix experiment:
 1. Preserve the Internal Player DSP chain unchanged.
@@ -172,4 +172,4 @@ Before production release:
 - User stop, notification dismissal, denied notification permission, route loss, and effect-control loss must all have honest behavior.
 - Device/app/route compatibility matrix must distinguish Verified, Unsupported, Not tested, and Unknown.
 
-**Current state:** architecture only. No External Audio Effect foreground service, notification action, NotificationListenerService, notification permission, or Global Mix effect instance has been added by this document. CI validates documentation/build only; it does not validate the planned service or external DSP.
+**Current implementation state:** commit 6645b8a adds a dedicated ExternalAudioEffectService, Android notification-permission gating in Home, an ongoing notification with Bypass/Resume and Turn Off actions, notification restoration from Home, a user-enabled media-session listener, and a Home status panel. It does not instantiate an external AudioEffect; Spotify/YouTube and other third-party audio are not changed. CI #152 failed at app lint because the service references MainActivity annotated with Media3 UnstableApi without opting in; emulator tests were skipped. A code correction is being prepared. The correction adds active-session observation and notification updates on source changes. Physical streaming and Bluetooth/wired/USB/vehicle/PA route validation remain outstanding. specialUse is not approved for Play distribution.

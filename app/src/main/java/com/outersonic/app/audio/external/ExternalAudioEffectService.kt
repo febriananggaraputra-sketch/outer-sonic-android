@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import com.outersonic.app.MainActivity
+import androidx.media3.common.util.UnstableApi
 import com.outersonic.app.R
 
 /**
@@ -20,14 +21,23 @@ import com.outersonic.app.R
  * must therefore report signal-path processing as not verified until a separately tested
  * external DSP adapter is implemented.
  */
+@UnstableApi
 class ExternalAudioEffectService : Service() {
     private val preferences by lazy {
         getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     }
 
+    private var statusObservation: AutoCloseable? = null
+    private var foregroundStarted = false
+
     override fun onCreate() {
         super.onCreate()
         ensureNotificationChannel(this)
+        statusObservation = ExternalAudioStatusHub.observe { latest ->
+            if (foregroundStarted && latest.serviceRunning) {
+                updateNotification()
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -71,6 +81,10 @@ class ExternalAudioEffectService : Service() {
     }
 
     override fun onDestroy() {
+        foregroundStarted = false
+        statusObservation?.close()
+        statusObservation = null
+        ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
         super.onDestroy()
     }
 
@@ -87,6 +101,7 @@ class ExternalAudioEffectService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        foregroundStarted = true
     }
 
     private fun updateNotification() {

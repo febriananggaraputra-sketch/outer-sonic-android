@@ -30,6 +30,7 @@ The Android application currently contains:
 - AI Pickup v1: a deterministic, on-device device-category recommendation engine using Android-reported output type and product name.
 - Local per-output profile storage for recommended or custom EQ/tone settings, including master bypass state.
 - OS ULTRA (product-facing name for OS Virtual Surround v1) in the Internal Player: opt-in mid/side stereo widening with a quiet 5 ms delayed-side reflection for supported stereo PCM16 streams.
+- External Audio service prototype: user-started foreground notification with Bypass/Resume and Turn Off controls, plus optional Android media-session source-app status. It does not yet attach an external DSP effect, so it does not process Spotify, YouTube or other third-party audio.
 
 AI Pickup profiles are conservative starting curves, not measured calibration. For example, an Android-reported product name such as AirPods Pro can be grouped into a generic TWS category; this is not an AirPods-specific frequency-response profile. Available outputs are not proof of the active media route.
 
@@ -38,7 +39,7 @@ AI Pickup profiles are conservative starting curves, not measured calibration. F
 - Profile export/import, cloud sync, and profile history.
 - Verified playback and DSP behavior on physical Android devices.
 - Broad PCM encoding support and performance profiling.
-- Adaptive Integration for compatible external audio sessions; the current route observer is limited to Outer Sonic's own Internal Player.
+- External Audio DSP integration for compatible third-party audio sessions; the current External Audio code is notification/service and media-session status only, with no third-party DSP attached.
 - Physical listening and routing validation of OS Virtual Surround across supported output devices; HRTF/binaural processing, head tracking, and true multichannel rendering are not implemented.
 - Cloud sync, accounts, subscriptions, and premium entitlements.
 - Signed release APK/AAB and release validation.
