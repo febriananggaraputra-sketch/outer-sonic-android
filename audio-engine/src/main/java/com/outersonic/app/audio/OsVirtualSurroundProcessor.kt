@@ -62,9 +62,14 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
 
     fun snapshot(): Settings = settings.get()
 
+    /** Settings observer used by the playback service for durable user preferences. */
+    @Volatile
+    var onSettingsChanged: ((Settings) -> Unit)? = null
+
     fun setEnabled(enabled: Boolean) {
-        settings.updateAndGet { it.copy(enabled = enabled) }
+        val updated = settings.updateAndGet { it.copy(enabled = enabled) }
         hasAppliedEffect = false
+        onSettingsChanged?.invoke(updated)
     }
 
     fun setIntensityPercent(intensityPercent: Float) {
@@ -73,8 +78,9 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         } else {
             DEFAULT_INTENSITY_PERCENT
         }
-        settings.updateAndGet { it.copy(intensityPercent = safeValue) }
+        val updated = settings.updateAndGet { it.copy(intensityPercent = safeValue) }
         hasAppliedEffect = false
+        onSettingsChanged?.invoke(updated)
     }
 
     fun applyDeviceProfile(profile: DeviceAudioProfile) {
