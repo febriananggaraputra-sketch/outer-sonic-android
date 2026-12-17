@@ -24,6 +24,7 @@
 | pop-energy | Pop Energy | Pop | 1,2,2,1,0,0,1,2,1,0 | Modern pop presence |
 | hip-hop-groove | Hip Hop Groove | Hip Hop | 1.5,2.2,1.5,-1,-0.5,0,0.8,1,0.4,0 | Punchy kick/bass and clear rap vocals with restrained treble |
 | karaoke-clean | Karaoke Clean | Karaoke | -2,-1,0,-1.5,-0.8,0.7,1.5,1.2,0.4,-0.5 | Backing-track playback clarity; no microphone processing |
+| remix-pulse | Remix Pulse | Remix | 2,2.8,1.8,-1.2,-0.8,0.2,1,1.2,0.6,0 | DJ/dugem/Lampung-style remix punch with controlled mids and clear leads |
 | rock-punch | Rock Punch | Rock | 3,2,1,-1,-1,0,2,2,1,0 | Kick and guitar presence |
 | jazz-warmth | Jazz Warmth | Jazz | 2,1,0,1,0,0,1,1,1,0 | Warm body with smooth detail |
 | classical-natural | Classical Natural | Classical | 1,1,0,0,0,-1,0,1,1,1 | Open orchestral balance |
@@ -40,6 +41,7 @@
 | sub-bass-texture | Sub Bass Texture | Bass | 4,4,2,0,-1,-1,0,0,0,-1 | Preview |
 | hip-hop-studio-pro | Hip Hop Studio Pro | Hip Hop | 2.5,3,1.7,-1.4,-0.8,0.2,1.1,1.5,0.7,0.2 | Locked Premium preview; refined low-mid and vocal/snare balance |
 | karaoke-studio-pro | Karaoke Studio Pro | Karaoke | -2.5,-1.4,-0.2,-1.8,-1,0.9,1.8,1.4,0.3,-0.4 | Locked Premium preview; five-band PEQ for backing-track playback only |
+| remix-pulse-pro | Remix Pulse Pro | Remix | 2.6,3.2,2,-1.5,-0.9,0.3,1.2,1.5,0.8,0.2 | Locked Premium preview; five-band PEQ for deeper low-end definition and smoother leads |
 | electronic-impact | Electronic Impact | Electronic | 3,3,1,-1,-2,-1,1,2,2,1 | Preview |
 | cinematic-dialogue | Cinematic Dialogue | Cinema | -2,-1,-1,0,1,2,3,2,0,-1 | Preview |
 | orchestral-depth | Orchestral Depth | Orchestral | 2,1,0,-1,0,-1,1,2,1,2 | Preview |
@@ -71,9 +73,19 @@ These original Outer Sonic recipes take inspiration from broad hip-hop mixing pr
 - The Free profile uses the 10-band graphic EQ; the Premium QA candidate adds five-band parametric shaping within the existing DSP engine. Both retain automatic headroom and the sample-peak limiter. Premium remains unavailable in production until verified Billing/entitlement support exists.
 - Both profiles remain **candidate · not measured**. Automatic headroom is retained; neither profile is a measured mastering chain or headphone calibration. Final release requires response/peak measurements and level-matched listening on physical speakers, headphones and Bluetooth routes.
 
+## Remix preset pair — DJ, dugem and Lampung-style remix playback
+
+The Remix pair is designed for bass-forward DJ/dance edits, dugem playback, and Lampung-style remix/dangdut-remix tracks. The tuning goal is a firm low-end pulse and kick impact, less 250–500 Hz congestion, audible lead vocals/synths, and restrained upper treble so percussion stays clear rather than sharp.
+
+- **Remix Pulse · Free:** uses the existing 10-band graphic EQ only. Its 31–125 Hz lift adds weight and kick punch; the 250–500 Hz cuts reduce low-mid buildup; mild 2–4 kHz presence helps vocals and lead synths remain audible. The 8–16 kHz region is deliberately restrained.
+- **Remix Pulse Pro · Premium:** keeps a slightly more developed 10-band contour and adds five mild PEQ filters: 58 Hz low shelf (+0.3 dB), 190 Hz low-mid cut (-0.7 dB), 330 Hz low-mid cut (-0.5 dB), 2.8 kHz presence lift (+0.4 dB), and 9.5 kHz high-shelf trim (-0.3 dB). The combined graphic + parametric response contributes to the existing automatic-headroom calculation.
+- Both recipes preserve the existing automatic headroom and sample-peak limiter. They do not add a subwoofer synthesizer, loudness maximizer, multiband compressor, or any new DSP effect.
+- Premium remains a locked production preview until a real Billing/entitlement path exists. The explicit Debug-only QA path may audition the available Premium candidate; this is not a paid entitlement.
+- Both are **candidate · not measured**. "Lampung-style remix" describes a listening target, not a claim that every regional remix mix has the same master. Final tuning needs level-matched listening on the phone speaker, AirPods Pro, Bluetooth speaker and a suitable PA/car route, while watching clipping/headroom and listening fatigue.
+
 ## Hybrid signature design — planned, not yet wired into the app catalogue
 
-This is the approved product direction for the next original preset iteration. The live Kotlin catalogue now contains 14 Free and 14 Premium entries, including the Hip Hop pair described above; the two hybrid recipes below remain design candidates only until source code, bounds tests, DSP response measurements and physical listening validation are complete.
+The live Kotlin catalogue now contains 15 Free and 15 Premium entries, including the Hip Hop, Karaoke and Remix pairs. The hybrid recipes below remain design candidates only until source code, bounds tests, DSP response measurements and physical listening validation are complete.
 
 | Tier / candidate | 31 | 62 | 125 | 250 | 500 | 1k | 2k | 4k | 8k | 16k |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
