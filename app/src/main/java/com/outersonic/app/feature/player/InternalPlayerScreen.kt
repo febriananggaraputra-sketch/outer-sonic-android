@@ -366,7 +366,7 @@ fun InternalPlayerScreen(
 
         processor.applyPreset(
             preset = preset,
-            hasVerifiedPremiumEntitlement = membershipStatus.hasPremiumAccess
+            hasVerifiedOsUltraAccess = membershipStatus.canAccessOsUltra
         )
         setSelectedPresetId(preset.id)
         processor.snapshot().let { settings ->
@@ -795,7 +795,7 @@ fun InternalPlayerScreen(
             }
 
             StudioSection.OS_ULTRA -> {
-                if (membershipStatus.hasPremiumAccess) {
+                if (membershipStatus.canAccessOsUltra) {
                     OsUltraCard(
                         processorAvailable = virtualSurroundProcessor != null,
                         isPlaying = isPlaying,
@@ -819,7 +819,7 @@ fun InternalPlayerScreen(
                         }
                     )
                 } else {
-                    PremiumMembershipGateCard()
+                    PremiumMembershipGateCard(isOwnerTeamMember = membershipStatus.hasOwnerTeamAccess)
                 }
 
                 PresetLibraryCard(
@@ -1370,7 +1370,7 @@ private fun AiPickupCard(
 }
 
 @Composable
-private fun PremiumMembershipGateCard() {
+private fun PremiumMembershipGateCard(isOwnerTeamMember: Boolean) {
     SonicGlassPanel {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1386,7 +1386,11 @@ private fun PremiumMembershipGateCard() {
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            "OS ULTRA brings together Outer Sonic's advanced member presets and spatial tools. Access requires an active, verified Premium membership. Open MORE → ACCOUNT to see the current membership status.",
+            if (isOwnerTeamMember) {
+                "Your team account does not currently have the OS ULTRA permission. Ask the primary Owner to grant ACCESS OS ULTRA. Team membership alone does not unlock this workspace."
+            } else {
+                "OS ULTRA brings together Outer Sonic's advanced member presets and spatial tools. Access requires an active, verified Premium membership or an explicit OS ULTRA permission granted by the primary Owner to a special team member. Open MORE → ACCOUNT to see your current status."
+            },
             color = SonicColors.textSecondary,
             style = MaterialTheme.typography.bodySmall
         )
@@ -1594,6 +1598,7 @@ private fun PresetLibraryCard(
         PresetSection(
             title = when {
                 !isPremium -> "AVAILABLE · EVERYDAY LISTENING"
+                membershipStatus.hasOwnerTeamPermission(com.outersonic.app.account.OwnerTeamPermission.ACCESS_OS_ULTRA) && !membershipStatus.hasPremiumAccess -> "OWNER TEAM ACCESS · SELECT TO APPLY"
                 membershipStatus.hasPremiumAccess -> "MEMBERSHIP ACTIVE · SELECT TO APPLY"
                 else -> "LOCKED · VERIFIED MEMBERSHIP REQUIRED"
             },
@@ -1605,7 +1610,9 @@ private fun PresetLibraryCard(
         )
         Text(
             if (isPremium) {
-                if (membershipStatus.hasPremiumAccess) {
+                if (membershipStatus.hasOwnerTeamPermission(com.outersonic.app.account.OwnerTeamPermission.ACCESS_OS_ULTRA) && !membershipStatus.hasPremiumAccess) {
+                    "Your Owner granted OS ULTRA workspace access. Only the permissions assigned to your team account are available. Planned recipes remain unavailable."
+                } else if (membershipStatus.hasPremiumAccess) {
                     "Verified Premium membership is active. Available OS ULTRA recipes apply immediately when selected. Planned recipes remain unavailable until their required DSP modules are implemented and validated."
                 } else {
                     "OS ULTRA recipes require an active, verified Premium membership. Account sign-in, Play Billing and purchase restoration are not available in this build; no QA switch or simulated subscription is used."

@@ -183,10 +183,10 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
 
     fun applyPreset(
         preset: EqualizerPreset,
-        hasVerifiedPremiumEntitlement: Boolean = false
+        hasVerifiedOsUltraAccess: Boolean = false
     ) {
         val tierAllowed = preset.tier == PresetTier.FREE ||
-            (preset.tier == PresetTier.PREMIUM && hasVerifiedPremiumEntitlement)
+            (preset.tier == PresetTier.PREMIUM && hasVerifiedOsUltraAccess)
         require(preset.availability == PresetAvailability.AVAILABLE && tierAllowed) {
             "This preset requires an available recipe and verified Premium entitlement."
         }
