@@ -32,6 +32,8 @@ class ExternalAudioEffectServiceInstrumentedTest {
 
             val manager = context.getSystemService(NotificationManager::class.java)
             assertNotNull(manager)
+            ExternalAudioStatusHub.setMediaListenerState(accessGranted = false, connected = false)
+            ExternalAudioStatusHub.setMediaSessions(emptyList(), context.packageName)
             ExternalAudioEffectService.start(context)
 
             assertTrue(
@@ -43,7 +45,36 @@ class ExternalAudioEffectServiceInstrumentedTest {
                 awaitCondition(5_000) { currentNotification(manager) != null }
             )
 
+            assertTrue(
+                "Notification should explain that Notification Access is required",
+                awaitCondition(5_000) {
+                    currentNotification(manager)?.extras
+                        ?.getCharSequence(Notification.EXTRA_TEXT)
+                        ?.contains("enable Notification Access") == true
+                }
+            )
+
+            ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = false)
+            assertTrue(
+                "Notification should distinguish an enabled permission from a disconnected listener",
+                awaitCondition(5_000) {
+                    currentNotification(manager)?.extras
+                        ?.getCharSequence(Notification.EXTRA_TEXT)
+                        ?.contains("media listener is not connected") == true
+                }
+            )
+
             ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
+            ExternalAudioStatusHub.setMediaSessions(emptyList(), context.packageName)
+            assertTrue(
+                "Notification should distinguish a connected listener with no active media session",
+                awaitCondition(5_000) {
+                    currentNotification(manager)?.extras
+                        ?.getCharSequence(Notification.EXTRA_TEXT)
+                        ?.contains("No active media session detected") == true
+                }
+            )
+
             ExternalAudioStatusHub.setMediaSessions(
                 listOf(
                     ExternalMediaSessionSnapshot(

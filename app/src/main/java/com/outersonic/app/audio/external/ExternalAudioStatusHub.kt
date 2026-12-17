@@ -40,6 +40,43 @@ data class ExternalAudioStatusSnapshot(
     val processingStatus: String = "External DSP signal path is not independently verified."
 }
 
+internal enum class ExternalMediaDetectionState {
+    ACCESS_REQUIRED,
+    LISTENER_DISCONNECTED,
+    SOURCE_AVAILABLE,
+    SOURCE_LABEL_UNAVAILABLE,
+    INTERNAL_PLAYER_ONLY,
+    NO_ACTIVE_MEDIA_SESSION
+}
+
+internal data class ExternalMediaDetectionSummary(
+    val state: ExternalMediaDetectionState,
+    val appLabel: String? = null,
+    val playbackState: ExternalMediaPlaybackState = ExternalMediaPlaybackState.UNKNOWN
+)
+
+/** Describes only public media-session metadata, independently from DSP routing. */
+internal fun summarizeExternalMediaDetection(
+    status: ExternalAudioStatusSnapshot
+): ExternalMediaDetectionSummary = when {
+    !status.notificationListenerAccess ->
+        ExternalMediaDetectionSummary(ExternalMediaDetectionState.ACCESS_REQUIRED)
+    !status.mediaListenerConnected ->
+        ExternalMediaDetectionSummary(ExternalMediaDetectionState.LISTENER_DISCONNECTED)
+    status.mediaSessionDetected && !status.mediaAppLabel.isNullOrBlank() ->
+        ExternalMediaDetectionSummary(
+            state = ExternalMediaDetectionState.SOURCE_AVAILABLE,
+            appLabel = status.mediaAppLabel,
+            playbackState = status.playbackState
+        )
+    status.mediaSessionDetected ->
+        ExternalMediaDetectionSummary(ExternalMediaDetectionState.SOURCE_LABEL_UNAVAILABLE)
+    status.internalPlayerActive ->
+        ExternalMediaDetectionSummary(ExternalMediaDetectionState.INTERNAL_PLAYER_ONLY)
+    else ->
+        ExternalMediaDetectionSummary(ExternalMediaDetectionState.NO_ACTIVE_MEDIA_SESSION)
+}
+
 internal fun mapExternalPlaybackState(state: Int?): ExternalMediaPlaybackState = when (state) {
     PlaybackState.STATE_PLAYING,
     PlaybackState.STATE_FAST_FORWARDING,

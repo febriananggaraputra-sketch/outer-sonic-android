@@ -31,7 +31,9 @@ import com.outersonic.app.audio.EqualizerPreset
 import com.outersonic.app.audio.external.ExternalAudioAccess
 import com.outersonic.app.audio.external.ExternalAudioEffectService
 import com.outersonic.app.audio.external.ExternalAudioStatusHub
+import com.outersonic.app.audio.external.ExternalMediaDetectionState
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerState
+import com.outersonic.app.audio.external.summarizeExternalMediaDetection
 import com.outersonic.app.ui.theme.SonicColors
 import com.outersonic.app.ui.theme.SonicGlassPanel
 
@@ -144,12 +146,20 @@ fun ExternalAudioControlCard() {
             )
         }
 
-        val sourceText = when {
-            status.mediaSessionDetected && status.mediaAppLabel != null ->
-                status.mediaAppLabel + " · " + status.playbackState.displayLabel
-            status.mediaListenerConnected -> "No active media session detected"
-            status.notificationListenerAccess -> "Connecting to Android media sessions"
-            else -> "Media-app detection is not enabled"
+        val mediaSummary = summarizeExternalMediaDetection(status)
+        val sourceText = when (mediaSummary.state) {
+            ExternalMediaDetectionState.ACCESS_REQUIRED ->
+                stringResource(R.string.external_audio_media_access_required)
+            ExternalMediaDetectionState.LISTENER_DISCONNECTED ->
+                stringResource(R.string.external_audio_media_listener_disconnected)
+            ExternalMediaDetectionState.SOURCE_AVAILABLE ->
+                "${mediaSummary.appLabel} · ${mediaSummary.playbackState.displayLabel}"
+            ExternalMediaDetectionState.SOURCE_LABEL_UNAVAILABLE ->
+                stringResource(R.string.external_audio_media_source_unavailable)
+            ExternalMediaDetectionState.INTERNAL_PLAYER_ONLY ->
+                stringResource(R.string.external_audio_internal_player_active)
+            ExternalMediaDetectionState.NO_ACTIVE_MEDIA_SESSION ->
+                stringResource(R.string.external_audio_no_active_media_session)
         }
         Text("Media app: " + sourceText, color = SonicColors.textPrimary)
         Text("Legacy global output EQ: $globalStateLabel", color = SonicColors.textPrimary)
@@ -212,7 +222,9 @@ fun ExternalAudioControlCard() {
             )
         }
 
-        if (!status.notificationListenerAccess) {
+        if (mediaSummary.state == ExternalMediaDetectionState.ACCESS_REQUIRED ||
+            mediaSummary.state == ExternalMediaDetectionState.LISTENER_DISCONNECTED
+        ) {
             OutlinedButton(
                 onClick = {
                     runCatching {
@@ -223,10 +235,18 @@ fun ExternalAudioControlCard() {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Enable media-app detection")
+                Text(
+                    stringResource(
+                        if (mediaSummary.state == ExternalMediaDetectionState.ACCESS_REQUIRED) {
+                            R.string.external_audio_enable_media_detection
+                        } else {
+                            R.string.external_audio_open_media_access_settings
+                        }
+                    )
+                )
             }
             OutlinedButton(onClick = ::refreshAccess, modifier = Modifier.fillMaxWidth()) {
-                Text("Refresh media-app access")
+                Text(stringResource(R.string.external_audio_refresh_access_status))
             }
         }
 

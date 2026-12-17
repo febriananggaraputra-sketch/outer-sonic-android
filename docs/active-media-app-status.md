@@ -1,6 +1,6 @@
 # Outer Sonic — Active Media App Status
 
-**Status:** first NotificationListenerService / MediaSessionManager prototype implemented in feature/internal-player; CI #152 and #153 failed at lint; a narrower lint correction is pending CI #154  
+**Status:** NotificationListenerService / MediaSessionManager source detection is implemented. PR #13 improves explicit permission, listener-connection, no-session, internal-player-only and detected-source states; CI and physical source-app validation are pending.  
 **Roadmap:** Stage 5 — Adaptive Integration, with Home / Device Center presentation  
 **Tracking:** [Issue #8 — System Audio FX](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and [Issue #7 — Sound Studio UI](https://github.com/0utershouse-id/outer-sonic-android/issues/7)
 
@@ -120,3 +120,20 @@ The development branch now includes:
 The listener reads only package name and playback state. It does not read notification text, message contents, track title, artist or notification history. Some apps may not expose an Android media session; in that case the source remains unknown. This feature does not observe every foreground app.
 
 CI #152 failed because the notification service referenced MainActivity without an UnstableApi opt-in. CI #153 then failed because the annotation was placed on the entire ExternalAudioEffectService class, propagating the marker to its callers. The next correction removes the Activity class reference and uses PackageManager.getLaunchIntentForPackage for the notification tap action, avoiding an unstable-API opt-in. CI #153's XML report confirms 149 JVM tests with zero failures/errors/skips; lint still failed and emulator instrumentation did not run. CI #154 must validate the narrower correction and emulator tests before the prototype is accepted.
+
+## 9. Notification and screen state disambiguation — 17 December 2026
+
+The External Audio foreground notification and Home / External Audio Control card now consume the same pure status reducer. They separately display:
+
+- Notification Access is required.
+- Access is enabled but the media listener is not connected.
+- A listener is connected but no media session is exposed.
+- An external media session is exposed, with its package label and playback state.
+- The Internal Player is active without an external media source.
+- A media session exists but its app label is unavailable.
+
+The listener remains limited to app package and playback state. It does not read notification text, track metadata, artist, message bodies, or notification history. Reopening Notification Access settings is offered when permission is missing or the listener is disconnected; a separate refresh action re-reads the permission state.
+
+This UI state is diagnostic only. A Spotify/YouTube session label proves Android exposed a media controller; it does not prove audio is audible on the selected route or that Outer Sonic DSP processes the stream. The Global EQ control state and signal-path-verification state remain independently displayed.
+
+PR #13 adds JVM state-reducer tests, notification instrumentation assertions for permission/disconnected/no-session/source states, and an API 35 Compose assertion for the permission-needed screen. Physical Spotify and YouTube validation remains a separate gate.

@@ -5,7 +5,15 @@
     <string name="external_audio_notification_title">Outer Sonic · External Audio</string>
     <string name="external_audio_notification_channel">External Audio Controls</string>
     <string name="external_audio_notification_channel_description">Status and direct controls for the user-enabled External Audio service.</string>
-    <string name="external_audio_waiting_for_media">Waiting for supported media</string>
+    <string name="external_audio_waiting_for_media">No active media session detected</string>
+    <string name="external_audio_media_access_required">Media detection disabled · enable Notification Access</string>
+    <string name="external_audio_media_listener_disconnected">Notification Access enabled · media listener is not connected</string>
+    <string name="external_audio_media_source_unavailable">Media session detected · app name unavailable</string>
+    <string name="external_audio_internal_player_active">Outer Sonic Internal Player · Playing</string>
+    <string name="external_audio_no_active_media_session">No active media session detected</string>
+    <string name="external_audio_enable_media_detection">Enable media-app detection</string>
+    <string name="external_audio_open_media_access_settings">Open media detection settings</string>
+    <string name="external_audio_refresh_access_status">Refresh access status</string>
     <string name="external_audio_service_enabled">Service enabled</string>
     <string name="external_audio_bypassed">Bypassed</string>
     <string name="external_audio_signal_not_verified">DSP not attached · Signal path not verified</string>
