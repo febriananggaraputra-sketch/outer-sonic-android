@@ -2,6 +2,7 @@ package com.outersonic.app.ui
 
 import androidx.media3.common.util.UnstableApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import com.outersonic.app.R
+import com.outersonic.app.BuildConfig
+import com.outersonic.app.account.PremiumMembershipStatus
 import com.outersonic.app.audio.external.SystemAudioEffectInventory
 import com.outersonic.app.audio.external.SystemAudioEffectInventoryCard
 import com.outersonic.app.audio.external.SystemAudioEffectInventoryReader
@@ -68,7 +72,17 @@ import com.outersonic.app.ui.theme.SonicSectionCaption
 private enum class AppTab {
     HOME,
     PLAYER,
-    DEVICES
+    DEVICES,
+    MORE
+}
+
+private enum class MorePage {
+    MENU,
+    ACCOUNT,
+    SETTINGS,
+    CHANGELOG,
+    HELP,
+    ABOUT
 }
 
 @UnstableApi
@@ -90,6 +104,10 @@ fun OuterSonicApp() {
     var isRefreshingSystemEffectInventory by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(AppTab.HOME) }
     var selectedStudioSection by remember { mutableStateOf(StudioSection.PLAYER) }
+    var selectedMorePage by remember { mutableStateOf(MorePage.MENU) }
+    // Billing is not wired yet. Only a future verified Play Billing provider
+    // may replace this FREE snapshot; no local QA switch grants entitlement.
+    val membershipStatus = remember { PremiumMembershipStatus.FREE }
 
     fun refreshOutputs() {
         outputs = deviceReader.readAvailableOutputs()
@@ -129,6 +147,7 @@ fun OuterSonicApp() {
                         refreshOutputs()
                         refreshSystemEffectInventory()
                     }
+                    if (tab == AppTab.MORE) selectedMorePage = MorePage.MENU
                 }
             )
         }
@@ -155,6 +174,7 @@ fun OuterSonicApp() {
                 onRefreshOutputs = ::refreshOutputs,
                 selectedSection = selectedStudioSection,
                 onSelectedSectionChange = { selectedStudioSection = it },
+                membershipStatus = membershipStatus,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -166,6 +186,15 @@ fun OuterSonicApp() {
                 systemEffectInventory = systemEffectInventory,
                 isRefreshingSystemEffectInventory = isRefreshingSystemEffectInventory,
                 onRefreshSystemEffectInventory = ::refreshSystemEffectInventory,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            )
+
+            AppTab.MORE -> MoreScreen(
+                page = selectedMorePage,
+                membershipStatus = membershipStatus,
+                onNavigate = { selectedMorePage = it },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -217,11 +246,11 @@ private fun HomeScreen(
                 onClick = { onOpenStudio(StudioSection.FREE) }
             )
             StudioQuickLinkCard(
-                title = "Premium",
-                subtitle = "Premium collection",
-                marker = "PRO",
+                title = "OS ULTRA",
+                subtitle = "Flagship member sound space",
+                marker = "OS",
                 modifier = Modifier.weight(1f),
-                onClick = { onOpenStudio(StudioSection.PREMIUM) }
+                onClick = { onOpenStudio(StudioSection.OS_ULTRA) }
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -233,18 +262,13 @@ private fun HomeScreen(
                 onClick = { onOpenStudio(StudioSection.TOOLS) }
             )
             StudioQuickLinkCard(
-                title = "OS ULTRA",
-                subtitle = "Stereo enhancement",
-                marker = "OS",
+                title = "Device Center",
+                subtitle = "Audio outputs and status",
+                marker = "DEV",
                 modifier = Modifier.weight(1f),
-                onClick = { onOpenStudio(StudioSection.TOOLS) }
+                onClick = onOpenDevices
             )
         }
-
-        DeviceSummaryCard(
-            availableOutputCount = availableOutputCount,
-            onClick = onOpenDevices
-        )
 
         SonicGlassPanel(modifier = Modifier.fillMaxWidth()) {
             SonicSectionCaption("ABOUT OUTER SONIC")
@@ -273,7 +297,7 @@ private fun StudioQuickLinkCard(
 ) {
     Card(
         modifier = modifier
-            .height(88.dp)
+            .height(94.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
@@ -293,7 +317,7 @@ private fun StudioQuickLinkCard(
                         )
                     )
                 )
-                .padding(horizontal = 12.dp, vertical = 11.dp),
+                .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -319,16 +343,16 @@ private fun StudioQuickLinkCard(
                 Text(
                     title,
                     color = SonicColors.textPrimary,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2,
+                    overflow = TextOverflow.Clip
                 )
                 Text(
                     subtitle,
                     color = SonicColors.textSecondary,
                     fontSize = 9.sp,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -636,6 +660,13 @@ private fun OuterSonicBottomBar(
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(AppTab.DEVICES) }
             )
+            BottomBarItem(
+                label = "MORE",
+                selected = selectedTab == AppTab.MORE,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelect(AppTab.MORE) },
+                showMenuIcon = true
+            )
         }
     }
 }
@@ -645,22 +676,60 @@ private fun BottomBarItem(
     label: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    showMenuIcon: Boolean = false
 ) {
     Surface(
         modifier = modifier
-            .height(46.dp)
+            .height(54.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
         color = if (selected) SonicColors.electricCyan.copy(alpha = 0.13f) else SonicColors.surface
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                color = if (selected) SonicColors.electricCyan else SonicColors.textSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
+            if (showMenuIcon) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    HamburgerGlyph(
+                        color = if (selected) SonicColors.electricCyan else SonicColors.textSecondary
+                    )
+                    Text(
+                        text = label,
+                        color = if (selected) SonicColors.electricCyan else SonicColors.textSecondary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
+            } else {
+                Text(
+                    text = label,
+                    color = if (selected) SonicColors.electricCyan else SonicColors.textSecondary,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HamburgerGlyph(color: Color) {
+    Canvas(Modifier.size(width = 20.dp, height = 14.dp)) {
+        val stroke = 2.dp.toPx()
+        val inset = 1.dp.toPx()
+        for (line in 0..2) {
+            val y = size.height * (line + 0.5f) / 3f
+            drawLine(
+                color = color,
+                start = androidx.compose.ui.geometry.Offset(inset, y),
+                end = androidx.compose.ui.geometry.Offset(size.width - inset, y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
             )
         }
     }
