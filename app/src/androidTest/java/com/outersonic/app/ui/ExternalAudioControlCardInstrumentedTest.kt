@@ -2,9 +2,7 @@ package com.outersonic.app.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasRole
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -43,7 +41,7 @@ class ExternalAudioControlCardInstrumentedTest {
         composeRule.onNodeWithText("ABOUT OUTER SONIC").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithText("Equalizer").performScrollTo().performClick()
-        composeRule.onAllNodesWithText("SOUND").filterToOne(hasRole(Role.Tab)).assertIsSelected()
+        composeRule.onNodeWithContentDescription("SOUND").assertIsSelected()
         composeRule.onNodeWithText("10-BAND EQUALIZER").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("31 Hz equalizer gain").performScrollTo().assertIsDisplayed()
     }
