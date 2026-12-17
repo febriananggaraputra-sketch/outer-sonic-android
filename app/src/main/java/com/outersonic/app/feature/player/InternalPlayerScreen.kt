@@ -122,7 +122,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-internal enum class StudioSection(val label: String) {
+enum class StudioSection(val label: String) {
     PLAYER("PLAYER"),
     SOUND("SOUND"),
     FREE("FREE"),
