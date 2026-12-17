@@ -36,7 +36,7 @@ class ExternalAudioControlCardInstrumentedTest {
             composeRule.onNodeWithText(label).performScrollTo().assertIsDisplayed()
         }
 
-        composeRule.onNodeWithText("DEVICE CENTER").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Device Center").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("ABOUT OUTER SONIC").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithText("Equalizer").performScrollTo().performClick()
