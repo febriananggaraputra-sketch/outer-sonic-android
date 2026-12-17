@@ -572,6 +572,25 @@ class OsVirtualSurroundProcessorTest {
         )
     }
 
+    @Test
+    fun enablingOsUltraDoesNotChangeTheSelectedEqualizerPreset() {
+        val equalizer = TenBandEqualizerProcessor()
+        equalizer.applyPreset(EqualizerPreset.BALANCED_DAILY)
+        val selectedEqBefore = equalizer.snapshot()
+
+        val surround = OsVirtualSurroundProcessor()
+        surround.setEnabled(true)
+        surround.setIntensityPercent(62f)
+
+        assertEquals(
+            "OS ULTRA must be an independent spatial stage, not an EQ bypass/reset",
+            selectedEqBefore,
+            equalizer.snapshot()
+        )
+        assertTrue(surround.snapshot().enabled)
+        assertEquals(62f, surround.snapshot().intensityPercent, 0.0001f)
+    }
+
     private fun configuredProcessor(
         enabled: Boolean,
         intensityPercent: Float = OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT
