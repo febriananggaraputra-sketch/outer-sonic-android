@@ -14,6 +14,6 @@ internal object PremiumAccessPolicy {
         if (preset.isSelectable) return true
         return preset.tier == PresetTier.PREMIUM &&
             preset.availability == PresetAvailability.AVAILABLE &&
-            membership.hasPremiumAccess
+            membership.canAccessOsUltra
     }
 }
