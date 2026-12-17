@@ -1055,7 +1055,7 @@ class TenBandEqualizerProcessorTest {
 
         processor.applyPreset(
             EqualizerPreset.REMIX_PULSE_PRO,
-            hasVerifiedPremiumEntitlement = true
+            hasVerifiedOsUltraAccess = true
         )
 
         assertEquals(EqualizerPreset.REMIX_PULSE_PRO.gainsDb, processor.snapshot().gainsDb)
