@@ -35,26 +35,52 @@ enum class OwnerTeamPermission(
  * Suggested role templates. The Owner can select a template and then grant
  * only the individual permissions needed for a particular member.
  */
-enum class OwnerTeamRole(val title: String, val description: String) {
+enum class OwnerTeamRole(
+    val title: String,
+    val description: String,
+    val defaultPermissions: Set<OwnerTeamPermission>
+) {
     AUDIO_ENGINEER(
         "Audio Engineer",
-        "DSP and audio-engineering collaboration."
+        "DSP and audio-engineering collaboration.",
+        setOf(
+            OwnerTeamPermission.ACCESS_OS_ULTRA,
+            OwnerTeamPermission.EDIT_DRAFT_PRESETS,
+            OwnerTeamPermission.RUN_AUDIO_QA,
+            OwnerTeamPermission.VIEW_DIAGNOSTICS
+        )
     ),
     PRESET_CURATOR(
         "Preset Curator",
-        "Design and tune draft sound presets."
+        "Design and tune draft sound presets.",
+        setOf(
+            OwnerTeamPermission.ACCESS_OS_ULTRA,
+            OwnerTeamPermission.EDIT_DRAFT_PRESETS,
+            OwnerTeamPermission.RUN_AUDIO_QA
+        )
     ),
     QA_TESTER(
         "QA Tester",
-        "Validate app behavior and audition approved QA builds."
+        "Validate app behavior and audition approved QA builds.",
+        setOf(
+            OwnerTeamPermission.ACCESS_OS_ULTRA,
+            OwnerTeamPermission.RUN_AUDIO_QA,
+            OwnerTeamPermission.VIEW_DIAGNOSTICS,
+            OwnerTeamPermission.VIEW_RELEASE_BUILDS
+        )
     ),
     SUPPORT_SPECIALIST(
         "Support Specialist",
-        "Review diagnostics and help reproduce user-facing issues."
+        "Review diagnostics and help reproduce user-facing issues.",
+        setOf(
+            OwnerTeamPermission.VIEW_DIAGNOSTICS,
+            OwnerTeamPermission.VIEW_RELEASE_BUILDS
+        )
     ),
     CUSTOM(
         "Custom",
-        "A permission set chosen individually by the Owner."
+        "A permission set chosen individually by the Owner.",
+        emptySet()
     )
 }
 
