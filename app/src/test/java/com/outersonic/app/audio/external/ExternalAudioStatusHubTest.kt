@@ -18,6 +18,56 @@ class ExternalAudioStatusHubTest {
     }
 
     @Test
+    fun mediaDetectionSummaryExplainsEachUnavailableState() {
+        assertEquals(
+            ExternalMediaDetectionState.ACCESS_REQUIRED,
+            summarizeExternalMediaDetection(ExternalAudioStatusHub.current).state
+        )
+        ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = false)
+        assertEquals(
+            ExternalMediaDetectionState.LISTENER_DISCONNECTED,
+            summarizeExternalMediaDetection(ExternalAudioStatusHub.current).state
+        )
+        ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
+        ExternalAudioStatusHub.setMediaSessions(emptyList(), "com.outersonic.app")
+        assertEquals(
+            ExternalMediaDetectionState.NO_ACTIVE_MEDIA_SESSION,
+            summarizeExternalMediaDetection(ExternalAudioStatusHub.current).state
+        )
+    }
+
+    @Test
+    fun mediaDetectionSummaryIdentifiesExternalAppAndPlaybackState() {
+        ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
+        ExternalAudioStatusHub.setMediaSessions(
+            listOf(ExternalMediaSessionSnapshot(
+                "com.spotify.music", "Spotify", ExternalMediaPlaybackState.PLAYING
+            )),
+            "com.outersonic.app"
+        )
+        val summary = summarizeExternalMediaDetection(ExternalAudioStatusHub.current)
+        assertEquals(ExternalMediaDetectionState.SOURCE_AVAILABLE, summary.state)
+        assertEquals("Spotify", summary.appLabel)
+        assertEquals(ExternalMediaPlaybackState.PLAYING, summary.playbackState)
+        assertFalse(ExternalAudioStatusHub.current.processingPathVerified)
+    }
+
+    @Test
+    fun mediaDetectionSummaryKeepsInternalPlayerSeparateFromExternalApps() {
+        ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
+        ExternalAudioStatusHub.setMediaSessions(
+            listOf(ExternalMediaSessionSnapshot(
+                "com.outersonic.app", "Outer Sonic", ExternalMediaPlaybackState.PLAYING
+            )),
+            "com.outersonic.app"
+        )
+        assertEquals(
+            ExternalMediaDetectionState.INTERNAL_PLAYER_ONLY,
+            summarizeExternalMediaDetection(ExternalAudioStatusHub.current).state
+        )
+    }
+
+    @Test
     fun playbackStatesMapToClearUiLabels() {
         assertEquals(ExternalMediaPlaybackState.PLAYING, mapExternalPlaybackState(PlaybackState.STATE_PLAYING))
         assertEquals(ExternalMediaPlaybackState.BUFFERING, mapExternalPlaybackState(PlaybackState.STATE_BUFFERING))

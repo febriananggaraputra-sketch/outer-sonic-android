@@ -19,6 +19,10 @@ class ExternalAudioControlCardInstrumentedTest {
     fun homeShowsGlobalOutputExperimentAndTruthfulProcessingBoundary() {
         composeRule.onNodeWithText("EXTERNAL AUDIO CONTROL").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Signal path: Not verified").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Media app: Media detection disabled · enable Notification Access"
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Enable media-app detection").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Try Experimental Global Output EQ").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Test preset: Balanced Daily").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Start status service only").performScrollTo().assertIsDisplayed()

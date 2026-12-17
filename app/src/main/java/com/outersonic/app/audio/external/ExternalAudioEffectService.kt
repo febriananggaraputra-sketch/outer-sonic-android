@@ -224,10 +224,20 @@ class ExternalAudioEffectService : Service() {
 
     private fun buildNotification(): Notification {
         val status = ExternalAudioStatusHub.current
-        val source = if (status.mediaSessionDetected && status.mediaAppLabel != null) {
-            status.mediaAppLabel + " · " + status.playbackState.displayLabel
-        } else {
-            getString(R.string.external_audio_waiting_for_media)
+        val mediaSummary = summarizeExternalMediaDetection(status)
+        val source = when (mediaSummary.state) {
+            ExternalMediaDetectionState.ACCESS_REQUIRED ->
+                getString(R.string.external_audio_media_access_required)
+            ExternalMediaDetectionState.LISTENER_DISCONNECTED ->
+                getString(R.string.external_audio_media_listener_disconnected)
+            ExternalMediaDetectionState.SOURCE_AVAILABLE ->
+                "${mediaSummary.appLabel} · ${mediaSummary.playbackState.displayLabel}"
+            ExternalMediaDetectionState.SOURCE_LABEL_UNAVAILABLE ->
+                getString(R.string.external_audio_media_source_unavailable)
+            ExternalMediaDetectionState.INTERNAL_PLAYER_ONLY ->
+                getString(R.string.external_audio_internal_player_active)
+            ExternalMediaDetectionState.NO_ACTIVE_MEDIA_SESSION ->
+                getString(R.string.external_audio_no_active_media_session)
         }
         val globalState = when (status.globalOutputEqualizer.state) {
             LegacyGlobalEqualizerState.CONTROL_ACQUIRED ->
