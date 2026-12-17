@@ -49,6 +49,14 @@ data class PremiumMembershipStatus(
         get() = hasPremiumAccess ||
             hasOwnerTeamPermission(OwnerTeamPermission.ACCESS_OS_ULTRA)
 
+    /** Team management is a primary-Owner-only operation. */
+    val canManageOwnerTeam: Boolean
+        get() = hasOwnerAccess
+
+    /** Owner and verified invited members can open the team workspace. */
+    val canViewOwnerTeam: Boolean
+        get() = hasOwnerAccess || hasOwnerTeamAccess
+
     /** Owner bypasses Premium billing; regular users require a verified purchase. */
     val hasPremiumAccess: Boolean
         get() = hasOwnerAccess || (isPremiumActive && purchaseVerified)
