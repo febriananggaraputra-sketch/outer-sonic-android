@@ -224,33 +224,9 @@ class ExternalAudioEffectService : Service() {
 
     private fun buildNotification(): Notification {
         val status = ExternalAudioStatusHub.current
-        val mediaSummary = summarizeExternalMediaDetection(status)
-        val source = when (mediaSummary.state) {
-            ExternalMediaDetectionState.ACCESS_REQUIRED ->
-                getString(R.string.external_audio_media_access_required)
-            ExternalMediaDetectionState.LISTENER_DISCONNECTED ->
-                getString(R.string.external_audio_media_listener_disconnected)
-            ExternalMediaDetectionState.SOURCE_AVAILABLE ->
-                "${mediaSummary.appLabel} · ${mediaSummary.playbackState.displayLabel}"
-            ExternalMediaDetectionState.SOURCE_LABEL_UNAVAILABLE ->
-                getString(R.string.external_audio_media_source_unavailable)
-            ExternalMediaDetectionState.INTERNAL_PLAYER_ONLY ->
-                getString(R.string.external_audio_internal_player_active)
-            ExternalMediaDetectionState.NO_ACTIVE_MEDIA_SESSION ->
-                getString(R.string.external_audio_no_active_media_session)
-        }
-        val globalState = when (status.globalOutputEqualizer.state) {
-            LegacyGlobalEqualizerState.CONTROL_ACQUIRED ->
-                "Global EQ control acquired · signal path not verified"
-            LegacyGlobalEqualizerState.BYPASSED ->
-                "Global EQ bypassed · original system EQ restored"
-            LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED,
-            LegacyGlobalEqualizerState.CONTROL_LOST -> "Global EQ control unavailable"
-            LegacyGlobalEqualizerState.UNSUPPORTED -> "Global output EQ unsupported on this device"
-            LegacyGlobalEqualizerState.ERROR -> "Global output EQ error"
-            else -> "Status service only · third-party audio path not verified"
-        }
-        val detail = "$source · $globalState"
+        // Keep the shade notification intentionally minimal: no source-app names,
+        // track metadata, route details, or speculative DSP status.
+        val detail = if (status.bypassed) "Bypassed" else "Aktif"
         val contentIntent = packageManager.getLaunchIntentForPackage(packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             ?.let { launchIntent ->

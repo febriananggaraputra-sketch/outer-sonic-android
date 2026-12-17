@@ -10,8 +10,12 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,12 +54,23 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -107,7 +122,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-internal enum class StudioSection(val label: String) {
+enum class StudioSection(val label: String) {
     PLAYER("PLAYER"),
     SOUND("SOUND"),
     FREE("FREE"),
@@ -120,6 +135,8 @@ internal enum class StudioSection(val label: String) {
 fun InternalPlayerScreen(
     outputs: List<OutputDevice>,
     onRefreshOutputs: () -> Unit,
+    selectedSection: StudioSection = StudioSection.PLAYER,
+    onSelectedSectionChange: (StudioSection) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -168,11 +185,10 @@ fun InternalPlayerScreen(
     var autoHeadroomEnabled by remember { mutableStateOf(true) }
     var effectivePreampDb by remember { mutableFloatStateOf(0f) }
     var limiterGainReductionDb by remember { mutableFloatStateOf(0f) }
-    var selectedStudioSection by remember { mutableStateOf(StudioSection.PLAYER) }
     var premiumPreviewTestModeEnabled by remember { mutableStateOf(false) }
     val workspaceScrollState = rememberScrollState()
 
-    LaunchedEffect(selectedStudioSection) {
+    LaunchedEffect(selectedSection) {
         workspaceScrollState.scrollTo(0)
     }
     var selectedOutputKey by remember {
@@ -391,28 +407,15 @@ fun InternalPlayerScreen(
             .padding(horizontal = 20.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SoundStudioBrandHeader(sectionLabel = selectedStudioSection.label)
-
-        SonicGlassPanel {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                SonicSectionCaption("SOUND WORKSPACE / ${selectedStudioSection.label}")
-                Text("OS • 01", color = SonicColors.textSecondary, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-            }
-            Text("Your sound, organized.", color = SonicColors.textPrimary,
-                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("Choose a focused workspace for playback, precision EQ, Free presets, Premium previews, or device tools.",
-                color = SonicColors.textSecondary, style = MaterialTheme.typography.bodySmall)
-            SonicAnimatedSpectrum(Modifier.fillMaxWidth().padding(top = 2.dp), barCount = 24, minHeight = 4, maxHeight = 23)
-        }
+        SoundStudioBrandHeader(sectionLabel = selectedSection.label)
 
         StudioSectionNavigation(
-            selected = selectedStudioSection,
-            onSelected = { selectedStudioSection = it }
+            selected = selectedSection,
+            onSelected = onSelectedSectionChange
         )
 
 
-        when (selectedStudioSection) {
+        when (selectedSection) {
             StudioSection.PLAYER -> {
             if (hasVideoTrack && controller != null) {
                 AndroidView(
@@ -632,23 +635,14 @@ fun InternalPlayerScreen(
                         )
                         Text(
                             text = when {
-                                equalizerProcessor == null -> "Connecting to the Internal Player audio processor."
-                                dspHasProcessedAudio && equalizerEnabled ->
-                                    "Active: supported PCM audio has reached the EQ processing chain."
-                                dspHasProcessedAudio ->
-                                    "Supported PCM audio is reaching the processor; the EQ is currently bypassed."
-                                isPlaying ->
-                                    "Playback is active. Waiting for supported PCM16 frames; passthrough or unsupported formats may bypass DSP."
-                                else ->
-                                    "Start Internal Player playback to verify the live PCM16 processing path."
+                                equalizerProcessor == null -> "Connecting audio engine…"
+                                dspHasProcessedAudio && equalizerEnabled -> "DSP active · supported PCM detected"
+                                dspHasProcessedAudio -> "DSP connected · Equalizer bypassed"
+                                isPlaying -> "Waiting for supported PCM16 audio"
+                                else -> "Play a supported track to start DSP processing"
                             },
                             color = SonicColors.textPrimary,
                             style = MaterialTheme.typography.bodySmall
-                        )
-                        Text(
-                            "Sound processing applies to supported PCM16 playback in Outer Sonic's Internal Player only.",
-                            color = SonicColors.textSecondary,
-                            style = MaterialTheme.typography.labelSmall
                         )
                     }
                 }
@@ -1488,28 +1482,35 @@ internal fun StudioSectionNavigation(
     onSelected: (StudioSection) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         StudioSection.entries.forEach { section ->
             val isSelected = section == selected
             Button(
                 onClick = { onSelected(section) },
-                modifier = Modifier.weight(1f).height(48.dp).semantics {
+                modifier = Modifier.width(78.dp).height(44.dp).semantics {
+                    contentDescription = section.label
                     this.selected = isSelected
                     role = Role.Tab
                 },
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, if (isSelected) SonicColors.electricCyan.copy(alpha = 0.62f) else SonicColors.glassBorder.copy(alpha = 0.48f)),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (isSelected) SonicColors.electricCyan.copy(alpha = 0.72f)
+                    else SonicColors.glassBorder.copy(alpha = 0.42f)
+                ),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = 2.dp,
+                    horizontal = 4.dp,
                     vertical = 0.dp
                 ),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isSelected) {
-                        SonicColors.electricCyan.copy(alpha = 0.16f)
+                        SonicColors.electricCyan.copy(alpha = 0.17f)
                     } else {
-                        SonicColors.glassSurface.copy(alpha = 0.72f)
+                        SonicColors.glassSurface.copy(alpha = 0.58f)
                     },
                     contentColor = if (isSelected) {
                         SonicColors.electricCyan
@@ -1521,7 +1522,7 @@ internal fun StudioSectionNavigation(
                 Text(
                     section.label,
                     fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1981,27 +1982,24 @@ private fun EqualizerCard(
                 )
             }
 
-            EQ_BAND_LABELS.forEachIndexed { index, label ->
-                val gain = gainsDb.getOrElse(index) { 0f }
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(label, color = SonicColors.textPrimary, style = MaterialTheme.typography.labelMedium)
-                        Text(
-                            String.format(java.util.Locale.US, "%+.1f dB", gain),
-                            color = SonicColors.electricCyan,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                    SyncedSlider(
-                        value = gain,
-                        onValueChange = { onGainChange(index, it) },
-                        valueRange = TenBandEqualizerProcessor.MIN_GAIN_DB..TenBandEqualizerProcessor.MAX_GAIN_DB,
-                        steps = 47,
-                        enabled = processorAvailable && enabled
+            Text(
+                "31 Hz — 16 kHz",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                EQ_BAND_LABELS.forEachIndexed { index, label ->
+                    VerticalEqFader(
+                        label = label,
+                        gainDb = gainsDb.getOrElse(index) { 0f },
+                        enabled = processorAvailable && enabled,
+                        onGainChange = { onGainChange(index, it) }
                     )
                 }
             }
@@ -2015,6 +2013,144 @@ private fun EqualizerCard(
 }
 
 
+
+@UnstableApi
+@Composable
+private fun VerticalEqFader(
+    label: String,
+    gainDb: Float,
+    enabled: Boolean,
+    onGainChange: (Float) -> Unit
+) {
+    val minimum = TenBandEqualizerProcessor.MIN_GAIN_DB
+    val maximum = TenBandEqualizerProcessor.MAX_GAIN_DB
+    val currentGain by rememberUpdatedState(gainDb)
+    val latestOnGainChange by rememberUpdatedState(onGainChange)
+
+    Column(
+        modifier = Modifier.width(46.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(142.dp)
+                .semantics {
+                    contentDescription = "$label equalizer gain"
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        gainDb,
+                        minimum..maximum,
+                        47
+                    )
+                    setProgress { requested ->
+                        if (enabled) {
+                            latestOnGainChange(requested.coerceIn(minimum, maximum))
+                        }
+                        enabled
+                    }
+                }
+                .pointerInput(enabled, minimum, maximum) {
+                    if (enabled) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val inset = 9.dp.toPx()
+                            val trackHeight = (size.height - inset * 2f).coerceAtLeast(1f)
+
+                            fun updateFromY(y: Float) {
+                                val normalized = (1f - (y - inset) / trackHeight)
+                                    .coerceIn(0f, 1f)
+                                latestOnGainChange(
+                                    (minimum + normalized * (maximum - minimum))
+                                        .coerceIn(minimum, maximum)
+                                )
+                            }
+
+                            updateFromY(down.position.y)
+                            var pressed = true
+                            while (pressed) {
+                                val event = awaitPointerEvent()
+                                event.changes.forEach { change ->
+                                    if (change.pressed) {
+                                        updateFromY(change.position.y)
+                                        change.consume()
+                                    }
+                                }
+                                pressed = event.changes.any { it.pressed }
+                            }
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val inset = 9.dp.toPx()
+                val trackTop = inset
+                val trackBottom = size.height - inset
+                val trackHeight = (trackBottom - trackTop).coerceAtLeast(1f)
+                val centerX = size.width / 2f
+                val zeroY = trackBottom -
+                    ((0f - minimum) / (maximum - minimum)) * trackHeight
+                val normalized = ((currentGain - minimum) / (maximum - minimum))
+                    .coerceIn(0f, 1f)
+                val thumbY = trackBottom - normalized * trackHeight
+
+                drawLine(
+                    color = SonicColors.glassBorder.copy(alpha = 0.82f),
+                    start = Offset(centerX, trackTop),
+                    end = Offset(centerX, trackBottom),
+                    strokeWidth = 4.dp.toPx(),
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+                drawLine(
+                    color = SonicColors.turquoise.copy(alpha = 0.70f),
+                    start = Offset(centerX - 13.dp.toPx(), zeroY),
+                    end = Offset(centerX + 13.dp.toPx(), zeroY),
+                    strokeWidth = 1.dp.toPx()
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            SonicColors.electricCyan.copy(alpha = if (enabled) 0.32f else 0.08f),
+                            Color.Transparent
+                        ),
+                        center = Offset(centerX, thumbY),
+                        radius = 20.dp.toPx()
+                    ),
+                    radius = 20.dp.toPx(),
+                    center = Offset(centerX, thumbY)
+                )
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = if (enabled) {
+                            listOf(SonicColors.ice, SonicColors.electricCyan)
+                        } else {
+                            listOf(SonicColors.textSecondary, SonicColors.glassBorder)
+                        }
+                    ),
+                    topLeft = Offset(centerX - 12.dp.toPx(), thumbY - 8.dp.toPx()),
+                    size = Size(24.dp.toPx(), 16.dp.toPx()),
+                    cornerRadius = CornerRadius(7.dp.toPx())
+                )
+            }
+        }
+
+        Text(
+            label.removeSuffix(" Hz"),
+            color = SonicColors.textPrimary,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Text(
+            String.format(java.util.Locale.US, "%+.1f", gainDb),
+            color = if (enabled) SonicColors.electricCyan else SonicColors.textSecondary,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
 
 @UnstableApi
 @Composable
