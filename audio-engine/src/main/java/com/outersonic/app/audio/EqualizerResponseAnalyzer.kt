@@ -19,7 +19,7 @@ import androidx.media3.common.util.UnstableApi
  * The result excludes the input-dependent sample-peak limiter and soft clipper:
  * those nonlinear stages cannot be represented by one fixed linear frequency curve.
  */
-@OptIn(UnstableApi::class)
+@UnstableApi
 object EqualizerResponseAnalyzer {
     const val DEFAULT_POINT_COUNT = 4_097
     const val MIN_POINT_COUNT = 16
