@@ -393,14 +393,24 @@ class TenBandEqualizerProcessorTest {
         assertTrue("Expected the 125 Hz band boost to raise RMS", outputRms > inputRms * 1.6)
     }
     @Test
-    fun builtInPresetLibraryContainsTwelveFreeAndTwelvePremiumRecipes() {
-        assertEquals(26, EqualizerPreset.entries.size)
-        assertEquals(13, EqualizerPreset.entries.count { it.tier == PresetTier.FREE })
-        assertEquals(13, EqualizerPreset.entries.count { it.tier == PresetTier.PREMIUM })
+    fun builtInPresetLibraryContainsFourteenFreeAndFourteenPremiumRecipes() {
+        assertEquals(28, EqualizerPreset.entries.size)
+        assertEquals(14, EqualizerPreset.entries.count { it.tier == PresetTier.FREE })
+        assertEquals(14, EqualizerPreset.entries.count { it.tier == PresetTier.PREMIUM })
         assertEquals(EqualizerPreset.entries.size, EqualizerPreset.entries.map { it.id }.distinct().size)
         assertEquals(EqualizerPreset.entries.size, EqualizerPreset.entries.map { it.label }.distinct().size)
         assertEquals(PresetCategory.HIP_HOP, EqualizerPreset.HIP_HOP_GROOVE.category)
         assertEquals(PresetCategory.HIP_HOP, EqualizerPreset.HIP_HOP_STUDIO_PRO.category)
+        assertEquals(PresetCategory.KARAOKE, EqualizerPreset.KARAOKE_CLEAN.category)
+        assertEquals(PresetCategory.KARAOKE, EqualizerPreset.KARAOKE_STUDIO_PRO.category)
+        assertTrue(EqualizerPreset.KARAOKE_CLEAN.isSelectable)
+        assertTrue(!EqualizerPreset.KARAOKE_STUDIO_PRO.isSelectable)
+        assertEquals(PresetAvailability.AVAILABLE, EqualizerPreset.KARAOKE_STUDIO_PRO.availability)
+        assertTrue(EqualizerPreset.KARAOKE_CLEAN.parametricFilters.none { it.enabled })
+        assertEquals(5, EqualizerPreset.KARAOKE_STUDIO_PRO.parametricFilters.size)
+        assertTrue(EqualizerPreset.KARAOKE_STUDIO_PRO.parametricFilters.all { it.enabled })
+        assertTrue(EqualizerPreset.KARAOKE_CLEAN.description.contains("backing-track playback"))
+        assertTrue(EqualizerPreset.KARAOKE_STUDIO_PRO.description.contains("no microphone processing"))
         assertTrue(EqualizerPreset.HIP_HOP_GROOVE.isSelectable)
         assertTrue(!EqualizerPreset.HIP_HOP_STUDIO_PRO.isSelectable)
         assertEquals(PresetAvailability.AVAILABLE, EqualizerPreset.HIP_HOP_STUDIO_PRO.availability)
@@ -493,6 +503,55 @@ class TenBandEqualizerProcessorTest {
             assertTrue(gains[3] < 0f && gains[4] < 0f)
             assertTrue(gains[6] > 0f && gains[7] > 0f)
             assertTrue(gains[8] <= 1f && gains[9] <= 0.5f)
+        }
+    }
+
+    @Test
+    fun applyingFreeKaraokePresetLoadsItsCurveAndKeepsAutomaticHeadroomEnabled() {
+        val processor = TenBandEqualizerProcessor()
+        processor.applyPreset(EqualizerPreset.KARAOKE_CLEAN)
+
+        val settings = processor.snapshot()
+        assertTrue(settings.enabled)
+        assertTrue(settings.autoHeadroomEnabled)
+        assertEquals(EqualizerPreset.KARAOKE_CLEAN.gainsDb, settings.gainsDb)
+        assertTrue(settings.parametricFilters.none { it.enabled })
+    }
+
+    @Test
+    fun applyingKaraokeStudioProCandidatePreservesFiveBandPeqAndAutomaticHeadroom() {
+        val preset = EqualizerPreset.KARAOKE_STUDIO_PRO
+        val processor = TenBandEqualizerProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.applySettingsSnapshot(
+            TenBandEqualizerProcessor.Settings(
+                enabled = true,
+                gainsDb = preset.gainsDb,
+                autoHeadroomEnabled = true,
+                parametricFilters = preset.parametricFilters
+            )
+        )
+
+        val settings = processor.snapshot()
+        assertEquals(preset.gainsDb, settings.gainsDb)
+        assertEquals(preset.parametricFilters, settings.parametricFilters)
+        assertTrue(settings.autoHeadroomEnabled)
+        assertTrue("Karaoke Premium response must have finite headroom", processor.autoHeadroomDb.isFinite())
+        assertTrue("Karaoke Premium boosts must reserve headroom", processor.autoHeadroomDb < 0f)
+    }
+
+    @Test
+    fun karaokeCurvesPrioritizePresenceWithoutLargeBassOrTrebleBoosts() {
+        listOf(
+            EqualizerPreset.KARAOKE_CLEAN,
+            EqualizerPreset.KARAOKE_STUDIO_PRO
+        ).forEach { preset ->
+            val gains = preset.gainsDb
+            assertTrue(gains[0] <= 0f && gains[1] <= 0f)
+            assertTrue(gains[3] < 0f && gains[4] < 0f)
+            assertTrue(gains[6] > 0f && gains[7] > 0f)
+            assertTrue(gains[8] <= 0.5f && gains[9] <= 0f)
         }
     }
 

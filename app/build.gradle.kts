@@ -15,8 +15,8 @@ android {
         applicationId = "com.outersonic.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.3.2-hiphop-premium-peq-qa"
+        versionCode = 7
+        versionName = "0.3.3-karaoke-qa"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
