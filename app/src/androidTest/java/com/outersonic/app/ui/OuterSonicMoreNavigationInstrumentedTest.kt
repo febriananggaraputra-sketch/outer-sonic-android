@@ -1,7 +1,7 @@
 package com.outersonic.app.ui
 
 import androidx.media3.common.util.UnstableApi
-import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,7 +20,7 @@ class OuterSonicMoreNavigationInstrumentedTest {
         }
 
         // This title was previously clipped with an ellipsis on compact Home cards.
-        composeRule.onNodeWithText("Internal Player").assertTextEquals("Internal Player")
+        composeRule.onNodeWithText("Internal Player", useUnmergedTree = true).assertIsDisplayed()
 
         composeRule.onNodeWithText("MORE").performClick()
         composeRule.onNodeWithText("Account & Membership").performClick()
