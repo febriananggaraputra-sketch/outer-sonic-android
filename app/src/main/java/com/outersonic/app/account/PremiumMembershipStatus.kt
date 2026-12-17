@@ -17,7 +17,10 @@ data class PremiumMembershipStatus(
     val purchaseVerified: Boolean,
     val isSignedIn: Boolean = false,
     val accountEmailVerified: Boolean = false,
-    val ownerAccessClaimVerified: Boolean = false
+    val ownerAccessClaimVerified: Boolean = false,
+    val ownerTeamAccessClaimVerified: Boolean = false,
+    val ownerTeamRole: OwnerTeamRole? = null,
+    val ownerTeamPermissions: Set<OwnerTeamPermission> = emptySet()
 ) {
     /**
      * Owner access is intentionally independent of purchase status. Both a
@@ -26,6 +29,25 @@ data class PremiumMembershipStatus(
      */
     val hasOwnerAccess: Boolean
         get() = isSignedIn && accountEmailVerified && ownerAccessClaimVerified
+
+    /** Only a trusted server claim can make an account a special team member. */
+    val hasOwnerTeamAccess: Boolean
+        get() = isSignedIn &&
+            accountEmailVerified &&
+            ownerTeamAccessClaimVerified &&
+            ownerTeamRole != null &&
+            !hasOwnerAccess
+
+    /**
+     * Explicitly granted team permission; team membership never implies Owner
+     * access or global Premium entitlement.
+     */
+    fun hasOwnerTeamPermission(permission: OwnerTeamPermission): Boolean =
+        hasOwnerTeamAccess && permission in ownerTeamPermissions
+
+    val canAccessOsUltra: Boolean
+        get() = hasPremiumAccess ||
+            hasOwnerTeamPermission(OwnerTeamPermission.ACCESS_OS_ULTRA)
 
     /** Owner bypasses Premium billing; regular users require a verified purchase. */
     val hasPremiumAccess: Boolean
