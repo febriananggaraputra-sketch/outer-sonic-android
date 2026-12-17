@@ -154,7 +154,6 @@ fun OuterSonicApp() {
     ) { innerPadding ->
         when (selectedTab) {
             AppTab.HOME -> HomeScreen(
-                availableOutputCount = outputs.size,
                 onOpenStudio = { section ->
                     selectedStudioSection = section
                     selectedTab = AppTab.PLAYER
@@ -206,7 +205,6 @@ fun OuterSonicApp() {
 
 @Composable
 private fun HomeScreen(
-    availableOutputCount: Int,
     onOpenStudio: (StudioSection) -> Unit,
     onOpenDevices: () -> Unit,
     modifier: Modifier = Modifier
@@ -663,61 +661,6 @@ private fun BrandHeader() {
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun DeviceSummaryCard(
-    availableOutputCount: Int,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(76.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = SonicColors.glassSurface.copy(alpha = 0.88f)
-        ),
-        border = BorderStroke(1.dp, SonicColors.glassBorder.copy(alpha = 0.62f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            SonicColors.deepBlue.copy(alpha = 0.42f),
-                            SonicColors.electricCyan.copy(alpha = 0.07f)
-                        )
-                    )
-                )
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    "DEVICE CENTER",
-                    color = SonicColors.electricCyan,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.4.sp
-                )
-                Text(
-                    "$availableOutputCount audio outputs reported",
-                    color = SonicColors.textPrimary,
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
-            Text(
-                "OPEN  ›",
-                color = SonicColors.turquoise,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold
             )
         }
     }
