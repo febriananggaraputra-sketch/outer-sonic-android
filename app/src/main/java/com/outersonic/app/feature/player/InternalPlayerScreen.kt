@@ -2013,6 +2013,7 @@ private fun EqualizerCard(
 
 
 
+@UnstableApi
 @Composable
 private fun VerticalEqFader(
     label: String,
