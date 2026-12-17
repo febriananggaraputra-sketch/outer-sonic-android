@@ -53,6 +53,8 @@ import androidx.compose.ui.res.painterResource
 import com.outersonic.app.R
 import com.outersonic.app.BuildConfig
 import com.outersonic.app.account.PremiumMembershipStatus
+import com.outersonic.app.account.OwnerTeamPermission
+import com.outersonic.app.account.OwnerTeamRole
 import com.outersonic.app.audio.external.SystemAudioEffectInventory
 import com.outersonic.app.audio.external.SystemAudioEffectInventoryCard
 import com.outersonic.app.audio.external.SystemAudioEffectInventoryReader
@@ -80,6 +82,7 @@ private enum class MorePage {
     MENU,
     ACCOUNT,
     OWNER,
+    OWNER_TEAM,
     SETTINGS,
     CHANGELOG,
     HELP,
@@ -297,6 +300,7 @@ private fun MoreScreen(
         MorePage.MENU -> "MORE"
         MorePage.ACCOUNT -> "ACCOUNT & MEMBERSHIP"
         MorePage.OWNER -> "OWNER CONSOLE"
+        MorePage.OWNER_TEAM -> "OWNER TEAM"
         MorePage.SETTINGS -> "APP SETTINGS"
         MorePage.CHANGELOG -> "CHANGE LOG"
         MorePage.HELP -> "HELP & SUPPORT"
@@ -331,6 +335,7 @@ private fun MoreScreen(
                     subtitle = when {
                         membershipStatus.hasOwnerAccess -> "Owner access active · OS ULTRA unlocked"
                         membershipStatus.hasPremiumAccess -> "Premium membership active · OS ULTRA unlocked"
+                        membershipStatus.hasOwnerTeamAccess -> "Special Owner Team member"
                         else -> "Free account · membership status"
                     },
                     marker = "ID",
@@ -342,6 +347,22 @@ private fun MoreScreen(
                         subtitle = "Private owner tools · verified account only",
                         marker = "OWN",
                         onClick = { onNavigate(MorePage.OWNER) }
+                    )
+                }
+                if (membershipStatus.canViewOwnerTeam) {
+                    MoreMenuItemCard(
+                        title = if (membershipStatus.canManageOwnerTeam) {
+                            "Owner Team"
+                        } else {
+                            "My Owner Team"
+                        },
+                        subtitle = if (membershipStatus.canManageOwnerTeam) {
+                            "Invite and manage special team members"
+                        } else {
+                            "Your assigned team permissions"
+                        },
+                        marker = "TEAM",
+                        onClick = { onNavigate(MorePage.OWNER_TEAM) }
                     )
                 }
                 MoreMenuItemCard(
@@ -457,7 +478,19 @@ private fun MoreScreen(
                         title = "Private diagnostics and previews",
                         body = "Additional owner-only diagnostics and feature previews can be added here. No billing or purchase action is exposed in the Owner Console."
                     )
+                    MoreMenuItemCard(
+                        title = "Manage Owner Team",
+                        subtitle = "Invite members and assign scoped permissions",
+                        marker = "TEAM",
+                        onClick = { onNavigate(MorePage.OWNER_TEAM) }
+                    )
                 }
+            }
+
+            MorePage.OWNER_TEAM -> {
+                OwnerTeamPage(
+                    membershipStatus = membershipStatus
+                )
             }
 
             MorePage.SETTINGS -> {
@@ -560,6 +593,182 @@ private fun MoreScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun OwnerTeamPage(
+    membershipStatus: PremiumMembershipStatus
+) {
+    when {
+        membershipStatus.canManageOwnerTeam -> OwnerTeamAdminPanel()
+        membershipStatus.hasOwnerTeamAccess -> OwnerTeamMemberPanel(membershipStatus)
+    }
+}
+
+@Composable
+private fun OwnerTeamAdminPanel() {
+    SonicGlassPanel {
+        SonicSectionCaption("PRIMARY OWNER · TEAM ADMINISTRATION")
+        Text(
+            "You control the Owner Team",
+            color = SonicColors.textPrimary,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            "Only the primary Owner account can invite, change permissions, suspend or remove special team members. Team members cannot promote themselves, invite others or change Owner access.",
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+
+    SonicGlassPanel {
+        SonicSectionCaption("INVITE A SPECIAL MEMBER")
+        androidx.compose.material3.OutlinedTextField(
+            value = "",
+            onValueChange = {},
+            enabled = false,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Member email address") },
+            placeholder = { Text("Invitation service not connected") },
+            singleLine = true
+        )
+        Text(
+            "Choose a role template, then grant only the permissions that member needs. The Owner can narrow any template before sending an invitation.",
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+        OwnerTeamRole.entries.forEach { role ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    role.title,
+                    color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    role.description,
+                    color = SonicColors.textSecondary,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Text(
+                    "Template: " + if (role.defaultPermissions.isEmpty()) {
+                        "No permissions selected"
+                    } else {
+                        role.defaultPermissions.joinToString(" · ") { it.title }
+                    },
+                    color = SonicColors.turquoise,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+        Text(
+            "Available scoped permissions",
+            color = SonicColors.electricCyan,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold
+        )
+        OwnerTeamPermission.entries.forEach { permission ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    permission.title,
+                    color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Text(
+                    permission.description,
+                    color = SonicColors.textSecondary,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+        Button(
+            onClick = {},
+            enabled = false,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("INVITE MEMBER · SERVER NOT CONNECTED")
+        }
+        Text(
+            "Invitations and the member directory are not active in this build. The server-side account and Owner Team service must be connected before any invitation can be sent or permission can take effect. No local list grants access.",
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.labelSmall
+        )
+    }
+
+    SonicGlassPanel {
+        SonicSectionCaption("MEMBER DIRECTORY")
+        Text(
+            "Live team members will appear here after the secure Owner Team service is connected.",
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+
+    SonicGlassPanel {
+        SonicSectionCaption("OWNER-ONLY SECURITY")
+        Text(
+            "No team role includes permission to manage the team, change the primary Owner, grant Owner access, or manage billing. These actions remain exclusive to the primary Owner.",
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
+private fun OwnerTeamMemberPanel(
+    membershipStatus: PremiumMembershipStatus
+) {
+    SonicGlassPanel {
+        SonicSectionCaption("SPECIAL TEAM MEMBERSHIP")
+        Text(
+            membershipStatus.ownerTeamRole?.title ?: "Owner Team member",
+            color = SonicColors.turquoise,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            "Your account has a server-verified Owner Team invitation. You can access only the permissions assigned by the primary Owner.",
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+    SonicGlassPanel {
+        SonicSectionCaption("YOUR ASSIGNED PERMISSIONS")
+        if (membershipStatus.ownerTeamPermissions.isEmpty()) {
+            Text(
+                "No team permissions are currently assigned.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+        } else {
+            OwnerTeamPermission.entries
+                .filter { it in membershipStatus.ownerTeamPermissions }
+                .forEach { permission ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            permission.title,
+                            color = SonicColors.textPrimary,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            permission.description,
+                            color = SonicColors.textSecondary,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+        }
+    }
+    SonicGlassPanel {
+        SonicSectionCaption("ACCESS BOUNDARIES")
+        Text(
+            "Only the primary Owner can invite or remove team members and change their permissions. Team membership does not make you an Owner, does not grant global Premium status, and does not expose billing or Owner security controls.",
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }
 
