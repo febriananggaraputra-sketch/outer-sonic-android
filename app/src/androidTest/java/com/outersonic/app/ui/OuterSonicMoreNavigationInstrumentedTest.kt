@@ -14,6 +14,17 @@ class OuterSonicMoreNavigationInstrumentedTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun debugBuildOpensOsUltraWithoutPremiumOrOwnerMembership() {
+        composeRule.setContent {
+            OuterSonicApp()
+        }
+
+        composeRule.onNodeWithText("OS ULTRA").performClick()
+        composeRule.onNodeWithText("DEVELOPMENT ACCESS · AUTOMATICALLY OPEN").assertIsDisplayed()
+        composeRule.onNodeWithText("temporarily open in this development build").assertIsDisplayed()
+    }
+
+    @Test
     fun homeKeepsInternalPlayerTitleReadableAndMoreMenuOpensAccount() {
         composeRule.setContent {
             OuterSonicApp()
