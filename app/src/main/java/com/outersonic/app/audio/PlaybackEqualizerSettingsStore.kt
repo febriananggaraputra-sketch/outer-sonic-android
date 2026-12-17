@@ -119,8 +119,62 @@ class PlaybackEqualizerSettingsStore(context: Context) {
         preferences.edit().putString(KEY_SETTINGS, encoded).apply()
     }
 
+    fun loadSelectedPresetId(): String? =
+        preferences.getString(KEY_SELECTED_PRESET_ID, null)
+
+    fun saveSelectedPresetId(presetId: String?) {
+        val editor = preferences.edit()
+        if (presetId.isNullOrBlank()) {
+            editor.remove(KEY_SELECTED_PRESET_ID)
+        } else {
+            editor.putString(KEY_SELECTED_PRESET_ID, presetId)
+        }
+        editor.apply()
+    }
+
+    fun loadOsUltraSettings(): OsVirtualSurroundProcessor.Settings? {
+        val encoded = preferences.getString(KEY_OS_ULTRA_SETTINGS, null) ?: return null
+        return runCatching {
+            val json = JSONObject(encoded)
+            require(json.getInt("schemaVersion") == OS_ULTRA_SCHEMA_VERSION)
+            val intensity = json.optDouble(
+                "intensityPercent",
+                OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT.toDouble()
+            ).toFloat()
+            OsVirtualSurroundProcessor.Settings(
+                enabled = json.optBoolean("enabled", false),
+                intensityPercent = if (intensity.isFinite()) {
+                    intensity.coerceIn(
+                        OsVirtualSurroundProcessor.MIN_INTENSITY_PERCENT,
+                        OsVirtualSurroundProcessor.MAX_INTENSITY_PERCENT
+                    )
+                } else {
+                    OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT
+                }
+            )
+        }.getOrNull()
+    }
+
+    fun saveOsUltraSettings(settings: OsVirtualSurroundProcessor.Settings) {
+        val intensity = settings.intensityPercent.takeIf(Float::isFinite)
+            ?.coerceIn(
+                OsVirtualSurroundProcessor.MIN_INTENSITY_PERCENT,
+                OsVirtualSurroundProcessor.MAX_INTENSITY_PERCENT
+            ) ?: OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT
+        val encoded = JSONObject().apply {
+            put("schemaVersion", OS_ULTRA_SCHEMA_VERSION)
+            put("enabled", settings.enabled)
+            put("intensityPercent", intensity)
+        }.toString()
+        preferences.edit().putString(KEY_OS_ULTRA_SETTINGS, encoded).apply()
+    }
+
     fun clear() {
-        preferences.edit().remove(KEY_SETTINGS).apply()
+        preferences.edit()
+            .remove(KEY_SETTINGS)
+            .remove(KEY_SELECTED_PRESET_ID)
+            .remove(KEY_OS_ULTRA_SETTINGS)
+            .apply()
     }
 
     private fun safeGain(value: Float, minimum: Float, maximum: Float): Float =
@@ -129,6 +183,9 @@ class PlaybackEqualizerSettingsStore(context: Context) {
     companion object {
         private const val PREFERENCES_NAME = "outer_sonic_playback_settings"
         private const val KEY_SETTINGS = "internal_player_equalizer_v1"
+        private const val KEY_SELECTED_PRESET_ID = "internal_player_selected_preset_id"
+        private const val KEY_OS_ULTRA_SETTINGS = "os_ultra_settings_v1"
+        private const val OS_ULTRA_SCHEMA_VERSION = 1
         private const val SCHEMA_VERSION = 1
     }
 }

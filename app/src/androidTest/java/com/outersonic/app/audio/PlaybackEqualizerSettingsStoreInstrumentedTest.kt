@@ -42,11 +42,23 @@ class PlaybackEqualizerSettingsStoreInstrumentedTest {
         try {
             store.clear()
             store.save(expected)
-
-            val restored = assertNotNullAndReturn(
-                PlaybackEqualizerSettingsStore(context).load()
+            store.saveSelectedPresetId("balanced-daily")
+            store.saveOsUltraSettings(
+                OsVirtualSurroundProcessor.Settings(
+                    enabled = true,
+                    intensityPercent = 62f
+                )
             )
 
+            val reopenedStore = PlaybackEqualizerSettingsStore(context)
+            val restored = assertNotNullAndReturn(reopenedStore.load())
+            val restoredOsUltra = assertNotNullAndReturnOsUltra(
+                PlaybackEqualizerSettingsStore(context).loadOsUltraSettings()
+            )
+
+            assertEquals("balanced-daily", reopenedStore.loadSelectedPresetId())
+            assertEquals(true, restoredOsUltra.enabled)
+            assertEquals(62f, restoredOsUltra.intensityPercent, 0.0001f)
             assertEquals(expected.enabled, restored.enabled)
             assertEquals(expected.gainsDb, restored.gainsDb)
             assertEquals(expected.bassDb, restored.bassDb, 0.0001f)
@@ -63,6 +75,13 @@ class PlaybackEqualizerSettingsStoreInstrumentedTest {
     private fun assertNotNullAndReturn(
         settings: TenBandEqualizerProcessor.Settings?
     ): TenBandEqualizerProcessor.Settings {
+        assertNotNull(settings)
+        return settings!!
+    }
+
+    private fun assertNotNullAndReturnOsUltra(
+        settings: OsVirtualSurroundProcessor.Settings?
+    ): OsVirtualSurroundProcessor.Settings {
         assertNotNull(settings)
         return settings!!
     }

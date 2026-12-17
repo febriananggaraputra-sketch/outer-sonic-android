@@ -2,6 +2,7 @@ package com.outersonic.app.ui
 
 import androidx.media3.common.util.UnstableApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import com.outersonic.app.R
+import com.outersonic.app.BuildConfig
+import com.outersonic.app.account.PremiumMembershipStatus
 import com.outersonic.app.audio.external.SystemAudioEffectInventory
 import com.outersonic.app.audio.external.SystemAudioEffectInventoryCard
 import com.outersonic.app.audio.external.SystemAudioEffectInventoryReader
@@ -68,7 +72,18 @@ import com.outersonic.app.ui.theme.SonicSectionCaption
 private enum class AppTab {
     HOME,
     PLAYER,
-    DEVICES
+    DEVICES,
+    MORE
+}
+
+private enum class MorePage {
+    MENU,
+    ACCOUNT,
+    OWNER,
+    SETTINGS,
+    CHANGELOG,
+    HELP,
+    ABOUT
 }
 
 @UnstableApi
@@ -90,6 +105,10 @@ fun OuterSonicApp() {
     var isRefreshingSystemEffectInventory by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(AppTab.HOME) }
     var selectedStudioSection by remember { mutableStateOf(StudioSection.PLAYER) }
+    var selectedMorePage by remember { mutableStateOf(MorePage.MENU) }
+    // Billing is not wired yet. Only a future verified Play Billing provider
+    // may replace this FREE snapshot; no local QA switch grants entitlement.
+    val membershipStatus = remember { PremiumMembershipStatus.FREE }
 
     fun refreshOutputs() {
         outputs = deviceReader.readAvailableOutputs()
@@ -129,13 +148,13 @@ fun OuterSonicApp() {
                         refreshOutputs()
                         refreshSystemEffectInventory()
                     }
+                    if (tab == AppTab.MORE) selectedMorePage = MorePage.MENU
                 }
             )
         }
     ) { innerPadding ->
         when (selectedTab) {
             AppTab.HOME -> HomeScreen(
-                availableOutputCount = outputs.size,
                 onOpenStudio = { section ->
                     selectedStudioSection = section
                     selectedTab = AppTab.PLAYER
@@ -155,6 +174,7 @@ fun OuterSonicApp() {
                 onRefreshOutputs = ::refreshOutputs,
                 selectedSection = selectedStudioSection,
                 onSelectedSectionChange = { selectedStudioSection = it },
+                membershipStatus = membershipStatus,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -170,6 +190,15 @@ fun OuterSonicApp() {
                     .fillMaxSize()
                     .padding(innerPadding)
             )
+
+            AppTab.MORE -> MoreScreen(
+                page = selectedMorePage,
+                membershipStatus = membershipStatus,
+                onNavigate = { selectedMorePage = it },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            )
         }
         }
     }
@@ -177,7 +206,6 @@ fun OuterSonicApp() {
 
 @Composable
 private fun HomeScreen(
-    availableOutputCount: Int,
     onOpenStudio: (StudioSection) -> Unit,
     onOpenDevices: () -> Unit,
     modifier: Modifier = Modifier
@@ -217,11 +245,11 @@ private fun HomeScreen(
                 onClick = { onOpenStudio(StudioSection.FREE) }
             )
             StudioQuickLinkCard(
-                title = "Premium",
-                subtitle = "Premium collection",
-                marker = "PRO",
+                title = "OS ULTRA",
+                subtitle = "Flagship member sound space",
+                marker = "OS",
                 modifier = Modifier.weight(1f),
-                onClick = { onOpenStudio(StudioSection.PREMIUM) }
+                onClick = { onOpenStudio(StudioSection.OS_ULTRA) }
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -233,18 +261,13 @@ private fun HomeScreen(
                 onClick = { onOpenStudio(StudioSection.TOOLS) }
             )
             StudioQuickLinkCard(
-                title = "OS ULTRA",
-                subtitle = "Stereo enhancement",
-                marker = "OS",
+                title = "Device Center",
+                subtitle = "Audio outputs and status",
+                marker = "DEV",
                 modifier = Modifier.weight(1f),
-                onClick = { onOpenStudio(StudioSection.TOOLS) }
+                onClick = onOpenDevices
             )
         }
-
-        DeviceSummaryCard(
-            availableOutputCount = availableOutputCount,
-            onClick = onOpenDevices
-        )
 
         SonicGlassPanel(modifier = Modifier.fillMaxWidth()) {
             SonicSectionCaption("ABOUT OUTER SONIC")
@@ -264,6 +287,321 @@ private fun HomeScreen(
 }
 
 @Composable
+private fun MoreScreen(
+    page: MorePage,
+    membershipStatus: PremiumMembershipStatus,
+    onNavigate: (MorePage) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pageTitle = when (page) {
+        MorePage.MENU -> "MORE"
+        MorePage.ACCOUNT -> "ACCOUNT & MEMBERSHIP"
+        MorePage.OWNER -> "OWNER CONSOLE"
+        MorePage.SETTINGS -> "APP SETTINGS"
+        MorePage.CHANGELOG -> "CHANGE LOG"
+        MorePage.HELP -> "HELP & SUPPORT"
+        MorePage.ABOUT -> "ABOUT OUTER SONIC"
+    }
+
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        BrandHeader()
+        if (page != MorePage.MENU) {
+            Text(
+                "‹  MORE",
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onNavigate(MorePage.MENU) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                color = SonicColors.electricCyan,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp
+            )
+        }
+        SectionHeading(pageTitle)
+
+        when (page) {
+            MorePage.MENU -> {
+                MoreMenuItemCard(
+                    title = "Account & Membership",
+                    subtitle = when {
+                        membershipStatus.hasOwnerAccess -> "Owner access active · OS ULTRA unlocked"
+                        membershipStatus.hasPremiumAccess -> "Premium membership active · OS ULTRA unlocked"
+                        else -> "Free account · membership status"
+                    },
+                    marker = "ID",
+                    onClick = { onNavigate(MorePage.ACCOUNT) }
+                )
+                if (membershipStatus.hasOwnerAccess) {
+                    MoreMenuItemCard(
+                        title = "Owner Console",
+                        subtitle = "Private owner tools · verified account only",
+                        marker = "OWN",
+                        onClick = { onNavigate(MorePage.OWNER) }
+                    )
+                }
+                MoreMenuItemCard(
+                    title = "App Settings",
+                    subtitle = "Playback, audio behavior, appearance and device scope",
+                    marker = "SET",
+                    onClick = { onNavigate(MorePage.SETTINGS) }
+                )
+                MoreMenuItemCard(
+                    title = "Change Log",
+                    subtitle = "Latest development changes and version",
+                    marker = "LOG",
+                    onClick = { onNavigate(MorePage.CHANGELOG) }
+                )
+                MoreMenuItemCard(
+                    title = "Help & Support",
+                    subtitle = "Playback, presets, OS ULTRA and compatibility",
+                    marker = "?",
+                    onClick = { onNavigate(MorePage.HELP) }
+                )
+                MoreMenuItemCard(
+                    title = "About Outer Sonic",
+                    subtitle = "App identity, audio scope and project status",
+                    marker = "OS",
+                    onClick = { onNavigate(MorePage.ABOUT) }
+                )
+            }
+
+            MorePage.ACCOUNT -> {
+                SonicGlassPanel {
+                    SonicSectionCaption("CURRENT MEMBERSHIP")
+                    Text(
+                        when {
+                            membershipStatus.hasOwnerAccess -> "OWNER ACCESS ACTIVE"
+                            membershipStatus.hasPremiumAccess -> "PREMIUM ACTIVE"
+                            else -> "FREE MEMBERSHIP"
+                        },
+                        color = when {
+                            membershipStatus.hasOwnerAccess -> SonicColors.turquoise
+                            membershipStatus.hasPremiumAccess -> SonicColors.turquoise
+                            else -> SonicColors.electricCyan
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        when {
+                            membershipStatus.hasOwnerAccess ->
+                                "This account has the server-verified Outer Sonic Owner claim. OS ULTRA and currently implemented Premium capabilities are unlocked without a subscription."
+                            membershipStatus.hasPremiumAccess ->
+                                "Your active Premium purchase has been verified. Available OS ULTRA presets and spatial controls are unlocked."
+                            else ->
+                                "No verified Premium entitlement is connected to this build. Your current access is Free."
+                        },
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                SonicGlassPanel {
+                    SonicSectionCaption(
+                        if (membershipStatus.hasOwnerAccess) "OWNER ACCESS" else "PREMIUM MEMBERSHIP"
+                    )
+                    Text(
+                        if (membershipStatus.hasOwnerAccess) {
+                            "Owner access is a separate, private role reserved for the single primary account. It bypasses Premium billing and is granted only by a verified server-side owner claim."
+                        } else {
+                            "Premium is an account membership, not a separate sound workspace. An active, verified subscription unlocks OS ULTRA."
+                        },
+                        color = SonicColors.textPrimary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        if (membershipStatus.hasOwnerAccess) {
+                            "Owner tools remain hidden from regular accounts. The owner allowlist is configured on the authentication server; this APK does not contain a local email-based unlock."
+                        } else {
+                            "Account sign-in, Google Play Billing, purchase verification and restore-purchase have not been implemented yet. No purchase can be made or verified in this build. When Billing is connected, available member presets will apply immediately when selected—without a QA test switch."
+                        },
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            MorePage.OWNER -> {
+                if (membershipStatus.hasOwnerAccess) {
+                    SonicGlassPanel {
+                        SonicSectionCaption("PRIVATE OWNER ACCESS")
+                        Text(
+                            "OWNER VERIFIED",
+                            color = SonicColors.turquoise,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "This private workspace is visible only when the signed-in account carries the trusted server-issued owner claim.",
+                            color = SonicColors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    MoreInfoCard(
+                        heading = "OS ULTRA",
+                        title = "Owner access enabled",
+                        body = "Owner access unlocks all currently implemented OS ULTRA capabilities without a Premium subscription. Features still marked Planned remain unavailable until their DSP implementation and validation are complete."
+                    )
+                    MoreInfoCard(
+                        heading = "OWNER SECURITY",
+                        title = "One primary owner account",
+                        body = "The authentication server must grant the owner claim only to the designated primary account. Normal accounts and Premium subscribers do not receive this role. The owner email allowlist is not embedded in the Android app."
+                    )
+                    MoreInfoCard(
+                        heading = "DEVELOPMENT STATUS",
+                        title = "Private diagnostics and previews",
+                        body = "Additional owner-only diagnostics and feature previews can be added here. No billing or purchase action is exposed in the Owner Console."
+                    )
+                }
+            }
+
+            MorePage.SETTINGS -> {
+                MoreInfoCard(
+                    heading = "BACKGROUND PLAYBACK",
+                    title = "Automatic while Internal Player is playing",
+                    body = "MediaSessionService keeps eligible Internal Player playback running when Outer Sonic is minimized or the screen is locked. Android and device battery policies may still affect long-running playback."
+                )
+                MoreInfoCard(
+                    heading = "AUDIO PROCESSING",
+                    title = "Internal Player · supported PCM16",
+                    body = "Graphic EQ, PEQ, tone controls and OS ULTRA v1 are applied inside Outer Sonic's Internal Player when the audio format is supported. This setting does not enable universal Spotify, YouTube or system-wide DSP."
+                )
+                MoreInfoCard(
+                    heading = "OUTPUT ROUTING",
+                    title = "Android-managed output",
+                    body = "Speaker, Bluetooth and USB output availability depends on Android, the device firmware, audio format and active route. Device Center reports available outputs separately from the route actually used by playback."
+                )
+                MoreInfoCard(
+                    heading = "APPEARANCE",
+                    title = "Outer Sonic dark interface",
+                    body = "The current interface uses the graphite, deep-blue and electric-cyan Outer Sonic visual identity. Additional appearance options are not yet available."
+                )
+            }
+
+            MorePage.CHANGELOG -> {
+                SonicGlassPanel {
+                    SonicSectionCaption("CURRENT DEVELOPMENT BUILD")
+                    Text(
+                        BuildConfig.VERSION_NAME,
+                        color = SonicColors.electricCyan,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Development build · not a production release",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                MoreInfoCard(
+                    heading = "LATEST WORK",
+                    title = "OS ULTRA and membership navigation",
+                    body = "Move Premium from the Studio preset tabs into Account & Membership. OS ULTRA is now the flagship member workspace for spatial controls and available Premium recipes."
+                )
+                MoreInfoCard(
+                    heading = "AUDIO STATE",
+                    title = "Persistent presets and layered processing",
+                    body = "The selected preset identity is saved independently from the screen. OS ULTRA settings are stored separately and are designed to work together with the selected EQ."
+                )
+                MoreInfoCard(
+                    heading = "UI",
+                    title = "Four main destinations",
+                    body = "Home, Studio, Devices and More. The More menu contains Account, App Settings, Change Log, Help and About."
+                )
+            }
+
+            MorePage.HELP -> {
+                MoreInfoCard(
+                    heading = "INTERNAL PLAYER",
+                    title = "Keep playback running outside the app",
+                    body = "Start a supported track in Studio. You can then return to Home, open another app or lock the screen. The Android media playback notification provides system playback controls."
+                )
+                MoreInfoCard(
+                    heading = "PRESETS",
+                    title = "Select once; the active preset remains selected",
+                    body = "Changing Home/Studio pages should not reset the sound. Manual EQ edits turn the built-in preset selection into a custom sound state. Enabling OS ULTRA should not turn off the selected EQ."
+                )
+                MoreInfoCard(
+                    heading = "OS ULTRA",
+                    title = "Premium member sound space",
+                    body = "Available only with verified Premium membership. Current v1 is conservative stereo widening with a short side reflection; it is not Dolby Atmos, HRTF or discrete multichannel surround."
+                )
+                MoreInfoCard(
+                    heading = "COMPATIBILITY",
+                    title = "Know what is actually processed",
+                    body = "Current DSP is for supported PCM16 playback in Outer Sonic's Internal Player. Third-party app processing is device- and session-dependent and must be physically verified; it is not guaranteed by media-session detection."
+                )
+            }
+
+            MorePage.ABOUT -> {
+                SonicGlassPanel {
+                    SonicSectionCaption("OUTER SONIC")
+                    Text(
+                        "SIGNATURE AUDIO CONTROL",
+                        color = SonicColors.textPrimary,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "An Android-first equalizer focused on controlled bass, clear vocals, balanced detail and transparent processing status.",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                MoreInfoCard(
+                    heading = "PROJECT PRINCIPLE",
+                    title = "No unsupported claims",
+                    body = "No root, ADB or Shizuku is required. Device suggestions are not measured calibration. OS ULTRA v1 is not Dolby Atmos or HRTF. Premium access is not active until a real verified billing path is implemented."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreMenuItemCard(
+    title: String,
+    subtitle: String,
+    marker: String,
+    onClick: () -> Unit
+) {
+    StudioQuickLinkCard(
+        title = title,
+        subtitle = subtitle,
+        marker = marker,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun MoreInfoCard(
+    heading: String,
+    title: String,
+    body: String
+) {
+    SonicGlassPanel {
+        SonicSectionCaption(heading)
+        Text(
+            title,
+            color = SonicColors.textPrimary,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            body,
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
 private fun StudioQuickLinkCard(
     title: String,
     subtitle: String,
@@ -273,7 +611,7 @@ private fun StudioQuickLinkCard(
 ) {
     Card(
         modifier = modifier
-            .height(88.dp)
+            .height(94.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
@@ -293,7 +631,7 @@ private fun StudioQuickLinkCard(
                         )
                     )
                 )
-                .padding(horizontal = 12.dp, vertical = 11.dp),
+                .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -319,16 +657,16 @@ private fun StudioQuickLinkCard(
                 Text(
                     title,
                     color = SonicColors.textPrimary,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2,
+                    overflow = TextOverflow.Clip
                 )
                 Text(
                     subtitle,
                     color = SonicColors.textSecondary,
                     fontSize = 9.sp,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -384,61 +722,6 @@ private fun BrandHeader() {
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun DeviceSummaryCard(
-    availableOutputCount: Int,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(76.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = SonicColors.glassSurface.copy(alpha = 0.88f)
-        ),
-        border = BorderStroke(1.dp, SonicColors.glassBorder.copy(alpha = 0.62f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            SonicColors.deepBlue.copy(alpha = 0.42f),
-                            SonicColors.electricCyan.copy(alpha = 0.07f)
-                        )
-                    )
-                )
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    "DEVICE CENTER",
-                    color = SonicColors.electricCyan,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.4.sp
-                )
-                Text(
-                    "$availableOutputCount audio outputs reported",
-                    color = SonicColors.textPrimary,
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
-            Text(
-                "OPEN  ›",
-                color = SonicColors.turquoise,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -636,6 +919,13 @@ private fun OuterSonicBottomBar(
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(AppTab.DEVICES) }
             )
+            BottomBarItem(
+                label = "MORE",
+                selected = selectedTab == AppTab.MORE,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelect(AppTab.MORE) },
+                showMenuIcon = true
+            )
         }
     }
 }
@@ -645,22 +935,60 @@ private fun BottomBarItem(
     label: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    showMenuIcon: Boolean = false
 ) {
     Surface(
         modifier = modifier
-            .height(46.dp)
+            .height(54.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
         color = if (selected) SonicColors.electricCyan.copy(alpha = 0.13f) else SonicColors.surface
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                color = if (selected) SonicColors.electricCyan else SonicColors.textSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
+            if (showMenuIcon) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    HamburgerGlyph(
+                        color = if (selected) SonicColors.electricCyan else SonicColors.textSecondary
+                    )
+                    Text(
+                        text = label,
+                        color = if (selected) SonicColors.electricCyan else SonicColors.textSecondary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
+            } else {
+                Text(
+                    text = label,
+                    color = if (selected) SonicColors.electricCyan else SonicColors.textSecondary,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HamburgerGlyph(color: Color) {
+    Canvas(Modifier.size(width = 20.dp, height = 14.dp)) {
+        val stroke = 2.dp.toPx()
+        val inset = 1.dp.toPx()
+        for (line in 0..2) {
+            val y = size.height * (line + 0.5f) / 3f
+            drawLine(
+                color = color,
+                start = androidx.compose.ui.geometry.Offset(inset, y),
+                end = androidx.compose.ui.geometry.Offset(size.width - inset, y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
             )
         }
     }

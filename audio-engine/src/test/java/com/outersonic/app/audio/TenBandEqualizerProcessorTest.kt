@@ -1049,6 +1049,35 @@ class TenBandEqualizerProcessorTest {
         )
     }
 
+    @Test
+    fun verifiedPremiumEntitlementAppliesAvailableMemberPresetImmediately() {
+        val processor = TenBandEqualizerProcessor()
+
+        processor.applyPreset(
+            EqualizerPreset.REMIX_PULSE_PRO,
+            hasVerifiedPremiumEntitlement = true
+        )
+
+        assertEquals(EqualizerPreset.REMIX_PULSE_PRO.gainsDb, processor.snapshot().gainsDb)
+        assertTrue(processor.snapshot().enabled)
+        assertEquals(
+            EqualizerPreset.REMIX_PULSE_PRO.parametricFilters,
+            processor.snapshot().parametricFilters
+        )
+    }
+
+    @Test
+    fun premiumPresetWithoutVerifiedEntitlementIsRejected() {
+        val processor = TenBandEqualizerProcessor()
+        var rejected = false
+        try {
+            processor.applyPreset(EqualizerPreset.REMIX_PULSE_PRO)
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue("Premium preset must require verified entitlement", rejected)
+    }
+
     private fun assertParametricCut(filter: ParametricEqBand, toneFrequencyHz: Double) {
         val sampleRate = 48_000
         val frames = 9_600

@@ -181,9 +181,14 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         updateSettings(recalculateHeadroom = false) { it.copy(autoHeadroomEnabled = enabled) }
     }
 
-    fun applyPreset(preset: EqualizerPreset) {
-        require(preset.isSelectable) {
-            "Only available Free presets can be applied in this build."
+    fun applyPreset(
+        preset: EqualizerPreset,
+        hasVerifiedPremiumEntitlement: Boolean = false
+    ) {
+        val tierAllowed = preset.tier == PresetTier.FREE ||
+            (preset.tier == PresetTier.PREMIUM && hasVerifiedPremiumEntitlement)
+        require(preset.availability == PresetAvailability.AVAILABLE && tierAllowed) {
+            "This preset requires an available recipe and verified Premium entitlement."
         }
         updateSettings {
             Settings(

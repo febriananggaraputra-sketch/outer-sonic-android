@@ -38,7 +38,7 @@ class StudioSectionNavigationTest {
         listOf(
             StudioSection.SOUND,
             StudioSection.FREE,
-            StudioSection.PREMIUM,
+            StudioSection.OS_ULTRA,
             StudioSection.TOOLS,
             StudioSection.PLAYER
         ).forEach { section ->
@@ -48,6 +48,6 @@ class StudioSectionNavigationTest {
 
         composeRule.onNodeWithText("SOUND").assertIsNotSelected()
         composeRule.onNodeWithText("FREE").assertIsNotSelected()
-        composeRule.onNodeWithText("PREMIUM").assertIsNotSelected()
+        composeRule.onNodeWithText("OS ULTRA").assertIsNotSelected()
     }
 }
