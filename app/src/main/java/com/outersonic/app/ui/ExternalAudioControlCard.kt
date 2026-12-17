@@ -31,9 +31,7 @@ import com.outersonic.app.audio.EqualizerPreset
 import com.outersonic.app.audio.external.ExternalAudioAccess
 import com.outersonic.app.audio.external.ExternalAudioEffectService
 import com.outersonic.app.audio.external.ExternalAudioStatusHub
-import com.outersonic.app.audio.external.ExternalMediaDetectionState
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerState
-import com.outersonic.app.audio.external.summarizeExternalMediaDetection
 import com.outersonic.app.ui.theme.SonicColors
 import com.outersonic.app.ui.theme.SonicGlassPanel
 
@@ -42,7 +40,7 @@ fun ExternalAudioControlCard() {
     val context = LocalContext.current
     var status by remember { mutableStateOf(ExternalAudioStatusHub.current) }
     var accessHint by remember { mutableStateOf<String?>(null) }
-    var startGlobalAfterPermission by remember { mutableStateOf(false) }
+    var requestGlobalAfterPermission by remember { mutableStateOf(false) }
     var selectedPresetId by remember { mutableStateOf("balanced-daily") }
     var presetMenuExpanded by remember { mutableStateOf(false) }
     val freePresets = remember { EqualizerPreset.entries.filter { it.isSelectable } }
@@ -53,17 +51,7 @@ fun ExternalAudioControlCard() {
         R.string.external_audio_notification_permission_required
     )
 
-    fun refreshAccess() {
-        val listenerAccess = ExternalAudioAccess.hasNotificationListenerAccess(context)
-        val latest = ExternalAudioStatusHub.current
-        ExternalAudioStatusHub.setMediaListenerState(
-            accessGranted = listenerAccess,
-            connected = latest.mediaListenerConnected && listenerAccess
-        )
-        status = ExternalAudioStatusHub.current
-    }
-
-    fun startService(globalPresetId: String? = null) {
+    fun startGlobalOutput() {
         ExternalAudioEffectService.ensureNotificationChannel(context)
         if (!ExternalAudioAccess.areExternalAudioNotificationsEnabled(context)) {
             accessHint = enableAppNotificationsMessage
@@ -73,8 +61,7 @@ fun ExternalAudioControlCard() {
             return
         }
         runCatching {
-            if (globalPresetId == null) ExternalAudioEffectService.start(context)
-            else ExternalAudioEffectService.startGlobalOutputEqualizer(context, globalPresetId)
+            ExternalAudioEffectService.startGlobalOutputEqualizer(context, selectedPreset.id)
             accessHint = null
         }.onFailure {
             accessHint = serviceStartFailedMessage + " (" + it.javaClass.simpleName + ")"
@@ -84,114 +71,88 @@ fun ExternalAudioControlCard() {
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
-            if (startGlobalAfterPermission) startService(selectedPreset.id) else startService()
-        } else {
+        if (granted && requestGlobalAfterPermission) {
+            startGlobalOutput()
+        } else if (!granted) {
             accessHint = notificationPermissionRequiredMessage
         }
-        startGlobalAfterPermission = false
+        requestGlobalAfterPermission = false
     }
 
-    fun requestServiceStart(globalEq: Boolean) {
+    fun requestGlobalOutputStart() {
         if (Build.VERSION.SDK_INT >= 33 &&
             !ExternalAudioAccess.hasNotificationPermission(context)
         ) {
-            startGlobalAfterPermission = globalEq
+            requestGlobalAfterPermission = true
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            startService(if (globalEq) selectedPreset.id else null)
+            startGlobalOutput()
         }
     }
 
     DisposableEffect(context) {
         val observation = ExternalAudioStatusHub.observe { latest -> status = latest }
-        refreshAccess()
         onDispose { observation.close() }
     }
 
     val globalStatus = status.globalOutputEqualizer
     val globalStateLabel = when (globalStatus.state) {
         LegacyGlobalEqualizerState.NOT_ATTEMPTED -> "Not started"
-        LegacyGlobalEqualizerState.CONTROL_ACQUIRED -> "Control acquired · ${globalStatus.bandCount} native bands"
+        LegacyGlobalEqualizerState.CONTROL_ACQUIRED -> "Control acquired · signal path not verified"
         LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED -> "Control not acquired"
         LegacyGlobalEqualizerState.CONTROL_LOST -> "Control lost"
-        LegacyGlobalEqualizerState.BYPASSED -> "Bypassed · original EQ restored"
+        LegacyGlobalEqualizerState.BYPASSED -> "Bypassed"
         LegacyGlobalEqualizerState.UNSUPPORTED -> "Unsupported by this audio stack"
-        LegacyGlobalEqualizerState.ERROR -> "Error"
+        LegacyGlobalEqualizerState.ERROR -> "External EQ error"
         LegacyGlobalEqualizerState.CLOSED -> "Released"
     }
     val globalModeAvailable =
         globalStatus.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ||
             globalStatus.state == LegacyGlobalEqualizerState.BYPASSED
+    val statusLabel = when {
+        !status.serviceRunning -> "Nonaktif"
+        status.bypassed -> "Bypassed"
+        else -> "Aktif"
+    }
 
     SonicGlassPanel(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "EXTERNAL AUDIO CONTROL",
-            color = SonicColors.electricCyan,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp
-        )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Text(
-                text = if (status.serviceRunning) "SERVICE RUNNING" else "SERVICE STOPPED",
-                color = if (status.serviceRunning) SonicColors.turquoise else SonicColors.textSecondary,
-                fontWeight = FontWeight.Bold
+                "EXTERNAL AUDIO",
+                color = SonicColors.electricCyan,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp
             )
             Text(
-                text = if (status.bypassed) "BYPASSED" else "NOT VERIFIED",
-                color = SonicColors.textSecondary,
+                statusLabel,
+                color = if (status.serviceRunning && !status.bypassed) {
+                    SonicColors.success
+                } else {
+                    SonicColors.textSecondary
+                },
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
             )
         }
-
-        val mediaSummary = summarizeExternalMediaDetection(status)
-        val sourceText = when (mediaSummary.state) {
-            ExternalMediaDetectionState.ACCESS_REQUIRED ->
-                stringResource(R.string.external_audio_media_access_required)
-            ExternalMediaDetectionState.LISTENER_DISCONNECTED ->
-                stringResource(R.string.external_audio_media_listener_disconnected)
-            ExternalMediaDetectionState.SOURCE_AVAILABLE ->
-                "${mediaSummary.appLabel} · ${mediaSummary.playbackState.displayLabel}"
-            ExternalMediaDetectionState.SOURCE_LABEL_UNAVAILABLE ->
-                stringResource(R.string.external_audio_media_source_unavailable)
-            ExternalMediaDetectionState.INTERNAL_PLAYER_ONLY ->
-                stringResource(R.string.external_audio_internal_player_active)
-            ExternalMediaDetectionState.NO_ACTIVE_MEDIA_SESSION ->
-                stringResource(R.string.external_audio_no_active_media_session)
-        }
-        Text("Media app: " + sourceText, color = SonicColors.textPrimary)
-        Text("Legacy global output EQ: $globalStateLabel", color = SonicColors.textPrimary)
-        if (globalStatus.presetLabel != null) {
-            Text(
-                "Applied test preset: ${globalStatus.presetLabel} · relative curve offset: ${"%.1f".format(globalStatus.positiveGainOffsetDb)} dB",
-                color = SonicColors.textSecondary,
-                fontSize = 11.sp
-            )
-        }
-        Text("Output route: Not confirmed", color = SonicColors.textSecondary, fontSize = 12.sp)
-        Text("Signal path: Not verified", color = SonicColors.textSecondary, fontSize = 12.sp)
-        Text(globalStatus.message, color = SonicColors.textSecondary, fontSize = 11.sp)
-        Text(
-            stringResource(R.string.external_audio_global_eq_warning),
-            color = SonicColors.textSecondary,
-            fontSize = 11.sp
-        )
-        Text(
-            stringResource(R.string.external_audio_global_eq_unverified),
-            color = SonicColors.textSecondary,
-            fontSize = 11.sp
-        )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = { presetMenuExpanded = true },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Test preset: ${selectedPreset.label}")
+                Text(
+                    selectedPreset.label,
+                    maxLines = 1
+                )
             }
-            DropdownMenu(expanded = presetMenuExpanded, onDismissRequest = { presetMenuExpanded = false }) {
+            DropdownMenu(
+                expanded = presetMenuExpanded,
+                onDismissRequest = { presetMenuExpanded = false }
+            ) {
                 freePresets.forEach { preset ->
                     DropdownMenuItem(
                         text = { Text(preset.label) },
@@ -204,49 +165,6 @@ fun ExternalAudioControlCard() {
                         }
                     )
                 }
-            }
-        }
-
-        Button(
-            onClick = { requestServiceStart(globalEq = true) },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = SonicColors.electricCyan,
-                contentColor = SonicColors.background
-            )
-        ) {
-            Text(
-                if (globalModeAvailable) "Restart Experimental Global EQ"
-                else "Try Experimental Global Output EQ",
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        if (mediaSummary.state == ExternalMediaDetectionState.ACCESS_REQUIRED ||
-            mediaSummary.state == ExternalMediaDetectionState.LISTENER_DISCONNECTED
-        ) {
-            OutlinedButton(
-                onClick = {
-                    runCatching {
-                        context.startActivity(ExternalAudioAccess.notificationListenerSettingsIntent())
-                    }.onFailure {
-                        accessHint = "Android notification-listener settings could not be opened."
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    stringResource(
-                        if (mediaSummary.state == ExternalMediaDetectionState.ACCESS_REQUIRED) {
-                            R.string.external_audio_enable_media_detection
-                        } else {
-                            R.string.external_audio_open_media_access_settings
-                        }
-                    )
-                )
-            }
-            OutlinedButton(onClick = ::refreshAccess, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.external_audio_refresh_access_status))
             }
         }
 
@@ -270,35 +188,34 @@ fun ExternalAudioControlCard() {
                 }
                 OutlinedButton(
                     onClick = {
-                        ExternalAudioEffectService.sendAction(context, ExternalAudioEffectService.ACTION_STOP)
+                        ExternalAudioEffectService.sendAction(
+                            context,
+                            ExternalAudioEffectService.ACTION_STOP
+                        )
                     },
                     modifier = Modifier.weight(1f).height(46.dp)
                 ) {
                     Text("Turn Off")
                 }
             }
-            OutlinedButton(
-                onClick = {
-                    ExternalAudioEffectService.sendAction(context, ExternalAudioEffectService.ACTION_REFRESH)
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Restore notification controls")
-            }
         } else {
-            Text(
-                "The status notification appears after a user-started service is enabled and notification access is granted.",
-                color = SonicColors.textSecondary,
-                fontSize = 11.sp
-            )
-            OutlinedButton(
-                onClick = { requestServiceStart(globalEq = false) },
-                modifier = Modifier.fillMaxWidth()
+            Button(
+                onClick = ::requestGlobalOutputStart,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SonicColors.electricCyan,
+                    contentColor = SonicColors.background
+                )
             ) {
-                Text("Start status service only")
+                Text("Start Experimental Global EQ", fontWeight = FontWeight.Bold)
             }
         }
 
+        Text(
+            globalStateLabel,
+            color = SonicColors.textSecondary,
+            fontSize = 11.sp
+        )
         accessHint?.let { hint ->
             Text(text = hint, color = SonicColors.turquoise, fontSize = 11.sp)
         }

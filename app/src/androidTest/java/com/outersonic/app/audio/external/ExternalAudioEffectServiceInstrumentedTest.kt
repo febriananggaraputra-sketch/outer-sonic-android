@@ -17,7 +17,7 @@ import org.junit.Test
 
 class ExternalAudioEffectServiceInstrumentedTest {
     @Test
-    fun notificationActionsBypassResumeAndStopTheForegroundService() {
+    fun notificationShowsOnlyActiveOrBypassedWithBypassResumeAndTurnOffActions() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -32,8 +32,20 @@ class ExternalAudioEffectServiceInstrumentedTest {
 
             val manager = context.getSystemService(NotificationManager::class.java)
             assertNotNull(manager)
-            ExternalAudioStatusHub.setMediaListenerState(accessGranted = false, connected = false)
-            ExternalAudioStatusHub.setMediaSessions(emptyList(), context.packageName)
+
+            // Even when an external media session exists, the shade notification
+            // must not expose the application name or any track/source metadata.
+            ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
+            ExternalAudioStatusHub.setMediaSessions(
+                listOf(
+                    ExternalMediaSessionSnapshot(
+                        packageName = "com.spotify.music",
+                        appLabel = "Spotify",
+                        playbackState = ExternalMediaPlaybackState.PLAYING
+                    )
+                ),
+                context.packageName
+            )
             ExternalAudioEffectService.start(context)
 
             assertTrue(
@@ -45,79 +57,33 @@ class ExternalAudioEffectServiceInstrumentedTest {
                 awaitCondition(5_000) { currentNotification(manager) != null }
             )
 
-            assertTrue(
-                "Notification should explain that Notification Access is required",
-                awaitCondition(5_000) {
-                    currentNotification(manager)?.extras
-                        ?.getCharSequence(Notification.EXTRA_TEXT)
-                        ?.contains("enable Notification Access") == true
-                }
-            )
+            val active = currentNotification(manager)!!
+            assertEquals("Aktif", notificationText(active))
+            assertFalse(notificationText(active).contains("Spotify", ignoreCase = true))
+            assertEquals(2, active.actions.size)
+            assertEquals("Bypass", active.actions[0].title.toString())
+            assertEquals("Turn Off", active.actions[1].title.toString())
 
-            ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = false)
+            active.actions[0].actionIntent.send()
             assertTrue(
-                "Notification should distinguish an enabled permission from a disconnected listener",
+                "Bypass should change the notification state",
                 awaitCondition(5_000) {
-                    currentNotification(manager)?.extras
-                        ?.getCharSequence(Notification.EXTRA_TEXT)
-                        ?.contains("media listener is not connected") == true
-                }
-            )
-
-            ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
-            ExternalAudioStatusHub.setMediaSessions(emptyList(), context.packageName)
-            assertTrue(
-                "Notification should distinguish a connected listener with no active media session",
-                awaitCondition(5_000) {
-                    currentNotification(manager)?.extras
-                        ?.getCharSequence(Notification.EXTRA_TEXT)
-                        ?.contains("No active media session detected") == true
-                }
-            )
-
-            ExternalAudioStatusHub.setMediaSessions(
-                listOf(
-                    ExternalMediaSessionSnapshot(
-                        packageName = "com.spotify.music",
-                        appLabel = "Spotify",
-                        playbackState = ExternalMediaPlaybackState.PLAYING
-                    )
-                ),
-                context.packageName
-            )
-            assertTrue(
-                "Notification should refresh when the active media source changes",
-                awaitCondition(5_000) {
-                    currentNotification(manager)?.extras
-                        ?.getCharSequence(Notification.EXTRA_TEXT)
-                        ?.contains("Spotify · Playing") == true
-                }
-            )
-
-            val started = currentNotification(manager)!!
-            assertEquals(2, started.actions.size)
-            assertEquals("Bypass", started.actions[0].title.toString())
-            assertEquals("Turn Off", started.actions[1].title.toString())
-            assertTrue(
-                "External audio must remain unverified in this service-only slice",
-                started.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
-                    .contains("not verified", ignoreCase = true)
-            )
-
-            started.actions[0].actionIntent.send()
-            assertTrue(
-                "Bypass should update the foreground notification",
-                awaitCondition(5_000) {
-                    currentNotification(manager)?.actions?.firstOrNull()?.title?.toString() == "Resume"
+                    currentNotification(manager)?.let {
+                        notificationText(it) == "Bypassed" &&
+                            it.actions.firstOrNull()?.title?.toString() == "Resume"
+                    } == true
                 }
             )
             assertTrue(ExternalAudioStatusHub.current.bypassed)
 
             currentNotification(manager)!!.actions[0].actionIntent.send()
             assertTrue(
-                "Resume should restore the Bypass action",
+                "Resume should restore Aktif and the Bypass action",
                 awaitCondition(5_000) {
-                    currentNotification(manager)?.actions?.firstOrNull()?.title?.toString() == "Bypass"
+                    currentNotification(manager)?.let {
+                        notificationText(it) == "Aktif" &&
+                            it.actions.firstOrNull()?.title?.toString() == "Bypass"
+                    } == true
                 }
             )
             assertFalse(ExternalAudioStatusHub.current.bypassed)
@@ -144,6 +110,9 @@ class ExternalAudioEffectServiceInstrumentedTest {
             scenario.close()
         }
     }
+
+    private fun notificationText(notification: Notification): String =
+        notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
 
     private fun currentNotification(manager: NotificationManager?): Notification? {
         return manager?.activeNotifications

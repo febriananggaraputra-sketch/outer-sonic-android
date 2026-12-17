@@ -58,11 +58,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.outersonic.app.feature.player.InternalPlayerScreen
+import com.outersonic.app.feature.player.StudioSection
 import com.outersonic.app.ui.theme.SonicColors
 import com.outersonic.app.ui.theme.SonicAnimatedSpectrum
 import com.outersonic.app.ui.theme.SonicFuturisticBackdrop
 import com.outersonic.app.ui.theme.SonicGlassPanel
-import com.outersonic.app.ui.theme.SonicPulseIndicator
 import com.outersonic.app.ui.theme.SonicSectionCaption
 
 private enum class AppTab {
@@ -89,6 +89,7 @@ fun OuterSonicApp() {
     }
     var isRefreshingSystemEffectInventory by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(AppTab.HOME) }
+    var selectedStudioSection by remember { mutableStateOf(StudioSection.PLAYER) }
 
     fun refreshOutputs() {
         outputs = deviceReader.readAvailableOutputs()
@@ -135,7 +136,10 @@ fun OuterSonicApp() {
         when (selectedTab) {
             AppTab.HOME -> HomeScreen(
                 availableOutputCount = outputs.size,
-                onOpenPlayer = { selectedTab = AppTab.PLAYER },
+                onOpenStudio = { section ->
+                    selectedStudioSection = section
+                    selectedTab = AppTab.PLAYER
+                },
                 onOpenDevices = {
                     refreshOutputs()
                     refreshSystemEffectInventory()
@@ -149,6 +153,8 @@ fun OuterSonicApp() {
             AppTab.PLAYER -> InternalPlayerScreen(
                 outputs = outputs,
                 onRefreshOutputs = ::refreshOutputs,
+                selectedSection = selectedStudioSection,
+                onSelectedSectionChange = { selectedStudioSection = it },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -172,61 +178,67 @@ fun OuterSonicApp() {
 @Composable
 private fun HomeScreen(
     availableOutputCount: Int,
-    onOpenPlayer: () -> Unit,
+    onOpenStudio: (StudioSection) -> Unit,
     onOpenDevices: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         BrandHeader()
+        ExternalAudioControlCard()
 
-        SonicGlassPanel {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                SonicSectionCaption("ADVANCED AUDIO EXPERIENCE")
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SonicPulseIndicator()
-                    Text("INTERFACE ONLINE", color = SonicColors.turquoise, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Text(
-                text = "Your sound. Your signature.",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = SonicColors.textPrimary
+        SectionHeading("QUICK ACCESS")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StudioQuickLinkCard(
+                title = "Internal Player",
+                subtitle = "Audio · Video · Stream",
+                marker = "PLAY",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenStudio(StudioSection.PLAYER) }
             )
-            Text(
-                text = "A precision audio studio built around your listening setup.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = SonicColors.textSecondary
-            )
-            SonicAnimatedSpectrum(
-                modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
-                barCount = 28,
-                minHeight = 4,
-                maxHeight = 26
+            StudioQuickLinkCard(
+                title = "Equalizer",
+                subtitle = "Graphic EQ · PEQ",
+                marker = "EQ",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenStudio(StudioSection.SOUND) }
             )
         }
-
-        Button(
-            onClick = onOpenPlayer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = SonicColors.electricCyan,
-                contentColor = SonicColors.background
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StudioQuickLinkCard(
+                title = "Free Presets",
+                subtitle = "Ready sound profiles",
+                marker = "FREE",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenStudio(StudioSection.FREE) }
             )
-        ) {
-            Text("Open Sound Studio", fontWeight = FontWeight.Bold)
+            StudioQuickLinkCard(
+                title = "Premium",
+                subtitle = "Premium collection",
+                marker = "PRO",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenStudio(StudioSection.PREMIUM) }
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StudioQuickLinkCard(
+                title = "AI Pickup",
+                subtitle = "Device profile",
+                marker = "AI",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenStudio(StudioSection.TOOLS) }
+            )
+            StudioQuickLinkCard(
+                title = "OS ULTRA",
+                subtitle = "Stereo enhancement",
+                marker = "OS",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenStudio(StudioSection.TOOLS) }
+            )
         }
 
         DeviceSummaryCard(
@@ -234,36 +246,93 @@ private fun HomeScreen(
             onClick = onOpenDevices
         )
 
-        ExternalAudioControlCard()
+        SonicGlassPanel(modifier = Modifier.fillMaxWidth()) {
+            SonicSectionCaption("ABOUT OUTER SONIC")
+            Text(
+                "Balanced sound control, device-aware profiles, and stereo enhancement.",
+                color = SonicColors.textPrimary,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "DSP runs on supported PCM playback in the Internal Player. External output EQ remains experimental and device-dependent; its signal path is not yet verified.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
 
-        SectionHeading("PLATFORM STATUS")
-        FeatureStatusCard(
-            title = "Internal Player",
-            description = "Local audio/video playback and compatible direct HTTPS streams are available.",
-            status = "PLAYER STAGE"
-        )
-        FeatureStatusCard(
-            title = "Outer Sonic DSP",
-            description = "10-band EQ, Bass Booster, Vocal Enhancement, and Treble Enhancement are available in the Internal Player for supported PCM audio.",
-            status = "PLAYER DSP"
-        )
-        FeatureStatusCard(
-            title = "AI Pickup",
-            description = "On-device recommendations and saved sound profiles are available in the Internal Player.",
-            status = "PLAYER TOOL"
-        )
-
-        FeatureStatusCard(
-            title = "OS ULTRA",
-            description = "Outer Sonic's stereo spatial enhancement. Current v1 is limited to supported stereo PCM16 playback in the Internal Player.",
-            status = "SPATIAL V1"
-        )
-
-        Text(
-            text = "DSP processing currently applies to supported PCM playback inside Outer Sonic. It does not yet enhance audio from other apps system-wide.",
-            style = MaterialTheme.typography.labelSmall,
-            color = SonicColors.textSecondary
-        )
+@Composable
+private fun StudioQuickLinkCard(
+    title: String,
+    subtitle: String,
+    marker: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = modifier
+            .height(88.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = SonicColors.glassSurface.copy(alpha = 0.90f)
+        ),
+        border = BorderStroke(1.dp, SonicColors.glassBorder.copy(alpha = 0.66f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            SonicColors.electricCyan.copy(alpha = 0.10f),
+                            SonicColors.surfaceElevated.copy(alpha = 0.86f),
+                            SonicColors.deepBlue.copy(alpha = 0.12f)
+                        )
+                    )
+                )
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(42.dp),
+                shape = RoundedCornerShape(13.dp),
+                color = SonicColors.electricCyan.copy(alpha = 0.13f),
+                border = BorderStroke(1.dp, SonicColors.electricCyan.copy(alpha = 0.38f))
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        marker,
+                        color = SonicColors.electricCyan,
+                        fontSize = if (marker.length > 3) 8.sp else 11.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    title,
+                    color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    subtitle,
+                    color = SonicColors.textSecondary,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
@@ -328,54 +397,49 @@ private fun DeviceSummaryCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .height(76.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.84f))
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = SonicColors.glassSurface.copy(alpha = 0.88f)
+        ),
+        border = BorderStroke(1.dp, SonicColors.glassBorder.copy(alpha = 0.62f))
     ) {
-        Box(
+        Row(
             modifier = Modifier
+                .fillMaxSize()
                 .background(
-                    Brush.linearGradient(
+                    Brush.horizontalGradient(
                         listOf(
-                            SonicColors.electricCyan.copy(alpha = 0.11f),
-                            SonicColors.surfaceElevated,
-                            SonicColors.turquoise.copy(alpha = 0.08f)
+                            SonicColors.deepBlue.copy(alpha = 0.42f),
+                            SonicColors.electricCyan.copy(alpha = 0.07f)
                         )
                     )
                 )
-                .padding(20.dp)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    text = "DEVICE CENTER",
+                    "DEVICE CENTER",
                     color = SonicColors.electricCyan,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.6.sp
+                    letterSpacing = 1.4.sp
                 )
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = availableOutputCount.toString(),
-                        color = SonicColors.textPrimary,
-                        fontSize = 38.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "outputs reported by Android",
-                        modifier = Modifier.padding(bottom = 7.dp),
-                        color = SonicColors.textSecondary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
                 Text(
-                    text = "View available audio outputs",
-                    color = SonicColors.ice,
-                    style = MaterialTheme.typography.labelLarge
+                    "$availableOutputCount audio outputs reported",
+                    color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.labelMedium
                 )
             }
+            Text(
+                "OPEN  ›",
+                color = SonicColors.turquoise,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
