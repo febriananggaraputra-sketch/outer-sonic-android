@@ -331,7 +331,7 @@ private fun MoreScreen(
                     subtitle = if (membershipStatus.hasPremiumAccess) {
                         "Premium membership active · OS ULTRA unlocked"
                     } else {
-                        "Free account · membership status",
+                        "Free account · membership status"
                     },
                     marker = "ID",
                     onClick = { onNavigate(MorePage.ACCOUNT) }
