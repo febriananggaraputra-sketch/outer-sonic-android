@@ -89,7 +89,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
-import com.outersonic.app.BuildConfig
 import com.outersonic.app.audio.ActiveOutputRouteMatcher
 import com.outersonic.app.audio.DeviceAudioProfile
 import com.outersonic.app.audio.DeviceAudioProfileKey
@@ -106,6 +105,8 @@ import com.outersonic.app.audio.ParametricFilterType
 import com.outersonic.app.audio.PersonalAudioPreset
 import com.outersonic.app.audio.PersonalPresetSettings
 import com.outersonic.app.audio.PersonalPresetStore
+import com.outersonic.app.audio.PlaybackEqualizerSettingsStore
+import com.outersonic.app.account.PremiumMembershipStatus
 import com.outersonic.app.audio.PresetCategory
 import com.outersonic.app.audio.TenBandEqualizerProcessor
 import com.outersonic.app.device.OutputDevice
@@ -126,7 +127,7 @@ enum class StudioSection(val label: String) {
     PLAYER("PLAYER"),
     SOUND("SOUND"),
     FREE("FREE"),
-    PREMIUM("PREMIUM"),
+    OS_ULTRA("OS ULTRA"),
     TOOLS("TOOLS")
 }
 
@@ -137,11 +138,13 @@ fun InternalPlayerScreen(
     onRefreshOutputs: () -> Unit,
     selectedSection: StudioSection = StudioSection.PLAYER,
     onSelectedSectionChange: (StudioSection) -> Unit = {},
+    membershipStatus: PremiumMembershipStatus = PremiumMembershipStatus.FREE,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val profileStore = remember(context) { DeviceAudioProfileStore(context) }
     val personalPresetStore = remember(context) { PersonalPresetStore(context) }
+    val playbackSettingsStore = remember(context) { PlaybackEqualizerSettingsStore(context) }
     val sessionToken = remember(context) {
         SessionToken(context, ComponentName(context, OuterSonicPlaybackService::class.java))
     }
@@ -185,7 +188,9 @@ fun InternalPlayerScreen(
     var autoHeadroomEnabled by remember { mutableStateOf(true) }
     var effectivePreampDb by remember { mutableFloatStateOf(0f) }
     var limiterGainReductionDb by remember { mutableFloatStateOf(0f) }
-    var premiumPreviewTestModeEnabled by remember { mutableStateOf(false) }
+    var selectedPresetId by remember(playbackSettingsStore) {
+        mutableStateOf(playbackSettingsStore.loadSelectedPresetId())
+    }
     val workspaceScrollState = rememberScrollState()
 
     LaunchedEffect(selectedSection) {
@@ -348,34 +353,22 @@ fun InternalPlayerScreen(
         }
     }
 
+    fun setSelectedPresetId(presetId: String?) {
+        selectedPresetId = presetId
+        playbackSettingsStore.saveSelectedPresetId(presetId)
+    }
+
+    fun clearSelectedPresetId() = setSelectedPresetId(null)
+
     fun applyBuiltInPreset(preset: EqualizerPreset) {
         val processor = equalizerProcessor ?: return
-        if (!PremiumPreviewTestAccess.canApply(
-                preset = preset,
-                isDebugBuild = BuildConfig.DEBUG,
-                testModeEnabled = premiumPreviewTestModeEnabled
-            )
-        ) return
+        if (!PremiumAccessPolicy.canApply(preset, membershipStatus)) return
 
-        if (preset.isSelectable) {
-            processor.applyPreset(preset)
-        } else {
-            // Debug-only QA path: audition the full EQ candidate without changing
-            // the engine's production Premium entitlement guard.
-            val defaults = processor.snapshot()
-            processor.applySettingsSnapshot(
-                defaults.copy(
-                    enabled = true,
-                    gainsDb = preset.gainsDb,
-                    bassDb = 0f,
-                    trebleDb = 0f,
-                    vocalDb = 0f,
-                    preampDb = 0f,
-                    autoHeadroomEnabled = true,
-                    parametricFilters = preset.parametricFilters
-                )
-            )
-        }
+        processor.applyPreset(
+            preset = preset,
+            hasVerifiedPremiumEntitlement = membershipStatus.hasPremiumAccess
+        )
+        setSelectedPresetId(preset.id)
         processor.snapshot().let { settings ->
             equalizerEnabled = settings.enabled
             equalizerGainsDb = settings.gainsDb
@@ -650,6 +643,7 @@ fun InternalPlayerScreen(
                 OutlinedButton(
                     onClick = {
                         equalizerProcessor?.applyPreset(EqualizerPreset.FLAT_REFERENCE)
+                    setSelectedPresetId(EqualizerPreset.FLAT_REFERENCE.id)
                         equalizerProcessor?.snapshot()?.let { settings ->
                             equalizerEnabled = settings.enabled
                             equalizerGainsDb = settings.gainsDb
@@ -672,10 +666,12 @@ fun InternalPlayerScreen(
                 enabled = equalizerEnabled,
                 gainsDb = equalizerGainsDb,
                 onEnabledChange = { enabled ->
+                    clearSelectedPresetId()
                     equalizerProcessor?.setEnabled(enabled)
                     equalizerEnabled = enabled
                 },
                 onGainChange = { index, gain ->
+                    clearSelectedPresetId()
                     equalizerProcessor?.setBandGainDb(index, gain)
                     equalizerGainsDb = equalizerProcessor?.snapshot()?.gainsDb ?: equalizerGainsDb
                 }
@@ -686,6 +682,7 @@ fun InternalPlayerScreen(
                 masterEnabled = equalizerEnabled,
                 filters = parametricFilters,
                 onFilterChange = { index, filter ->
+                    clearSelectedPresetId()
                     equalizerProcessor?.setParametricFilter(index, filter)
                     parametricFilters = equalizerProcessor?.snapshot()?.parametricFilters ?: parametricFilters
                 }
@@ -699,10 +696,12 @@ fun InternalPlayerScreen(
                 effectivePreampDb = effectivePreampDb,
                 limiterGainReductionDb = limiterGainReductionDb,
                 onManualPreampChange = { value ->
+                    clearSelectedPresetId()
                     equalizerProcessor?.setPreampDb(value)
                     preampDb = equalizerProcessor?.snapshot()?.preampDb ?: preampDb
                 },
                 onAutoHeadroomChange = { enabled ->
+                    clearSelectedPresetId()
                     equalizerProcessor?.setAutoHeadroomEnabled(enabled)
                     autoHeadroomEnabled = equalizerProcessor?.snapshot()?.autoHeadroomEnabled ?: autoHeadroomEnabled
                 }
@@ -715,14 +714,17 @@ fun InternalPlayerScreen(
                 trebleDb = trebleDb,
                 vocalDb = vocalDb,
                 onBassChange = { value ->
+                    clearSelectedPresetId()
                     equalizerProcessor?.setBassDb(value)
                     bassDb = equalizerProcessor?.snapshot()?.bassDb ?: bassDb
                 },
                 onTrebleChange = { value ->
+                    clearSelectedPresetId()
                     equalizerProcessor?.setTrebleDb(value)
                     trebleDb = equalizerProcessor?.snapshot()?.trebleDb ?: trebleDb
                 },
                 onVocalChange = { value ->
+                    clearSelectedPresetId()
                     equalizerProcessor?.setVocalDb(value)
                     vocalDb = equalizerProcessor?.snapshot()?.vocalDb ?: vocalDb
                 }
@@ -735,7 +737,8 @@ fun InternalPlayerScreen(
                 PresetLibraryCard(
                     tier = PresetTier.FREE,
                     processorAvailable = equalizerProcessor != null,
-                    gainsDb = equalizerGainsDb,
+                    selectedPresetId = selectedPresetId,
+                    membershipStatus = membershipStatus,
                     onPresetSelected = ::applyBuiltInPreset
                 )
                 PersonalPresetLibraryCard(
@@ -749,6 +752,7 @@ fun InternalPlayerScreen(
                         showSavePersonalPresetDialog = true
                     },
                     onApply = { preset ->
+                        clearSelectedPresetId()
                         equalizerProcessor?.applySettingsSnapshot(preset.settings.toProcessorSettings())
                         equalizerProcessor?.snapshot()?.let { settings ->
                             equalizerEnabled = settings.enabled
@@ -790,17 +794,40 @@ fun InternalPlayerScreen(
                 )
             }
 
-            StudioSection.PREMIUM -> {
+            StudioSection.OS_ULTRA -> {
+                if (membershipStatus.hasPremiumAccess) {
+                    OsUltraCard(
+                        processorAvailable = virtualSurroundProcessor != null,
+                        isPlaying = isPlaying,
+                        enabled = surroundEnabled,
+                        intensityPercent = surroundIntensityPercent,
+                        hasReceivedPcmAudio = surroundHasReceivedPcmAudio,
+                        hasAppliedEffect = surroundHasAppliedEffect,
+                        supportsStereoPcm = surroundSupportsStereoPcm,
+                        onEnabledChange = { enabled ->
+                            // The spatial stage is independent. Enabling it must
+                            // never clear or bypass the selected EQ preset.
+                            virtualSurroundProcessor?.setEnabled(enabled)
+                            surroundEnabled = enabled
+                            surroundHasAppliedEffect = false
+                        },
+                        onIntensityChange = { value ->
+                            virtualSurroundProcessor?.setIntensityPercent(value)
+                            surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent
+                                ?: surroundIntensityPercent
+                            surroundHasAppliedEffect = false
+                        }
+                    )
+                } else {
+                    PremiumMembershipGateCard()
+                }
+
                 PresetLibraryCard(
                     tier = PresetTier.PREMIUM,
                     processorAvailable = equalizerProcessor != null,
-                    gainsDb = equalizerGainsDb,
-                    onPresetSelected = ::applyBuiltInPreset,
-                    premiumPreviewTestModeEnabled = premiumPreviewTestModeEnabled,
-                    onPremiumPreviewTestModeChanged = { premiumPreviewTestModeEnabled = it }
-                )
-                PremiumPreviewNoticeCard(
-                    debugTestModeEnabled = BuildConfig.DEBUG && premiumPreviewTestModeEnabled
+                    selectedPresetId = selectedPresetId,
+                    membershipStatus = membershipStatus,
+                    onPresetSelected = ::applyBuiltInPreset
                 )
             }
 
@@ -900,29 +927,6 @@ fun InternalPlayerScreen(
                     }
                 }
             )
-
-
-            OsUltraCard(
-                processorAvailable = virtualSurroundProcessor != null,
-                isPlaying = isPlaying,
-                enabled = surroundEnabled,
-                intensityPercent = surroundIntensityPercent,
-                hasReceivedPcmAudio = surroundHasReceivedPcmAudio,
-                hasAppliedEffect = surroundHasAppliedEffect,
-                supportsStereoPcm = surroundSupportsStereoPcm,
-                onEnabledChange = { enabled ->
-                    virtualSurroundProcessor?.setEnabled(enabled)
-                    surroundEnabled = enabled
-                    surroundHasAppliedEffect = false
-                },
-                onIntensityChange = { value ->
-                    virtualSurroundProcessor?.setIntensityPercent(value)
-                    surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent
-                        ?: surroundIntensityPercent
-                    surroundHasAppliedEffect = false
-                }
-            )
-
 
             }
         }
@@ -1364,6 +1368,30 @@ private fun AiPickupCard(
 }
 
 @Composable
+private fun PremiumMembershipGateCard() {
+    SonicGlassPanel {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SonicPulseIndicator(active = false)
+            SonicSectionCaption("OS ULTRA · MEMBER ACCESS")
+        }
+        Text(
+            "Unlock Outer Sonic's flagship sound space",
+            color = SonicColors.textPrimary,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            "OS ULTRA brings together Outer Sonic's advanced member presets and spatial tools. Access requires an active, verified Premium membership. Open MORE → ACCOUNT to see the current membership status.",
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
 private fun OsUltraCard(
     processorAvailable: Boolean,
     isPlaying: Boolean,
@@ -1535,63 +1563,37 @@ internal fun StudioSectionNavigation(
 private fun PresetLibraryCard(
     tier: PresetTier,
     processorAvailable: Boolean,
-    gainsDb: List<Float>,
-    onPresetSelected: (EqualizerPreset) -> Unit,
-    premiumPreviewTestModeEnabled: Boolean = false,
-    onPremiumPreviewTestModeChanged: (Boolean) -> Unit = {}
+    selectedPresetId: String?,
+    membershipStatus: PremiumMembershipStatus,
+    onPresetSelected: (EqualizerPreset) -> Unit
 ) {
     val canApplyPreset: (EqualizerPreset) -> Boolean = { preset ->
-        PremiumPreviewTestAccess.canApply(
-            preset = preset,
-            isDebugBuild = BuildConfig.DEBUG,
-            testModeEnabled = premiumPreviewTestModeEnabled
-        )
+        PremiumAccessPolicy.canApply(preset, membershipStatus)
     }
     val selectedPreset = EqualizerPreset.entries.firstOrNull {
-        it.tier == tier && canApplyPreset(it) && it.gainsDb == gainsDb
+        it.tier == tier && it.id == selectedPresetId && canApplyPreset(it)
     }
     val presets = EqualizerPreset.entries.filter { it.tier == tier }
     val isPremium = tier == PresetTier.PREMIUM
-    val debugTestModeActive = isPremium && BuildConfig.DEBUG && premiumPreviewTestModeEnabled
 
     SonicGlassPanel {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                SonicSectionCaption(if (isPremium) "PREMIUM SOUND COLLECTION" else "FREE SOUND COLLECTION")
-                Text(if (isPremium) "Advanced sound recipes" else "Ready-to-use sound profiles",
+                SonicSectionCaption(if (isPremium) "OS ULTRA · MEMBER COLLECTION" else "FREE SOUND COLLECTION")
+                Text(if (isPremium) "Outer Sonic flagship sound recipes" else "Ready-to-use sound profiles",
                     color = SonicColors.textPrimary, style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold)
-                Text("${presets.size} ${if (isPremium) "preview recipes" else "ready presets"}",
+                Text("${presets.size} ${if (isPremium) "OS ULTRA recipes" else "ready presets"}",
                     color = SonicColors.turquoise, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
             SonicAnimatedSpectrum(Modifier.size(width = 72.dp, height = 28.dp), barCount = 10, minHeight = 4, maxHeight = 24)
         }
-        if (isPremium && BuildConfig.DEBUG) {
-            OutlinedButton(
-                onClick = { onPremiumPreviewTestModeChanged(!premiumPreviewTestModeEnabled) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    if (premiumPreviewTestModeEnabled) "DISABLE PREMIUM QA TEST MODE"
-                    else "ENABLE PREMIUM QA TEST MODE"
-                )
-            }
-            Text(
-                if (premiumPreviewTestModeEnabled) {
-                    "Debug-only: available Premium EQ candidates can now be applied in the Internal Player. Planned OS ULTRA/spatial entries remain unavailable."
-                } else {
-                    "Debug-only test access is off by default. Enable it here to audition available Premium EQ candidates; this does not create a paid entitlement."
-                },
-                color = SonicColors.textSecondary,
-                style = MaterialTheme.typography.labelSmall
-            )
-        }
         PresetSection(
             title = when {
                 !isPremium -> "AVAILABLE · EVERYDAY LISTENING"
-                debugTestModeActive -> "DEBUG QA · AVAILABLE TEST RECIPES"
-                else -> "LOCKED · PREMIUM PREVIEW"
+                membershipStatus.hasPremiumAccess -> "MEMBERSHIP ACTIVE · SELECT TO APPLY"
+                else -> "LOCKED · VERIFIED MEMBERSHIP REQUIRED"
             },
             presets = presets,
             processorAvailable = processorAvailable,
@@ -1601,13 +1603,13 @@ private fun PresetLibraryCard(
         )
         Text(
             if (isPremium) {
-                if (debugTestModeActive) {
-                    "QA mode applies only existing 10-band EQ candidate vectors. No purchase, subscription, cloud entitlement, or measured acoustic calibration is included."
+                if (membershipStatus.hasPremiumAccess) {
+                    "Verified Premium membership is active. Available OS ULTRA recipes apply immediately when selected. Planned recipes remain unavailable until their required DSP modules are implemented and validated."
                 } else {
-                    "Premium recipes are preview-only in normal builds. Purchase, billing, and unlock are not active yet."
+                    "OS ULTRA recipes require an active, verified Premium membership. Account sign-in, Play Billing and purchase restoration are not available in this build; no QA switch or simulated subscription is used."
                 }
             } else {
-                "Free presets are ready to apply to supported PCM playback in Outer Sonic's Internal Player. Spotify and YouTube are not processed by this build."
+                "Free presets apply to supported PCM playback in Outer Sonic's Internal Player. Third-party apps are not claimed as processed."
             },
             color = SonicColors.textSecondary, style = MaterialTheme.typography.labelSmall
         )
@@ -1681,10 +1683,10 @@ private fun PresetTile(
     val canApply = processorAvailable && isApplicable
     val stateLabel = when {
         selected -> "SELECTED"
-        canApply && preset.tier == PresetTier.PREMIUM -> "DEBUG QA"
-        preset.tier == PresetTier.PREMIUM -> "PREMIUM · LOCKED"
         preset.availability == PresetAvailability.PLANNED -> "PLANNED"
         preset.availability == PresetAvailability.PERSONAL_ONLY -> "PERSONAL"
+        canApply && preset.tier == PresetTier.PREMIUM -> "OS ULTRA · MEMBER"
+        preset.tier == PresetTier.PREMIUM -> "OS ULTRA · LOCKED"
         else -> "FREE"
     }
     Card(
