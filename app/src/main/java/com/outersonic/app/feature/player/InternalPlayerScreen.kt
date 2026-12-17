@@ -854,6 +854,7 @@ fun InternalPlayerScreen(
                     val profile = deviceRecommendation
                     val processor = equalizerProcessor
                     if (output != null && profile != null && processor != null) {
+                        clearSelectedPresetId()
                         processor.applyDeviceProfile(profile)
                         virtualSurroundProcessor?.applyDeviceProfile(profile)
                         profileStore.save(output, profile)
@@ -880,6 +881,7 @@ fun InternalPlayerScreen(
                     val profile = savedDeviceProfile
                     val processor = equalizerProcessor
                     if (profile != null && processor != null) {
+                        clearSelectedPresetId()
                         processor.applyDeviceProfile(profile)
                         virtualSurroundProcessor?.applyDeviceProfile(profile)
                         processor.snapshot().let { settings ->
@@ -1615,29 +1617,6 @@ private fun PresetLibraryCard(
         )
         Text("Original candidate EQ recipes; not measured headphone correction or acoustic calibration.",
             color = SonicColors.textSecondary.copy(alpha = 0.82f), style = MaterialTheme.typography.labelSmall)
-    }
-}
-
-@Composable
-private fun PremiumPreviewNoticeCard(debugTestModeEnabled: Boolean) {
-    SonicGlassPanel {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SonicPulseIndicator(active = debugTestModeEnabled)
-            SonicSectionCaption(if (debugTestModeEnabled) "PREMIUM QA ACCESS" else "PREMIUM ACCESS")
-        }
-        Text("The Premium collection is being prepared.", color = SonicColors.textPrimary,
-            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text(
-            when {
-                debugTestModeEnabled ->
-                    "Debug QA access is active for available EQ preview recipes only. Planned spatial/OS ULTRA entries stay locked. No purchase or subscription is created."
-                BuildConfig.DEBUG ->
-                    "This Debug build includes an optional QA switch above for available EQ preview recipes. It is off by default and is not a paid entitlement."
-                else ->
-                    "Premium recipes remain locked previews. Subscription, purchase verification, and restore-purchase will be added with the Premium service."
-            },
-            color = SonicColors.textSecondary, style = MaterialTheme.typography.bodySmall
-        )
     }
 }
 
