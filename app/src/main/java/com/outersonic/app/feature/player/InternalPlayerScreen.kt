@@ -89,6 +89,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
+import com.outersonic.app.BuildConfig
 import com.outersonic.app.audio.ActiveOutputRouteMatcher
 import com.outersonic.app.audio.DeviceAudioProfile
 import com.outersonic.app.audio.DeviceAudioProfileKey
@@ -145,6 +146,13 @@ fun InternalPlayerScreen(
     val profileStore = remember(context) { DeviceAudioProfileStore(context) }
     val personalPresetStore = remember(context) { PersonalPresetStore(context) }
     val playbackSettingsStore = remember(context) { PlaybackEqualizerSettingsStore(context) }
+    // Debug builds automatically open all currently implemented OS ULTRA features.
+    // Release builds fall back to verified Owner / Owner Team / Premium entitlements.
+    val isDevelopmentBuild = BuildConfig.DEBUG
+    val canAccessOsUltra = PremiumAccessPolicy.canAccessWorkspace(
+        membership = membershipStatus,
+        isDevelopmentBuild = isDevelopmentBuild
+    )
     val sessionToken = remember(context) {
         SessionToken(context, ComponentName(context, OuterSonicPlaybackService::class.java))
     }
@@ -362,11 +370,11 @@ fun InternalPlayerScreen(
 
     fun applyBuiltInPreset(preset: EqualizerPreset) {
         val processor = equalizerProcessor ?: return
-        if (!PremiumAccessPolicy.canApply(preset, membershipStatus)) return
+        if (!PremiumAccessPolicy.canApply(preset, membershipStatus, isDevelopmentBuild)) return
 
         processor.applyPreset(
             preset = preset,
-            hasVerifiedOsUltraAccess = membershipStatus.canAccessOsUltra
+            hasOsUltraAccess = canAccessOsUltra
         )
         setSelectedPresetId(preset.id)
         processor.snapshot().let { settings ->
@@ -739,6 +747,7 @@ fun InternalPlayerScreen(
                     processorAvailable = equalizerProcessor != null,
                     selectedPresetId = selectedPresetId,
                     membershipStatus = membershipStatus,
+                    isDevelopmentBuild = isDevelopmentBuild,
                     onPresetSelected = ::applyBuiltInPreset
                 )
                 PersonalPresetLibraryCard(
@@ -795,7 +804,10 @@ fun InternalPlayerScreen(
             }
 
             StudioSection.OS_ULTRA -> {
-                if (membershipStatus.canAccessOsUltra) {
+                if (isDevelopmentBuild) {
+                    OsUltraDevelopmentNotice()
+                }
+                if (canAccessOsUltra) {
                     OsUltraCard(
                         processorAvailable = virtualSurroundProcessor != null,
                         isPlaying = isPlaying,
@@ -827,6 +839,7 @@ fun InternalPlayerScreen(
                     processorAvailable = equalizerProcessor != null,
                     selectedPresetId = selectedPresetId,
                     membershipStatus = membershipStatus,
+                    isDevelopmentBuild = isDevelopmentBuild,
                     onPresetSelected = ::applyBuiltInPreset
                 )
             }
@@ -1398,6 +1411,29 @@ private fun PremiumMembershipGateCard(isOwnerTeamMember: Boolean) {
 }
 
 @Composable
+private fun OsUltraDevelopmentNotice() {
+    SonicGlassPanel {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SonicPulseIndicator(active = true)
+            SonicSectionCaption("DEVELOPMENT ACCESS · AUTOMATICALLY OPEN")
+        }
+        Text(
+            "OS ULTRA is temporarily open in this development build so the Owner and engineering team can test every currently implemented feature without Premium Billing or team invitations.",
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            "This automatic access is available only in Debug/development builds. Release/final builds enforce the account rules: primary Owner, explicitly authorized Owner Team members, or verified Premium subscribers. Planned features remain unavailable until implemented.",
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.labelSmall
+        )
+    }
+}
+
+@Composable
 private fun OsUltraCard(
     processorAvailable: Boolean,
     isPlaying: Boolean,
@@ -1571,10 +1607,11 @@ private fun PresetLibraryCard(
     processorAvailable: Boolean,
     selectedPresetId: String?,
     membershipStatus: PremiumMembershipStatus,
+    isDevelopmentBuild: Boolean,
     onPresetSelected: (EqualizerPreset) -> Unit
 ) {
     val canApplyPreset: (EqualizerPreset) -> Boolean = { preset ->
-        PremiumAccessPolicy.canApply(preset, membershipStatus)
+        PremiumAccessPolicy.canApply(preset, membershipStatus, isDevelopmentBuild)
     }
     val selectedPreset = EqualizerPreset.entries.firstOrNull {
         it.tier == tier && it.id == selectedPresetId && canApplyPreset(it)
@@ -1598,6 +1635,7 @@ private fun PresetLibraryCard(
         PresetSection(
             title = when {
                 !isPremium -> "AVAILABLE · EVERYDAY LISTENING"
+                isDevelopmentBuild -> "DEVELOPMENT BUILD · OPEN FOR QA"
                 membershipStatus.hasOwnerTeamPermission(com.outersonic.app.account.OwnerTeamPermission.ACCESS_OS_ULTRA) && !membershipStatus.hasPremiumAccess -> "OWNER TEAM ACCESS · SELECT TO APPLY"
                 membershipStatus.hasPremiumAccess -> "MEMBERSHIP ACTIVE · SELECT TO APPLY"
                 else -> "LOCKED · VERIFIED MEMBERSHIP REQUIRED"
@@ -1610,12 +1648,14 @@ private fun PresetLibraryCard(
         )
         Text(
             if (isPremium) {
-                if (membershipStatus.hasOwnerTeamPermission(com.outersonic.app.account.OwnerTeamPermission.ACCESS_OS_ULTRA) && !membershipStatus.hasPremiumAccess) {
+                if (isDevelopmentBuild) {
+                    "Development build: currently implemented OS ULTRA controls and available Premium candidate presets are open automatically for engineering and listening QA. This bypass is compiled out of Release builds. Recipes still marked Planned remain unavailable."
+                } else if (membershipStatus.hasOwnerTeamPermission(com.outersonic.app.account.OwnerTeamPermission.ACCESS_OS_ULTRA) && !membershipStatus.hasPremiumAccess) {
                     "Your Owner granted OS ULTRA workspace access. Only the permissions assigned to your team account are available. Planned recipes remain unavailable."
                 } else if (membershipStatus.hasPremiumAccess) {
                     "Verified Premium membership is active. Available OS ULTRA recipes apply immediately when selected. Planned recipes remain unavailable until their required DSP modules are implemented and validated."
                 } else {
-                    "OS ULTRA recipes require an active, verified Premium membership. Account sign-in, Play Billing and purchase restoration are not available in this build; no QA switch or simulated subscription is used."
+                    "OS ULTRA recipes require an active, verified Premium membership or an explicitly granted Owner Team permission. Account sign-in, Play Billing and purchase restoration are not available in this build."
                 }
             } else {
                 "Free presets apply to supported PCM playback in Outer Sonic's Internal Player. Third-party apps are not claimed as processed."
