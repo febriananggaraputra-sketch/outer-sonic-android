@@ -393,16 +393,25 @@ class TenBandEqualizerProcessorTest {
         assertTrue("Expected the 125 Hz band boost to raise RMS", outputRms > inputRms * 1.6)
     }
     @Test
-    fun builtInPresetLibraryContainsFourteenFreeAndFourteenPremiumRecipes() {
-        assertEquals(28, EqualizerPreset.entries.size)
-        assertEquals(14, EqualizerPreset.entries.count { it.tier == PresetTier.FREE })
-        assertEquals(14, EqualizerPreset.entries.count { it.tier == PresetTier.PREMIUM })
+    fun builtInPresetLibraryContainsFifteenFreeAndFifteenPremiumRecipes() {
+        assertEquals(30, EqualizerPreset.entries.size)
+        assertEquals(15, EqualizerPreset.entries.count { it.tier == PresetTier.FREE })
+        assertEquals(15, EqualizerPreset.entries.count { it.tier == PresetTier.PREMIUM })
         assertEquals(EqualizerPreset.entries.size, EqualizerPreset.entries.map { it.id }.distinct().size)
         assertEquals(EqualizerPreset.entries.size, EqualizerPreset.entries.map { it.label }.distinct().size)
         assertEquals(PresetCategory.HIP_HOP, EqualizerPreset.HIP_HOP_GROOVE.category)
         assertEquals(PresetCategory.HIP_HOP, EqualizerPreset.HIP_HOP_STUDIO_PRO.category)
         assertEquals(PresetCategory.KARAOKE, EqualizerPreset.KARAOKE_CLEAN.category)
         assertEquals(PresetCategory.KARAOKE, EqualizerPreset.KARAOKE_STUDIO_PRO.category)
+        assertEquals(PresetCategory.REMIX, EqualizerPreset.REMIX_PULSE.category)
+        assertEquals(PresetCategory.REMIX, EqualizerPreset.REMIX_PULSE_PRO.category)
+        assertTrue(EqualizerPreset.REMIX_PULSE.isSelectable)
+        assertTrue(!EqualizerPreset.REMIX_PULSE_PRO.isSelectable)
+        assertEquals(PresetAvailability.AVAILABLE, EqualizerPreset.REMIX_PULSE_PRO.availability)
+        assertTrue(EqualizerPreset.REMIX_PULSE.parametricFilters.none { it.enabled })
+        assertEquals(TenBandEqualizerProcessor.PARAMETRIC_BAND_COUNT, EqualizerPreset.REMIX_PULSE_PRO.parametricFilters.size)
+        assertTrue(EqualizerPreset.REMIX_PULSE_PRO.parametricFilters.all { it.enabled })
+        assertTrue(EqualizerPreset.REMIX_PULSE.description.contains("Lampung-style remix"))
         assertTrue(EqualizerPreset.KARAOKE_CLEAN.isSelectable)
         assertTrue(!EqualizerPreset.KARAOKE_STUDIO_PRO.isSelectable)
         assertEquals(PresetAvailability.AVAILABLE, EqualizerPreset.KARAOKE_STUDIO_PRO.availability)
@@ -502,6 +511,55 @@ class TenBandEqualizerProcessorTest {
             assertTrue(gains[0] > 0f && gains[1] > 0f && gains[2] > 0f)
             assertTrue(gains[3] < 0f && gains[4] < 0f)
             assertTrue(gains[6] > 0f && gains[7] > 0f)
+            assertTrue(gains[8] <= 1f && gains[9] <= 0.5f)
+        }
+    }
+
+    @Test
+    fun applyingFreeRemixPulseLoadsItsCurveAndKeepsAutomaticHeadroomEnabled() {
+        val processor = TenBandEqualizerProcessor()
+        processor.applyPreset(EqualizerPreset.REMIX_PULSE)
+
+        val settings = processor.snapshot()
+        assertTrue(settings.enabled)
+        assertTrue(settings.autoHeadroomEnabled)
+        assertEquals(EqualizerPreset.REMIX_PULSE.gainsDb, settings.gainsDb)
+        assertTrue(settings.parametricFilters.none { it.enabled })
+    }
+
+    @Test
+    fun applyingRemixPulseProCandidatePreservesFiveBandPeqAndAutomaticHeadroom() {
+        val preset = EqualizerPreset.REMIX_PULSE_PRO
+        val processor = TenBandEqualizerProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.applySettingsSnapshot(
+            TenBandEqualizerProcessor.Settings(
+                enabled = true,
+                gainsDb = preset.gainsDb,
+                autoHeadroomEnabled = true,
+                parametricFilters = preset.parametricFilters
+            )
+        )
+
+        val settings = processor.snapshot()
+        assertEquals(preset.gainsDb, settings.gainsDb)
+        assertEquals(preset.parametricFilters, settings.parametricFilters)
+        assertTrue(settings.autoHeadroomEnabled)
+        assertTrue("Remix Premium response must have finite headroom", processor.autoHeadroomDb.isFinite())
+        assertTrue("Remix Premium boosts must reserve headroom", processor.autoHeadroomDb < 0f)
+    }
+
+    @Test
+    fun remixCurvesBalanceKickWeightLowMidControlAndClearLeadsWithoutSharpTreble() {
+        listOf(
+            EqualizerPreset.REMIX_PULSE,
+            EqualizerPreset.REMIX_PULSE_PRO
+        ).forEach { preset ->
+            val gains = preset.gainsDb
+            assertTrue(gains[0] > 0f && gains[1] >= 2.5f && gains[2] > 0f)
+            assertTrue(gains[3] < 0f && gains[4] < 0f)
+            assertTrue(gains[6] >= 1f && gains[7] >= 1f)
             assertTrue(gains[8] <= 1f && gains[9] <= 0.5f)
         }
     }
