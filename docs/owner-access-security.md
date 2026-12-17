@@ -36,3 +36,11 @@ The app-facing `PremiumMembershipStatus` now models:
 Owner access requires all three account/claim conditions. Owner access bypasses the Premium purchase requirement, while regular Premium access still requires an active verified purchase. The production app currently supplies the safe `FREE` snapshot because sign-in, backend claim verification, Play Billing, and purchase restoration are not implemented yet.
 
 No fake sign-in, local Owner toggle, or simulated purchase should be added as a substitute for the real identity and entitlement providers.
+
+## Owner Team
+
+The primary Owner may invite multiple special Owner Team members. Team members receive a separate server-issued `outer_sonic_owner_team_member` claim plus only the scoped permissions assigned to them. Team membership is not Owner and is not automatically Premium.
+
+Only the primary Owner may invite, update, suspend, or revoke team members. Team members cannot manage membership, change the primary Owner, issue Owner claims, or change billing. The Owner Team model, role templates, and required backend trust boundary are documented in [owner-team-access.md](owner-team-access.md).
+
+The Owner Team directory and invitation UI remain unavailable until the trusted account/access backend is connected. No local client-side list or email comparison may grant team access.
