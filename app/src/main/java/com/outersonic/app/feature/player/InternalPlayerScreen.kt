@@ -819,7 +819,7 @@ fun InternalPlayerScreen(
                         }
                     )
                 } else {
-                    PremiumMembershipGateCard()
+                    PremiumMembershipGateCard(isOwnerTeamMember = membershipStatus.hasOwnerTeamAccess)
                 }
 
                 PresetLibraryCard(
@@ -1370,7 +1370,7 @@ private fun AiPickupCard(
 }
 
 @Composable
-private fun PremiumMembershipGateCard() {
+private fun PremiumMembershipGateCard(isOwnerTeamMember: Boolean) {
     SonicGlassPanel {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1386,7 +1386,11 @@ private fun PremiumMembershipGateCard() {
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            "OS ULTRA brings together Outer Sonic's advanced member presets and spatial tools. Access requires an active, verified Premium membership. Open MORE → ACCOUNT to see the current membership status.",
+            if (isOwnerTeamMember) {
+                "Your team account does not currently have the OS ULTRA permission. Ask the primary Owner to grant ACCESS OS ULTRA. Team membership alone does not unlock this workspace."
+            } else {
+                "OS ULTRA brings together Outer Sonic's advanced member presets and spatial tools. Access requires an active, verified Premium membership or an explicit OS ULTRA permission granted by the primary Owner to a special team member. Open MORE → ACCOUNT to see your current status."
+            },
             color = SonicColors.textSecondary,
             style = MaterialTheme.typography.bodySmall
         )
