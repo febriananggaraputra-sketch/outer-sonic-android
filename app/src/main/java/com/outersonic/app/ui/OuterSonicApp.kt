@@ -288,6 +288,261 @@ private fun HomeScreen(
 }
 
 @Composable
+private fun MoreScreen(
+    page: MorePage,
+    membershipStatus: PremiumMembershipStatus,
+    onNavigate: (MorePage) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pageTitle = when (page) {
+        MorePage.MENU -> "MORE"
+        MorePage.ACCOUNT -> "ACCOUNT & MEMBERSHIP"
+        MorePage.SETTINGS -> "APP SETTINGS"
+        MorePage.CHANGELOG -> "CHANGE LOG"
+        MorePage.HELP -> "HELP & SUPPORT"
+        MorePage.ABOUT -> "ABOUT OUTER SONIC"
+    }
+
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        BrandHeader()
+        if (page != MorePage.MENU) {
+            Text(
+                "‹  MORE",
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onNavigate(MorePage.MENU) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                color = SonicColors.electricCyan,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp
+            )
+        }
+        SectionHeading(pageTitle)
+
+        when (page) {
+            MorePage.MENU -> {
+                MoreMenuItemCard(
+                    title = "Account & Membership",
+                    subtitle = if (membershipStatus.hasPremiumAccess) {
+                        "Premium membership active · OS ULTRA unlocked"
+                    } else {
+                        "Free account · membership status",
+                    },
+                    marker = "ID",
+                    onClick = { onNavigate(MorePage.ACCOUNT) }
+                )
+                MoreMenuItemCard(
+                    title = "App Settings",
+                    subtitle = "Playback, audio behavior, appearance and device scope",
+                    marker = "SET",
+                    onClick = { onNavigate(MorePage.SETTINGS) }
+                )
+                MoreMenuItemCard(
+                    title = "Change Log",
+                    subtitle = "Latest development changes and version",
+                    marker = "LOG",
+                    onClick = { onNavigate(MorePage.CHANGELOG) }
+                )
+                MoreMenuItemCard(
+                    title = "Help & Support",
+                    subtitle = "Playback, presets, OS ULTRA and compatibility",
+                    marker = "?",
+                    onClick = { onNavigate(MorePage.HELP) }
+                )
+                MoreMenuItemCard(
+                    title = "About Outer Sonic",
+                    subtitle = "App identity, audio scope and project status",
+                    marker = "OS",
+                    onClick = { onNavigate(MorePage.ABOUT) }
+                )
+            }
+
+            MorePage.ACCOUNT -> {
+                SonicGlassPanel {
+                    SonicSectionCaption("CURRENT MEMBERSHIP")
+                    Text(
+                        if (membershipStatus.hasPremiumAccess) "PREMIUM ACTIVE" else "FREE MEMBERSHIP",
+                        color = if (membershipStatus.hasPremiumAccess) {
+                            SonicColors.turquoise
+                        } else {
+                            SonicColors.electricCyan
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (membershipStatus.hasPremiumAccess) {
+                            "Your active Premium purchase has been verified. Available OS ULTRA presets and spatial controls are unlocked."
+                        } else {
+                            "No verified Premium entitlement is connected to this build. Your current access is Free."
+                        },
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                SonicGlassPanel {
+                    SonicSectionCaption("PREMIUM MEMBERSHIP")
+                    Text(
+                        "Premium is an account membership, not a separate sound workspace. An active, verified subscription unlocks OS ULTRA.",
+                        color = SonicColors.textPrimary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Account sign-in, Google Play Billing, purchase verification and restore-purchase have not been implemented yet. No purchase can be made or verified in this build. When Billing is connected, available member presets will apply immediately when selected—without a QA test switch.",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            MorePage.SETTINGS -> {
+                MoreInfoCard(
+                    heading = "BACKGROUND PLAYBACK",
+                    title = "Automatic while Internal Player is playing",
+                    body = "MediaSessionService keeps eligible Internal Player playback running when Outer Sonic is minimized or the screen is locked. Android and device battery policies may still affect long-running playback."
+                )
+                MoreInfoCard(
+                    heading = "AUDIO PROCESSING",
+                    title = "Internal Player · supported PCM16",
+                    body = "Graphic EQ, PEQ, tone controls and OS ULTRA v1 are applied inside Outer Sonic's Internal Player when the audio format is supported. This setting does not enable universal Spotify, YouTube or system-wide DSP."
+                )
+                MoreInfoCard(
+                    heading = "OUTPUT ROUTING",
+                    title = "Android-managed output",
+                    body = "Speaker, Bluetooth and USB output availability depends on Android, the device firmware, audio format and active route. Device Center reports available outputs separately from the route actually used by playback."
+                )
+                MoreInfoCard(
+                    heading = "APPEARANCE",
+                    title = "Outer Sonic dark interface",
+                    body = "The current interface uses the graphite, deep-blue and electric-cyan Outer Sonic visual identity. Additional appearance options are not yet available."
+                )
+            }
+
+            MorePage.CHANGELOG -> {
+                SonicGlassPanel {
+                    SonicSectionCaption("CURRENT DEVELOPMENT BUILD")
+                    Text(
+                        BuildConfig.VERSION_NAME,
+                        color = SonicColors.electricCyan,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Development build · not a production release",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                MoreInfoCard(
+                    heading = "LATEST WORK",
+                    title = "OS ULTRA and membership navigation",
+                    body = "Move Premium from the Studio preset tabs into Account & Membership. OS ULTRA is now the flagship member workspace for spatial controls and available Premium recipes."
+                )
+                MoreInfoCard(
+                    heading = "AUDIO STATE",
+                    title = "Persistent presets and layered processing",
+                    body = "The selected preset identity is saved independently from the screen. OS ULTRA settings are stored separately and are designed to work together with the selected EQ."
+                )
+                MoreInfoCard(
+                    heading = "UI",
+                    title = "Four main destinations",
+                    body = "Home, Studio, Devices and More. The More menu contains Account, App Settings, Change Log, Help and About."
+                )
+            }
+
+            MorePage.HELP -> {
+                MoreInfoCard(
+                    heading = "INTERNAL PLAYER",
+                    title = "Keep playback running outside the app",
+                    body = "Start a supported track in Studio. You can then return to Home, open another app or lock the screen. The Android media playback notification provides system playback controls."
+                )
+                MoreInfoCard(
+                    heading = "PRESETS",
+                    title = "Select once; the active preset remains selected",
+                    body = "Changing Home/Studio pages should not reset the sound. Manual EQ edits turn the built-in preset selection into a custom sound state. Enabling OS ULTRA should not turn off the selected EQ."
+                )
+                MoreInfoCard(
+                    heading = "OS ULTRA",
+                    title = "Premium member sound space",
+                    body = "Available only with verified Premium membership. Current v1 is conservative stereo widening with a short side reflection; it is not Dolby Atmos, HRTF or discrete multichannel surround."
+                )
+                MoreInfoCard(
+                    heading = "COMPATIBILITY",
+                    title = "Know what is actually processed",
+                    body = "Current DSP is for supported PCM16 playback in Outer Sonic's Internal Player. Third-party app processing is device- and session-dependent and must be physically verified; it is not guaranteed by media-session detection."
+                )
+            }
+
+            MorePage.ABOUT -> {
+                SonicGlassPanel {
+                    SonicSectionCaption("OUTER SONIC")
+                    Text(
+                        "SIGNATURE AUDIO CONTROL",
+                        color = SonicColors.textPrimary,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "An Android-first equalizer focused on controlled bass, clear vocals, balanced detail and transparent processing status.",
+                        color = SonicColors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                MoreInfoCard(
+                    heading = "PROJECT PRINCIPLE",
+                    title = "No unsupported claims",
+                    body = "No root, ADB or Shizuku is required. Device suggestions are not measured calibration. OS ULTRA v1 is not Dolby Atmos or HRTF. Premium access is not active until a real verified billing path is implemented."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreMenuItemCard(
+    title: String,
+    subtitle: String,
+    marker: String,
+    onClick: () -> Unit
+) {
+    StudioQuickLinkCard(
+        title = title,
+        subtitle = subtitle,
+        marker = marker,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun MoreInfoCard(
+    heading: String,
+    title: String,
+    body: String
+) {
+    SonicGlassPanel {
+        SonicSectionCaption(heading)
+        Text(
+            title,
+            color = SonicColors.textPrimary,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            body,
+            color = SonicColors.textSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
 private fun StudioQuickLinkCard(
     title: String,
     subtitle: String,
