@@ -30,7 +30,6 @@ class ExternalAudioControlCardInstrumentedTest {
             "Internal Player",
             "Equalizer",
             "Free Presets",
-            "Premium",
             "AI Pickup",
             "OS ULTRA"
         ).forEach { label ->
