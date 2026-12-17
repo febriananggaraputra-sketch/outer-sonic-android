@@ -374,7 +374,7 @@ fun InternalPlayerScreen(
 
         processor.applyPreset(
             preset = preset,
-            hasVerifiedOsUltraAccess = canAccessOsUltra
+            hasOsUltraAccess = canAccessOsUltra
         )
         setSelectedPresetId(preset.id)
         processor.snapshot().let { settings ->
