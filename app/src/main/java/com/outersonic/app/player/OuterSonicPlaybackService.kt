@@ -22,6 +22,7 @@ import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.outersonic.app.audio.OuterSonicAudioEngine
+import com.outersonic.app.audio.PlaybackEqualizerSettingsStore
 import com.outersonic.app.audio.OsVirtualSurroundProcessor
 import com.outersonic.app.audio.TenBandEqualizerProcessor
 import com.outersonic.app.device.OutputDevice
@@ -39,15 +40,23 @@ class OuterSonicPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var equalizerProcessor: TenBandEqualizerProcessor? = null
+    private var equalizerSettingsStore: PlaybackEqualizerSettingsStore? = null
     private var virtualSurroundProcessor: OsVirtualSurroundProcessor? = null
 
     override fun onCreate() {
         super.onCreate()
         OuterSonicAudioEngine.updateRoutedOutputs(null)
 
+        val settingsStore = PlaybackEqualizerSettingsStore(this)
         val processor = TenBandEqualizerProcessor()
+        // Restore before creating the Media3 audio sink, so the first PCM buffer
+        // receives the user's last saved EQ state rather than a flat default.
+        settingsStore.load()?.let(processor::applySettingsSnapshot)
+        processor.onSettingsChanged = settingsStore::save
+
         val surroundProcessor = OsVirtualSurroundProcessor()
         equalizerProcessor = processor
+        equalizerSettingsStore = settingsStore
         virtualSurroundProcessor = surroundProcessor
         OuterSonicAudioEngine.attach(processor)
         OuterSonicAudioEngine.attachVirtualSurround(surroundProcessor)
@@ -83,6 +92,12 @@ class OuterSonicPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        equalizerProcessor?.let { processor ->
+            // Flush the latest complete snapshot before the service relinquishes
+            // ownership. Normal edits are also persisted by the change observer.
+            equalizerSettingsStore?.save(processor.snapshot())
+            processor.onSettingsChanged = null
+        }
         mediaSession?.let { session ->
             session.player.release()
             session.release()
@@ -92,6 +107,7 @@ class OuterSonicPlaybackService : MediaSessionService() {
         OuterSonicAudioEngine.detachVirtualSurround(virtualSurroundProcessor)
         OuterSonicAudioEngine.updateRoutedOutputs(null)
         equalizerProcessor = null
+        equalizerSettingsStore = null
         virtualSurroundProcessor = null
         super.onDestroy()
     }
