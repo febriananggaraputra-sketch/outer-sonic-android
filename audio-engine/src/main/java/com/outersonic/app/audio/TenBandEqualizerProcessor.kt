@@ -129,6 +129,10 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
 
     fun snapshot(): Settings = settings.get()
 
+    /** Called after a complete immutable DSP settings snapshot is published. */
+    @Volatile
+    var onSettingsChanged: ((Settings) -> Unit)? = null
+
     fun setEnabled(enabled: Boolean) {
         updateSettings { it.copy(enabled = enabled) }
     }
@@ -241,7 +245,7 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
         recalculateHeadroom: Boolean = true,
         transform: (Settings) -> Settings
     ) {
-        synchronized(settingsUpdateLock) {
+        val published = synchronized(settingsUpdateLock) {
             val previous = settings.get()
             val updated = transform(previous)
             val headroom = if (recalculateHeadroom && supportsCurrentPcmFormat) {
@@ -251,10 +255,14 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             } else {
                 previous.calculatedAutoHeadroomDb
             }
-            val published = updated.copy(calculatedAutoHeadroomDb = headroom)
-            settings.set(published)
-            autoHeadroomDb = headroom
+            updated.copy(calculatedAutoHeadroomDb = headroom).also {
+                settings.set(it)
+                autoHeadroomDb = headroom
+            }
         }
+        // Run persistence observers outside the settings lock. They must never
+        // execute from queueInput() or block the realtime audio callback.
+        onSettingsChanged?.invoke(published)
     }
 
     private fun clampFiniteGain(value: Float, min: Float, max: Float): Float =
