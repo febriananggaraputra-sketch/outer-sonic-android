@@ -23,7 +23,7 @@ When account authentication is implemented, the trusted identity backend must:
 4. Ensure other accounts, even if they are Premium subscribers, never receive this claim.
 5. Allow the client to expose Owner Console only after the authentication SDK validates the signed claim.
 
-The primary Owner email address is a server-side allowlist value. Do not commit it to Android source, ship it in the APK, or use it as a client-side access secret.
+The primary Owner email address is configured as the single server-side allowlist entry: `0utershouse.id@gmail.com`. This value belongs only in protected backend configuration; do not commit it to Android source, ship it in the APK, or use it as a client-side access secret.
 
 ## Current implementation status
 
