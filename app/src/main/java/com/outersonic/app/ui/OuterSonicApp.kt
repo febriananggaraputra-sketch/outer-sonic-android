@@ -328,10 +328,10 @@ private fun MoreScreen(
             MorePage.MENU -> {
                 MoreMenuItemCard(
                     title = "Account & Membership",
-                    subtitle = if (membershipStatus.hasPremiumAccess) {
-                        "Premium membership active · OS ULTRA unlocked"
-                    } else {
-                        "Free account · membership status"
+                    subtitle = when {
+                        membershipStatus.hasOwnerAccess -> "Owner access active · OS ULTRA unlocked"
+                        membershipStatus.hasPremiumAccess -> "Premium membership active · OS ULTRA unlocked"
+                        else -> "Free account · membership status"
                     },
                     marker = "ID",
                     onClick = { onNavigate(MorePage.ACCOUNT) }
@@ -401,7 +401,9 @@ private fun MoreScreen(
                     )
                 }
                 SonicGlassPanel {
-                    SonicSectionCaption("PREMIUM MEMBERSHIP")
+                    SonicSectionCaption(
+                        if (membershipStatus.hasOwnerAccess) "OWNER ACCESS" else "PREMIUM MEMBERSHIP"
+                    )
                     Text(
                         if (membershipStatus.hasOwnerAccess) {
                             "Owner access is a separate, private role reserved for the single primary account. It bypasses Premium billing and is granted only by a verified server-side owner claim."
