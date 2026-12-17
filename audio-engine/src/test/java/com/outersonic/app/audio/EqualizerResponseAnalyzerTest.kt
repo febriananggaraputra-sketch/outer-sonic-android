@@ -154,7 +154,7 @@ class EqualizerResponseAnalyzerTest {
         val expectedRatio = ratios.first()
         assertTrue(ratios.all { kotlin.math.abs(it - expectedRatio) < 0.0000001 })
 
-        val rows = report.toCsv().lineSequence().toList()
+        val rows = report.toCsv().trimEnd('\n').lineSequence().toList()
         assertEquals(report.points.size + 1, rows.size)
         assertEquals("frequency_hz,gain_db", rows.first())
         assertTrue(rows.drop(1).all { it.split(',').size == 2 })
