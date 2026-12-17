@@ -398,6 +398,7 @@ private fun MoreScreen(
                         when {
                             membershipStatus.hasOwnerAccess -> "OWNER ACCESS ACTIVE"
                             membershipStatus.hasPremiumAccess -> "PREMIUM ACTIVE"
+                            membershipStatus.hasOwnerTeamAccess -> "OWNER TEAM MEMBER"
                             else -> "FREE MEMBERSHIP"
                         },
                         color = when {
@@ -414,6 +415,8 @@ private fun MoreScreen(
                                 "This account has the server-verified Outer Sonic Owner claim. OS ULTRA and currently implemented Premium capabilities are unlocked without a subscription."
                             membershipStatus.hasPremiumAccess ->
                                 "Your active Premium purchase has been verified. Available OS ULTRA presets and spatial controls are unlocked."
+                            membershipStatus.hasOwnerTeamAccess ->
+                                "This account has a limited special team role. Only the permissions assigned by the primary Owner are available; team membership is not Owner or global Premium status."
                             else ->
                                 "No verified Premium entitlement is connected to this build. Your current access is Free."
                         },
@@ -423,23 +426,33 @@ private fun MoreScreen(
                 }
                 SonicGlassPanel {
                     SonicSectionCaption(
-                        if (membershipStatus.hasOwnerAccess) "OWNER ACCESS" else "PREMIUM MEMBERSHIP"
+                        when {
+                            membershipStatus.hasOwnerAccess -> "OWNER ACCESS"
+                            membershipStatus.hasOwnerTeamAccess -> "OWNER TEAM ACCESS"
+                            else -> "PREMIUM MEMBERSHIP"
+                        }
                     )
                     Text(
-                        if (membershipStatus.hasOwnerAccess) {
-                            "Owner access is a separate, private role reserved for the single primary account. It bypasses Premium billing and is granted only by a verified server-side owner claim."
-                        } else {
-                            "Premium is an account membership, not a separate sound workspace. An active, verified subscription unlocks OS ULTRA."
+                        when {
+                            membershipStatus.hasOwnerAccess ->
+                                "Owner access is a separate, private role reserved for the single primary account. It bypasses Premium billing and is granted only by a verified server-side owner claim."
+                            membershipStatus.hasOwnerTeamAccess ->
+                                "Owner Team access is limited to the specific capabilities assigned to this account by the primary Owner. It does not grant Owner status or global Premium benefits."
+                            else ->
+                                "Premium is an account membership, not a separate sound workspace. An active, verified subscription unlocks OS ULTRA."
                         },
                         color = SonicColors.textPrimary,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        if (membershipStatus.hasOwnerAccess) {
-                            "Owner tools remain hidden from regular accounts. The owner allowlist is configured on the authentication server; this APK does not contain a local email-based unlock."
-                        } else {
-                            "Account sign-in, Google Play Billing, purchase verification and restore-purchase have not been implemented yet. No purchase can be made or verified in this build. When Billing is connected, available member presets will apply immediately when selected—without a QA test switch."
+                        when {
+                            membershipStatus.hasOwnerAccess ->
+                                "Owner tools remain hidden from regular accounts. The owner allowlist is configured on the authentication server; this APK does not contain a local email-based unlock."
+                            membershipStatus.hasOwnerTeamAccess ->
+                                "The primary Owner alone can manage team invitations and permissions. This account cannot invite, remove or promote other members."
+                            else ->
+                                "Account sign-in, Google Play Billing, purchase verification and restore-purchase have not been implemented yet. No purchase can be made or verified in this build. When Billing is connected, available member presets will apply immediately when selected—without a QA test switch."
                         },
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
