@@ -79,6 +79,7 @@ private enum class AppTab {
 private enum class MorePage {
     MENU,
     ACCOUNT,
+    OWNER,
     SETTINGS,
     CHANGELOG,
     HELP,
@@ -295,6 +296,7 @@ private fun MoreScreen(
     val pageTitle = when (page) {
         MorePage.MENU -> "MORE"
         MorePage.ACCOUNT -> "ACCOUNT & MEMBERSHIP"
+        MorePage.OWNER -> "OWNER CONSOLE"
         MorePage.SETTINGS -> "APP SETTINGS"
         MorePage.CHANGELOG -> "CHANGE LOG"
         MorePage.HELP -> "HELP & SUPPORT"
@@ -334,6 +336,14 @@ private fun MoreScreen(
                     marker = "ID",
                     onClick = { onNavigate(MorePage.ACCOUNT) }
                 )
+                if (membershipStatus.hasOwnerAccess) {
+                    MoreMenuItemCard(
+                        title = "Owner Console",
+                        subtitle = "Private owner tools · verified account only",
+                        marker = "OWN",
+                        onClick = { onNavigate(MorePage.OWNER) }
+                    )
+                }
                 MoreMenuItemCard(
                     title = "App Settings",
                     subtitle = "Playback, audio behavior, appearance and device scope",
@@ -364,20 +374,27 @@ private fun MoreScreen(
                 SonicGlassPanel {
                     SonicSectionCaption("CURRENT MEMBERSHIP")
                     Text(
-                        if (membershipStatus.hasPremiumAccess) "PREMIUM ACTIVE" else "FREE MEMBERSHIP",
-                        color = if (membershipStatus.hasPremiumAccess) {
-                            SonicColors.turquoise
-                        } else {
-                            SonicColors.electricCyan
+                        when {
+                            membershipStatus.hasOwnerAccess -> "OWNER ACCESS ACTIVE"
+                            membershipStatus.hasPremiumAccess -> "PREMIUM ACTIVE"
+                            else -> "FREE MEMBERSHIP"
+                        },
+                        color = when {
+                            membershipStatus.hasOwnerAccess -> SonicColors.turquoise
+                            membershipStatus.hasPremiumAccess -> SonicColors.turquoise
+                            else -> SonicColors.electricCyan
                         },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        if (membershipStatus.hasPremiumAccess) {
-                            "Your active Premium purchase has been verified. Available OS ULTRA presets and spatial controls are unlocked."
-                        } else {
-                            "No verified Premium entitlement is connected to this build. Your current access is Free."
+                        when {
+                            membershipStatus.hasOwnerAccess ->
+                                "This account has the server-verified Outer Sonic Owner claim. OS ULTRA and currently implemented Premium capabilities are unlocked without a subscription."
+                            membershipStatus.hasPremiumAccess ->
+                                "Your active Premium purchase has been verified. Available OS ULTRA presets and spatial controls are unlocked."
+                            else ->
+                                "No verified Premium entitlement is connected to this build. Your current access is Free."
                         },
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
@@ -386,15 +403,57 @@ private fun MoreScreen(
                 SonicGlassPanel {
                     SonicSectionCaption("PREMIUM MEMBERSHIP")
                     Text(
-                        "Premium is an account membership, not a separate sound workspace. An active, verified subscription unlocks OS ULTRA.",
+                        if (membershipStatus.hasOwnerAccess) {
+                            "Owner access is a separate, private role reserved for the single primary account. It bypasses Premium billing and is granted only by a verified server-side owner claim."
+                        } else {
+                            "Premium is an account membership, not a separate sound workspace. An active, verified subscription unlocks OS ULTRA."
+                        },
                         color = SonicColors.textPrimary,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "Account sign-in, Google Play Billing, purchase verification and restore-purchase have not been implemented yet. No purchase can be made or verified in this build. When Billing is connected, available member presets will apply immediately when selected—without a QA test switch.",
+                        if (membershipStatus.hasOwnerAccess) {
+                            "Owner tools remain hidden from regular accounts. The owner allowlist is configured on the authentication server; this APK does not contain a local email-based unlock."
+                        } else {
+                            "Account sign-in, Google Play Billing, purchase verification and restore-purchase have not been implemented yet. No purchase can be made or verified in this build. When Billing is connected, available member presets will apply immediately when selected—without a QA test switch."
+                        },
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            MorePage.OWNER -> {
+                if (membershipStatus.hasOwnerAccess) {
+                    SonicGlassPanel {
+                        SonicSectionCaption("PRIVATE OWNER ACCESS")
+                        Text(
+                            "OWNER VERIFIED",
+                            color = SonicColors.turquoise,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "This private workspace is visible only when the signed-in account carries the trusted server-issued owner claim.",
+                            color = SonicColors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    MoreInfoCard(
+                        heading = "OS ULTRA",
+                        title = "Owner access enabled",
+                        body = "Owner access unlocks all currently implemented OS ULTRA capabilities without a Premium subscription. Features still marked Planned remain unavailable until their DSP implementation and validation are complete."
+                    )
+                    MoreInfoCard(
+                        heading = "OWNER SECURITY",
+                        title = "One primary owner account",
+                        body = "The authentication server must grant the owner claim only to the designated primary account. Normal accounts and Premium subscribers do not receive this role. The owner email allowlist is not embedded in the Android app."
+                    )
+                    MoreInfoCard(
+                        heading = "DEVELOPMENT STATUS",
+                        title = "Private diagnostics and previews",
+                        body = "Additional owner-only diagnostics and feature previews can be added here. No billing or purchase action is exposed in the Owner Console."
                     )
                 }
             }
