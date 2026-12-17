@@ -170,7 +170,11 @@ class PlaybackEqualizerSettingsStore(context: Context) {
     }
 
     fun clear() {
-        preferences.edit().remove(KEY_SETTINGS).apply()
+        preferences.edit()
+            .remove(KEY_SETTINGS)
+            .remove(KEY_SELECTED_PRESET_ID)
+            .remove(KEY_OS_ULTRA_SETTINGS)
+            .apply()
     }
 
     private fun safeGain(value: Float, minimum: Float, maximum: Float): Float =
