@@ -9,6 +9,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.outersonic.app.MainActivity
+import com.outersonic.app.audio.external.ExternalAudioStatusHub
+import com.outersonic.app.audio.external.LegacyGlobalEqualizerSnapshot
+import com.outersonic.app.audio.external.LegacyGlobalEqualizerState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +21,31 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 class ExternalAudioControlCardInstrumentedTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun runningStatusOnlyServiceOffersRetryAndDisplaysNativeFailureDetails() {
+        val diagnostic = "Test diagnostic: Android did not grant global EQ control."
+        composeRule.runOnIdle {
+            ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                LegacyGlobalEqualizerSnapshot(
+                    state = LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED,
+                    message = diagnostic
+                )
+            )
+        }
+
+        try {
+            composeRule.onNodeWithText("Retry Global EQ").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Turn Off").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(diagnostic).performScrollTo().assertIsDisplayed()
+        } finally {
+            composeRule.runOnIdle {
+                ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+                ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
+            }
+        }
+    }
 
     @Test
     fun homePutsExternalAudioControlsAndExistingStudioFeaturesFirst() {
