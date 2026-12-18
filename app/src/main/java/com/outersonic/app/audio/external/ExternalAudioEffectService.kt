@@ -275,6 +275,10 @@ class ExternalAudioEffectService : Service() {
             .filter { it.packageName == sourcePackage && it != key }
             .toList()
             .forEach { closeAppAudioSessionEqualizer(it.packageName, it.audioSessionId) }
+        appSessionStatuses.keys
+            .filter { it.packageName == sourcePackage && it != key }
+            .toList()
+            .forEach { appSessionStatuses.remove(it) }
 
         appSessionEqualizers.remove(key)?.close()
         appSessionStatuses.remove(key)
@@ -289,15 +293,16 @@ class ExternalAudioEffectService : Service() {
             publishAppAudioSessionStatuses()
         }) {
             is LegacyGlobalEqualizerOpenResult.Ready -> {
-                appSessionEqualizers[key] = result.controller
                 val applied = result.controller.applyPreset(preset)
-                appSessionStatuses[key] = applied.toAppSessionSnapshot(
-                    packageName = sourcePackage,
-                    appLabel = mediaSource.appLabel,
-                    audioSessionId = audioSessionId
-                )
-                publishAppAudioSessionStatuses()
                 if (applied.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED) {
+                    appSessionEqualizers[key] = result.controller
+                    appSessionStatuses[key] = applied.toAppSessionSnapshot(
+                        packageName = sourcePackage,
+                        appLabel = mediaSource.appLabel,
+                        audioSessionId = audioSessionId
+                    )
+                    publishAppAudioSessionStatuses()
+
                     // Prefer the precise player session to avoid applying the same EQ twice.
                     closeGlobalEqualizer()
                     ExternalAudioStatusHub.setGlobalOutputEqualizer(
@@ -309,6 +314,16 @@ class ExternalAudioEffectService : Service() {
                     )
                     preferences.edit().putBoolean(KEY_BYPASSED, false).apply()
                     ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
+                } else {
+                    // A refused or mismatched player session must not displace the global
+                    // fallback or become the controller used by Bypass/Resume.
+                    result.controller.close()
+                    appSessionStatuses[key] = applied.toAppSessionSnapshot(
+                        packageName = sourcePackage,
+                        appLabel = mediaSource.appLabel,
+                        audioSessionId = audioSessionId
+                    )
+                    publishAppAudioSessionStatuses()
                 }
             }
             is LegacyGlobalEqualizerOpenResult.Unavailable -> {
