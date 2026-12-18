@@ -36,20 +36,57 @@ class ExternalAudioEffectService : Service() {
 
     private val audioEffectSessionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val action = intent.action ?: return
-            val packageName = intent.getStringExtra(AudioEffect.EXTRA_PACKAGE_NAME)
-            val audioSessionId = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0)
-            when (action) {
-                AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> {
-                    // Let MediaSessionManager publish the active source before validating the
-                    // player-provided session token against the currently playing package.
+            val senderIdentity = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                AudioEffectControlSessionSenderIdentity(
+                    apiLevel = Build.VERSION.SDK_INT,
+                    packageName = sentFromPackage,
+                    uid = sentFromUid.takeIf { it >= 0 }
+                )
+            } else {
+                null
+            }
+            val packageName = runCatching {
+                intent.getStringExtra(AudioEffect.EXTRA_PACKAGE_NAME)
+            }.getOrNull()
+            val audioSessionId = runCatching {
+                if (intent.hasExtra(AudioEffect.EXTRA_AUDIO_SESSION)) {
+                    intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0)
+                } else {
+                    null
+                }
+            }.getOrNull()
+            val validatedEvent = (
+                AudioEffectControlSessionEventValidator.validate(
+                    AudioEffectControlSessionBroadcast(
+                        action = intent.action,
+                        packageName = packageName,
+                        sessionId = audioSessionId,
+                        senderIdentity = senderIdentity
+                    )
+                ) as? AudioEffectControlSessionValidationResult.Accepted
+            )?.event ?: return
+
+            when (validatedEvent.action) {
+                AudioEffectControlSessionAction.OPEN -> {
+                    // Only a direct, OS-authenticated source-app broadcast may nominate a
+                    // player session. Framework-forwarded/system senders are intentionally
+                    // rejected because the package extra does not authenticate the player.
                     mainHandler.postDelayed(
-                        { openAppAudioSessionEqualizer(packageName, audioSessionId, attempt = 0) },
+                        {
+                            openAppAudioSessionEqualizer(
+                                validatedEvent.packageName,
+                                validatedEvent.sessionId,
+                                attempt = 0
+                            )
+                        },
                         SESSION_OPEN_DEBOUNCE_MS
                     )
                 }
-                AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> {
-                    closeAppAudioSessionEqualizer(packageName, audioSessionId)
+                AudioEffectControlSessionAction.CLOSE -> {
+                    closeAppAudioSessionEqualizer(
+                        validatedEvent.packageName,
+                        validatedEvent.sessionId
+                    )
                 }
             }
         }
