@@ -48,20 +48,40 @@ class ExternalAudioEffectService : Service() {
 
         when (action) {
             ACTION_BYPASS -> {
-                globalEqualizer?.let {
-                    ExternalAudioStatusHub.setGlobalOutputEqualizer(it.bypass())
+                val controller = globalEqualizer
+                if (canBypassGlobalOutputEqualizer(
+                        ExternalAudioStatusHub.current,
+                        controllerAvailable = controller != null
+                    ) && controller != null
+                ) {
+                    val result = controller.bypass()
+                    ExternalAudioStatusHub.setGlobalOutputEqualizer(result)
+                    val bypassed = result.state == LegacyGlobalEqualizerState.BYPASSED
+                    preferences.edit().putBoolean(KEY_BYPASSED, bypassed).apply()
+                    ExternalAudioStatusHub.setServiceState(running = true, bypassed = bypassed)
                 }
-                preferences.edit().putBoolean(KEY_BYPASSED, true).apply()
-                ExternalAudioStatusHub.setServiceState(running = true, bypassed = true)
+                // A stale command is ignored; it cannot change service state or preferences.
             }
             ACTION_RESUME -> {
-                if (globalEqualizer != null) {
-                    ExternalAudioStatusHub.setGlobalOutputEqualizer(globalEqualizer!!.resume())
-                } else if (preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)) {
-                    startGlobalEqualizer(lastGlobalPresetId)
+                val controller = globalEqualizer
+                val shouldResume = shouldResumeGlobalOutputEqualizer(
+                    status = ExternalAudioStatusHub.current,
+                    controllerAvailable = controller != null,
+                    globalOutputRequested = preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
+                )
+                if (shouldResume) {
+                    if (controller != null) {
+                        ExternalAudioStatusHub.setGlobalOutputEqualizer(controller.resume())
+                    } else {
+                        lastGlobalPresetId = validFreePresetId(
+                            preferences.getString(KEY_GLOBAL_PRESET_ID, lastGlobalPresetId)
+                        ) ?: DEFAULT_GLOBAL_PRESET_ID
+                        startGlobalEqualizer(lastGlobalPresetId)
+                    }
+                    preferences.edit().putBoolean(KEY_BYPASSED, false).apply()
+                    ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
                 }
-                preferences.edit().putBoolean(KEY_BYPASSED, false).apply()
-                ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
+                // A stale command cannot start a new EQ experiment or alter status.
             }
             ACTION_START_GLOBAL_EQ -> {
                 lastGlobalPresetId = validFreePresetId(intent?.getStringExtra(EXTRA_PRESET_ID))
