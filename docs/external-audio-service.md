@@ -58,7 +58,7 @@ A separate Quick Settings Tile may be evaluated later; it is optional. The ongoi
 ## 4. Foreground-service architecture
 
 - Add a dedicated service, for example ExternalAudioEffectService; do not repurpose OuterSonicPlaybackService.
-- Start it only following an explicit in-app user action while Outer Sonic is visible, after checking the required notification and feature-access states.
+- Start it only following an explicit in-app user action while Outer Sonic is visible. Notification permission and notification-channel visibility must be reported separately; they must not block a user-requested EQ start.
 - Call startForeground() immediately with the accurate initial notification and an explicitly selected service type.
 - Keep the service process responsible for one global experimental effect instance at most, media-session monitoring callbacks, route observation where justified, notification state updates, and deterministic release.
 - Switching to another app must not stop the service.
@@ -87,9 +87,10 @@ Official references:
 
 ## 5. Notification permission and Android behavior
 
-- On Android 13+ request POST_NOTIFICATIONS with an explanation before enabling External Audio FX notification controls.
-- For this user-requested shade workflow, if permission is denied or notification/channel visibility is disabled, do not claim the shade controls are available. Show a clear permission-needed state and keep the rest of the app usable.
-- Android 13+ can still show an FGS in Task Manager when the notification permission is denied, but the ordinary notification is hidden from the notification drawer.
+- Do not gate the user's explicit Global Output EQ start on POST_NOTIFICATIONS permission or `NotificationManager.areNotificationsEnabled()`. Android permits an app to launch a foreground service without requesting POST_NOTIFICATIONS; the service must still supply its foreground notification.
+- Notification permission controls ordinary notification-drawer visibility, not whether the in-app user may request the experimental EQ. When permission is denied, Android 13+ still lists the foreground service in Task Manager while hiding its notification from the drawer.
+- If app notifications or the channel are disabled, show an in-app advisory that shade controls may be hidden. Keep Retry Global EQ and Turn Off available in the app; never report that shade controls are visible when they are not.
+- The app may offer a separate notification-permission prompt to restore shade controls, but declining it must not prevent the user-requested EQ start.
 - Android 14+ allows users to dismiss most ongoing foreground-service notifications while the device is unlocked. Do not promise that the notification is impossible to swipe away. If the service continues after a notification dismissal, keep its internal state truthful and provide a way to restore/repost the status from the visible app. Respect system stop controls.
 - Android's Active Apps / Task Manager Stop action can terminate the process. Do not auto-restart after this explicit user/system stop.
 - On Android 8+ create and check an explicit notification channel; if the user disables the channel, report the limitation and do not fake the notification.
@@ -193,3 +194,6 @@ The experiment:
 Validation still required: same-volume Spotify and YouTube A/B comparisons with Global EQ enabled versus bypassed, first on the built-in speaker and then Bluetooth/TWS including AirPods Pro. Record handset model, Android build, app version and route. Emulator acquisition/readback tests cannot prove that a real third-party stream is processed.
 
 **Status semantics hardening — 18 December 2026:** the Home control card and foreground notification now distinguish a status-only running service from native Global Output EQ control. They do not use Active/Aktif as a generic service-running label. Bypass/Resume controls are shown only when the native controller reports acquired control or its bypassed state; other states retain Turn Off only. Even a reported native control state continues to say that the third-party signal path is unverified.
+
+
+**External EQ start/retry correction — 18 December 2026:** the Home card no longer blocks a user-requested Global Output EQ start when POST_NOTIFICATIONS is denied or app/channel notifications are disabled. It reports that notification-shade controls may be hidden, while retaining in-app Retry and Turn Off controls. When the service is running without a native global-EQ controller, the card exposes **Retry Global EQ** and displays the controller's detailed status message. Native control acquisition still does not verify third-party audio routing or audible output.
