@@ -27,6 +27,7 @@ class OuterSonicMoreNavigationInstrumentedTest {
         // quick-link card or attempting to assert a page that was never opened.
         composeRule.onNodeWithText("STUDIO").performClick()
         composeRule.onNodeWithContentDescription("OS ULTRA")
+            .performScrollTo()
             .performClick()
             .assertIsSelected()
         composeRule.onNodeWithText("DEVELOPMENT ACCESS · AUTOMATICALLY OPEN")
