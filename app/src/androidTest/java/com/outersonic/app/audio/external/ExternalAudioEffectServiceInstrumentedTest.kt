@@ -17,7 +17,7 @@ import org.junit.Test
 
 class ExternalAudioEffectServiceInstrumentedTest {
     @Test
-    fun notificationShowsOnlyActiveOrBypassedWithBypassResumeAndTurnOffActions() {
+    fun notificationKeepsStatusOnlySeparateAndOffersBypassOnlyWithGlobalControl() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -33,8 +33,7 @@ class ExternalAudioEffectServiceInstrumentedTest {
             val manager = context.getSystemService(NotificationManager::class.java)
             assertNotNull(manager)
 
-            // Even when an external media session exists, the shade notification
-            // must not expose the application name or any track/source metadata.
+            // Media-session presence is not a reason to claim DSP is active.
             ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
             ExternalAudioStatusHub.setMediaSessions(
                 listOf(
@@ -57,38 +56,34 @@ class ExternalAudioEffectServiceInstrumentedTest {
                 awaitCondition(5_000) { currentNotification(manager) != null }
             )
 
-            val active = currentNotification(manager)!!
-            assertEquals("Aktif", notificationText(active))
-            assertFalse(notificationText(active).contains("Spotify", ignoreCase = true))
-            assertEquals(2, active.actions.size)
-            assertEquals("Bypass", active.actions[0].title.toString())
-            assertEquals("Turn Off", active.actions[1].title.toString())
+            val statusOnly = currentNotification(manager)!!
+            assertEquals("Status only · DSP unverified", notificationText(statusOnly))
+            assertFalse(notificationText(statusOnly).contains("Spotify", ignoreCase = true))
+            assertEquals("A status-only service has no effect Bypass action", 1, statusOnly.actions.size)
+            assertEquals("Turn Off", statusOnly.actions[0].title.toString())
 
-            active.actions[0].actionIntent.send()
+            // Inject only a controller-state snapshot to test notification gating.
+            // This does not instantiate an Android AudioEffect or verify an audio path.
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                LegacyGlobalEqualizerSnapshot(
+                    state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
+                    message = "Test-only state: control acquired; signal path not verified."
+                )
+            )
             assertTrue(
-                "Bypass should change the notification state",
+                "Bypass should appear only after native EQ control is reported",
                 awaitCondition(5_000) {
                     currentNotification(manager)?.let {
-                        notificationText(it) == "Bypassed" &&
-                            it.actions.firstOrNull()?.title?.toString() == "Resume"
+                        notificationText(it) == "Control only · path unverified" &&
+                            it.actions.size == 2 &&
+                            it.actions[0].title.toString() == "Bypass"
                     } == true
                 }
             )
-            assertTrue(ExternalAudioStatusHub.current.bypassed)
+            val controlled = currentNotification(manager)!!
+            assertEquals("Turn Off", controlled.actions[1].title.toString())
 
-            currentNotification(manager)!!.actions[0].actionIntent.send()
-            assertTrue(
-                "Resume should restore Aktif and the Bypass action",
-                awaitCondition(5_000) {
-                    currentNotification(manager)?.let {
-                        notificationText(it) == "Aktif" &&
-                            it.actions.firstOrNull()?.title?.toString() == "Bypass"
-                    } == true
-                }
-            )
-            assertFalse(ExternalAudioStatusHub.current.bypassed)
-
-            currentNotification(manager)!!.actions[1].actionIntent.send()
+            controlled.actions[1].actionIntent.send()
             assertTrue(
                 "Turn Off should remove the foreground notification",
                 awaitCondition(5_000) { currentNotification(manager) == null }
@@ -107,6 +102,7 @@ class ExternalAudioEffectServiceInstrumentedTest {
                 connected = false
             )
             ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
             scenario.close()
         }
     }
