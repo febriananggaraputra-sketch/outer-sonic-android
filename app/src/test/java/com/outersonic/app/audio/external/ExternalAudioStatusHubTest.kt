@@ -363,6 +363,32 @@ class ExternalAudioStatusHubTest {
     }
 
     @Test
+    fun refusedPlayerSessionDoesNotHideWorkingGlobalControllerStatus() {
+        val status = ExternalAudioStatusSnapshot(
+            serviceRunning = true,
+            globalOutputEqualizer = LegacyGlobalEqualizerSnapshot(
+                state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+            ),
+            appAudioSessionEqualizers = listOf(
+                AppAudioSessionEqualizerSnapshot(
+                    packageName = "com.spotify.music",
+                    appLabel = "Spotify",
+                    audioSessionId = 42,
+                    state = LegacyGlobalEqualizerState.ERROR,
+                    message = "Native EQ refused this player session."
+                )
+            )
+        )
+        assertEquals(
+            "Spotify session EQ unavailable · global control only",
+            externalAudioServiceStatusLabel(status)
+        )
+        assertTrue(canToggleGlobalOutputEqualizer(status))
+        assertTrue(canBypassGlobalOutputEqualizer(status, controllerAvailable = true))
+        assertFalse(status.processingPathVerified)
+    }
+
+    @Test
     fun sessionBandReadbackMustMatchEveryWrittenBand() {
         val written = listOf<Short>(-600, -300, 0, 150, 300)
         assertTrue(equalizerBandReadbackMatches(written, written.toList()))
