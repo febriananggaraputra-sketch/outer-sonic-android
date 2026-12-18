@@ -115,6 +115,30 @@ class ExternalAudioStatusHubTest {
     }
 
     @Test
+    fun keepsAllExternalSessionsInspectableInPlatformOrderAndFiltersInternalPlayer() {
+        val spotify = ExternalMediaSessionSnapshot(
+            "com.spotify.music", "Spotify", ExternalMediaPlaybackState.PLAYING
+        )
+        val youtube = ExternalMediaSessionSnapshot(
+            "com.google.android.youtube", "YouTube", ExternalMediaPlaybackState.PAUSED
+        )
+        val internal = ExternalMediaSessionSnapshot(
+            "com.outersonic.app", "Outer Sonic", ExternalMediaPlaybackState.PLAYING
+        )
+        ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
+
+        ExternalAudioStatusHub.setMediaSessions(
+            listOf(spotify, youtube, internal),
+            "com.outersonic.app"
+        )
+
+        assertEquals(listOf(spotify, youtube), ExternalAudioStatusHub.current.externalMediaSessions)
+        assertEquals("Spotify", ExternalAudioStatusHub.current.mediaAppLabel)
+        assertTrue(ExternalAudioStatusHub.current.internalPlayerActive)
+        assertFalse(ExternalAudioStatusHub.current.processingPathVerified)
+    }
+
+    @Test
     fun internalPlayerOnlySessionIsNotReportedAsExternalMediaSource() {
         ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
         ExternalAudioStatusHub.setMediaSessions(
@@ -169,6 +193,7 @@ class ExternalAudioStatusHubTest {
         ExternalAudioStatusHub.setMediaListenerState(accessGranted = false, connected = false)
         assertFalse(ExternalAudioStatusHub.current.mediaSessionDetected)
         assertNull(ExternalAudioStatusHub.current.mediaAppLabel)
+        assertTrue(ExternalAudioStatusHub.current.externalMediaSessions.isEmpty())
         assertFalse(ExternalAudioStatusHub.current.processingPathVerified)
     }
 }
