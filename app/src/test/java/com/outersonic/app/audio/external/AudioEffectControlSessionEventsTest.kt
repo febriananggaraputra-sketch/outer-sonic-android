@@ -84,6 +84,14 @@ class AudioEffectControlSessionEventsTest {
     }
 
     @Test
+    fun rejectsFrameworkForwardedSystemSenderWithAnotherAppsPackageExtra() {
+        assertRejected(
+            validate(senderIdentity = identity(packageName = "android")),
+            AudioEffectControlSessionRejectionReason.SENDER_PACKAGE_MISMATCH
+        )
+    }
+
+    @Test
     fun rejectsMissingOrInvalidSenderUid() {
         assertRejected(
             validate(senderIdentity = identity(uid = null)),
