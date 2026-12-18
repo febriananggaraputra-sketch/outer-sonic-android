@@ -33,7 +33,7 @@ The service and notification must never collapse these signals into one generic 
 | Effect enable state | Enabled, Disabled, Unknown | Effect API readback only |
 | Signal path | Not verified, Verified with evidence, Failed with evidence | Whether the external audio stream is independently proven to traverse the effect |
 
-A notification may say **Service running · Waiting for supported audio** when enabled but no source session is detected. It may say **Bypassed** when the user disables processing but keeps the service running. Use **Processing verified** only after an independent signal-path verification record exists for that device/OS/app/route combination.
+A status-only start must say **Status only · DSP unverified**; it must not say Active/Aktif. When the native Global Output EQ controller reports control, the notification may say **Control only · path unverified**. Offer **Bypass / Resume** only while native global-EQ control is acquired or the same controller is bypassed; otherwise expose **Turn Off** only. Use **Processing verified** only after an independent signal-path verification record exists for that device/OS/app/route combination.
 
 hasControl(), getEnabled(), an effect descriptor, Bluetooth connection, a media session in Playing state, notification existence, and foreground-service status are not signal-path proof.
 
@@ -47,7 +47,7 @@ Suggested collapsed content:
 - Subtext/status: Processing verified, Effect unavailable, Bypassed, or Enabled · Not yet verified.
 
 Expanded actions:
-- **Bypass / Resume:** change only the external effect state. Keep the foreground service alive so the user can resume from the shade. Update the notification immediately.
+- **Bypass / Resume:** expose these actions only while the native global-EQ controller is in `CONTROL_ACQUIRED` or `BYPASSED`. Change only that controller's state; keep the foreground service alive. A status-only, unsupported, lost-control, or error state must not expose a misleading Bypass/Resume action.
 - **Turn Off:** release the effect handle, unregister callbacks, clear transient source/route state, stop the service, and remove its foreground notification.
 - Notification tap may open the External Audio FX status page, but this is not required for Bypass/Resume/Turn Off.
 
@@ -191,3 +191,5 @@ The experiment:
 **Important:** Global Output may also affect eligible Internal Player and system audio. Do not use it while evaluating Internal Player DSP. Direct/offloaded paths and some Bluetooth/USB output implementations may not pass through the legacy global effect.
 
 Validation still required: same-volume Spotify and YouTube A/B comparisons with Global EQ enabled versus bypassed, first on the built-in speaker and then Bluetooth/TWS including AirPods Pro. Record handset model, Android build, app version and route. Emulator acquisition/readback tests cannot prove that a real third-party stream is processed.
+
+**Status semantics hardening — 18 December 2026:** the Home control card and foreground notification now distinguish a status-only running service from native Global Output EQ control. They do not use Active/Aktif as a generic service-running label. Bypass/Resume controls are shown only when the native controller reports acquired control or its bypassed state; other states retain Turn Off only. Even a reported native control state continues to say that the third-party signal path is unverified.
