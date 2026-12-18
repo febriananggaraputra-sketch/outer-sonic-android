@@ -180,11 +180,14 @@ internal fun externalAudioServiceStatusLabel(status: ExternalAudioStatusSnapshot
     }
 
     val failedSessionEffect = status.appAudioSessionEqualizers.firstOrNull()
+    val globalState = status.globalOutputEqualizer.state
+    if (failedSessionEffect != null && globalState == LegacyGlobalEqualizerState.CONTROL_ACQUIRED) {
+        return "${failedSessionEffect.appLabel} session EQ unavailable · global control only"
+    }
     if (failedSessionEffect != null) {
         return "${failedSessionEffect.appLabel} · session EQ unavailable"
     }
 
-    val globalState = status.globalOutputEqualizer.state
     return when {
         status.bypassed && canToggleGlobalOutputEqualizer(status) ->
             "Bypassed · path unverified"
