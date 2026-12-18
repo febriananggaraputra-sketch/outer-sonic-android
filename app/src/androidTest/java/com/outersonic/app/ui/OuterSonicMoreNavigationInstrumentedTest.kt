@@ -2,8 +2,10 @@ package com.outersonic.app.ui
 
 import androidx.media3.common.util.UnstableApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import org.junit.Rule
@@ -20,7 +22,13 @@ class OuterSonicMoreNavigationInstrumentedTest {
             OuterSonicApp()
         }
 
-        composeRule.onNodeWithText("OS ULTRA").performClick()
+        // Enter the Studio through the primary navigation, then select the
+        // OS ULTRA workspace tab explicitly. This avoids matching the Home
+        // quick-link card or attempting to assert a page that was never opened.
+        composeRule.onNodeWithText("STUDIO").performClick()
+        composeRule.onNodeWithContentDescription("OS ULTRA")
+            .performClick()
+            .assertIsSelected()
         composeRule.onNodeWithText("DEVELOPMENT ACCESS · AUTOMATICALLY OPEN")
             .performScrollTo()
             .assertIsDisplayed()
