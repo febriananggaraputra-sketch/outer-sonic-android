@@ -107,6 +107,12 @@ internal fun selectPrimaryExternalMediaSession(
     sessions: List<ExternalMediaSessionSnapshot>
 ): ExternalMediaSessionSnapshot? = sessions.firstOrNull { it.isActive } ?: sessions.firstOrNull()
 
+/** Keep a user-requested bypass sticky across player audio-session recreation. */
+internal fun shouldAutoAttachPlayerSessionEffect(
+    globalOutputRequested: Boolean,
+    bypassed: Boolean
+): Boolean = globalOutputRequested && !bypassed
+
 /**
  * Accept player-provided audio-session broadcasts only for a currently active,
  * externally detected media app. Session 0 is reserved for the global-mix path.
