@@ -96,6 +96,45 @@ internal fun selectPrimaryExternalMediaSession(
     sessions: List<ExternalMediaSessionSnapshot>
 ): ExternalMediaSessionSnapshot? = sessions.firstOrNull { it.isActive } ?: sessions.firstOrNull()
 
+/** Bypass/Resume controls are meaningful only while the native global EQ is owned or bypassed. */
+internal fun canToggleGlobalOutputEqualizer(status: ExternalAudioStatusSnapshot): Boolean =
+    status.serviceRunning && (
+        status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ||
+            status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED
+        )
+
+/**
+ * A foreground service is not evidence that an effect is attached or processing audio.
+ * Keep its label tied to the native controller state and never imply a verified signal path.
+ */
+internal fun externalAudioServiceStatusLabel(status: ExternalAudioStatusSnapshot): String {
+    if (!status.serviceRunning) return "Nonaktif"
+
+    val globalState = status.globalOutputEqualizer.state
+    return when {
+        status.bypassed && canToggleGlobalOutputEqualizer(status) ->
+            "Bypassed · path unverified"
+        status.bypassed ->
+            "Paused · DSP unverified"
+        globalState == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ->
+            "Control only · path unverified"
+        globalState == LegacyGlobalEqualizerState.CONTROL_LOST ->
+            "Control lost · DSP unverified"
+        globalState == LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED ->
+            "Control unavailable"
+        globalState == LegacyGlobalEqualizerState.UNSUPPORTED ->
+            "Unsupported · playback unchanged"
+        globalState == LegacyGlobalEqualizerState.ERROR ->
+            "EQ error · path unverified"
+        globalState == LegacyGlobalEqualizerState.BYPASSED ->
+            "Bypassed · path unverified"
+        globalState == LegacyGlobalEqualizerState.CLOSED ->
+            "EQ released · DSP unverified"
+        else ->
+            "Status only · DSP unverified"
+    }
+}
+
 object ExternalAudioStatusHub {
     @Volatile
     var current: ExternalAudioStatusSnapshot = ExternalAudioStatusSnapshot()
