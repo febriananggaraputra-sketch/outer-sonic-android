@@ -18,6 +18,72 @@ class ExternalAudioStatusHubTest {
     }
 
     @Test
+    fun staleBypassRequiresRunningServiceAndOwnedGlobalEqController() {
+        val statusOnly = ExternalAudioStatusSnapshot(serviceRunning = true)
+        assertFalse(canBypassGlobalOutputEqualizer(statusOnly, controllerAvailable = false))
+
+        val controlled = statusOnly.copy(
+            globalOutputEqualizer = LegacyGlobalEqualizerSnapshot(
+                state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+            )
+        )
+        assertFalse(canBypassGlobalOutputEqualizer(controlled, controllerAvailable = false))
+        assertTrue(canBypassGlobalOutputEqualizer(controlled, controllerAvailable = true))
+        assertFalse(
+            canBypassGlobalOutputEqualizer(
+                controlled.copy(serviceRunning = false),
+                controllerAvailable = true
+            )
+        )
+    }
+
+    @Test
+    fun staleResumeRequiresPersistedBypassedExperimentOrController() {
+        val statusOnly = ExternalAudioStatusSnapshot(serviceRunning = true)
+        assertFalse(
+            shouldResumeGlobalOutputEqualizer(
+                statusOnly,
+                controllerAvailable = false,
+                globalOutputRequested = false
+            )
+        )
+
+        val bypassed = statusOnly.copy(
+            globalOutputEqualizer = LegacyGlobalEqualizerSnapshot(
+                state = LegacyGlobalEqualizerState.BYPASSED
+            )
+        )
+        assertFalse(
+            shouldResumeGlobalOutputEqualizer(
+                bypassed,
+                controllerAvailable = false,
+                globalOutputRequested = false
+            )
+        )
+        assertTrue(
+            shouldResumeGlobalOutputEqualizer(
+                bypassed,
+                controllerAvailable = false,
+                globalOutputRequested = true
+            )
+        )
+        assertTrue(
+            shouldResumeGlobalOutputEqualizer(
+                bypassed,
+                controllerAvailable = true,
+                globalOutputRequested = false
+            )
+        )
+        assertFalse(
+            shouldResumeGlobalOutputEqualizer(
+                bypassed.copy(serviceRunning = false),
+                controllerAvailable = true,
+                globalOutputRequested = true
+            )
+        )
+    }
+
+    @Test
     fun externalServiceStatusDoesNotTreatServiceLivenessAsActiveDsp() {
         val statusOnly = ExternalAudioStatusSnapshot(serviceRunning = true)
 
