@@ -190,6 +190,9 @@ internal fun externalAudioServiceStatusLabel(status: ExternalAudioStatusSnapshot
     if (failedSessionEffect != null && globalState == LegacyGlobalEqualizerState.CONTROL_ACQUIRED) {
         return "${failedSessionEffect.appLabel} session EQ unavailable · global control only"
     }
+    if (failedSessionEffect != null && globalState == LegacyGlobalEqualizerState.BYPASSED) {
+        return "${failedSessionEffect.appLabel} session EQ unavailable · Bypassed"
+    }
     if (failedSessionEffect != null) {
         return "${failedSessionEffect.appLabel} · session EQ unavailable"
     }
