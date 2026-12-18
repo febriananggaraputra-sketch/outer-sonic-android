@@ -24,6 +24,16 @@ data class ExternalMediaSessionSnapshot(
             playbackState == ExternalMediaPlaybackState.CONNECTING
 }
 
+data class AppAudioSessionEqualizerSnapshot(
+    val packageName: String,
+    val appLabel: String,
+    val audioSessionId: Int,
+    val state: LegacyGlobalEqualizerState,
+    val presetLabel: String? = null,
+    val bandCount: Int = 0,
+    val message: String
+)
+
 data class ExternalAudioStatusSnapshot(
     val serviceRunning: Boolean = false,
     val bypassed: Boolean = false,
@@ -31,6 +41,7 @@ data class ExternalAudioStatusSnapshot(
     val mediaListenerConnected: Boolean = false,
     val mediaSessionDetected: Boolean = false,
     val externalMediaSessions: List<ExternalMediaSessionSnapshot> = emptyList(),
+    val appAudioSessionEqualizers: List<AppAudioSessionEqualizerSnapshot> = emptyList(),
     val mediaAppLabel: String? = null,
     val mediaAppPackage: String? = null,
     val playbackState: ExternalMediaPlaybackState = ExternalMediaPlaybackState.UNKNOWN,
@@ -96,12 +107,38 @@ internal fun selectPrimaryExternalMediaSession(
     sessions: List<ExternalMediaSessionSnapshot>
 ): ExternalMediaSessionSnapshot? = sessions.firstOrNull { it.isActive } ?: sessions.firstOrNull()
 
-/** Bypass/Resume controls are meaningful only while the native global EQ is owned or bypassed. */
-internal fun canToggleGlobalOutputEqualizer(status: ExternalAudioStatusSnapshot): Boolean =
-    status.serviceRunning && (
-        status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ||
-            status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED
-        )
+/** Keep a user-requested bypass sticky across player audio-session recreation. */
+internal fun shouldAutoAttachPlayerSessionEffect(
+    globalOutputRequested: Boolean,
+    bypassed: Boolean
+): Boolean = globalOutputRequested && !bypassed
+
+/**
+ * Accept player-provided audio-session broadcasts only for a currently active,
+ * externally detected media app. Session 0 is reserved for the global-mix path.
+ */
+internal fun shouldAttachAppAudioSessionEffect(
+    packageName: String?,
+    audioSessionId: Int,
+    activeMediaSessions: List<ExternalMediaSessionSnapshot>,
+    ownPackageName: String
+): Boolean {
+    val sourcePackage = packageName?.takeIf { it.isNotBlank() } ?: return false
+    return sourcePackage != ownPackageName &&
+        audioSessionId > 0 &&
+        activeMediaSessions.any { it.packageName == sourcePackage && it.isActive }
+}
+
+/** Bypass/Resume controls are meaningful only while an owned native EQ controller exists. */
+internal fun canToggleGlobalOutputEqualizer(status: ExternalAudioStatusSnapshot): Boolean {
+    val globalToggleAvailable = status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ||
+        status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED
+    val appSessionToggleAvailable = status.appAudioSessionEqualizers.any {
+        it.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ||
+            it.state == LegacyGlobalEqualizerState.BYPASSED
+    }
+    return status.serviceRunning && (globalToggleAvailable || appSessionToggleAvailable)
+}
 
 /** Reject stale Bypass commands when no native controller currently owns the EQ. */
 internal fun canBypassGlobalOutputEqualizer(
@@ -110,29 +147,56 @@ internal fun canBypassGlobalOutputEqualizer(
 ): Boolean =
     status.serviceRunning &&
         controllerAvailable &&
-        status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+        (status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ||
+            status.appAudioSessionEqualizers.any {
+                it.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+            })
 
-/**
- * A controller may be recreated only for a previously requested experiment restored in
- * BYPASSED state. A stale Resume command must not silently start a status-only service.
- */
+/** A stale Resume command must not silently start a status-only service. */
 internal fun shouldResumeGlobalOutputEqualizer(
     status: ExternalAudioStatusSnapshot,
     controllerAvailable: Boolean,
     globalOutputRequested: Boolean
 ): Boolean =
     status.serviceRunning &&
-        status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED &&
+        (status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED ||
+            status.appAudioSessionEqualizers.any {
+                it.state == LegacyGlobalEqualizerState.BYPASSED
+            }) &&
         (controllerAvailable || globalOutputRequested)
 
 /**
- * A foreground service is not evidence that an effect is attached or processing audio.
- * Keep its label tied to the native controller state and never imply a verified signal path.
+ * A foreground service or an effect-controller handle is not proof of audible output.
+ * A player-session attachment is reported separately from the deprecated session-0 fallback.
  */
 internal fun externalAudioServiceStatusLabel(status: ExternalAudioStatusSnapshot): String {
     if (!status.serviceRunning) return "Nonaktif"
 
+    val activeSessionEffect = status.appAudioSessionEqualizers.firstOrNull {
+        it.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ||
+            it.state == LegacyGlobalEqualizerState.BYPASSED
+    }
+    if (activeSessionEffect != null) {
+        return when (activeSessionEffect.state) {
+            LegacyGlobalEqualizerState.BYPASSED ->
+                "${activeSessionEffect.appLabel} · session EQ bypassed"
+            else ->
+                "${activeSessionEffect.appLabel} · session EQ attached · path not measured"
+        }
+    }
+
+    val failedSessionEffect = status.appAudioSessionEqualizers.firstOrNull()
     val globalState = status.globalOutputEqualizer.state
+    if (failedSessionEffect != null && globalState == LegacyGlobalEqualizerState.CONTROL_ACQUIRED) {
+        return "${failedSessionEffect.appLabel} session EQ unavailable · global control only"
+    }
+    if (failedSessionEffect != null && globalState == LegacyGlobalEqualizerState.BYPASSED) {
+        return "${failedSessionEffect.appLabel} session EQ unavailable · Bypassed"
+    }
+    if (failedSessionEffect != null) {
+        return "${failedSessionEffect.appLabel} · session EQ unavailable"
+    }
+
     return when {
         status.bypassed && canToggleGlobalOutputEqualizer(status) ->
             "Bypassed · path unverified"
@@ -176,6 +240,10 @@ object ExternalAudioStatusHub {
 
     fun setGlobalOutputEqualizer(snapshot: LegacyGlobalEqualizerSnapshot) {
         publish(current.copy(globalOutputEqualizer = snapshot))
+    }
+
+    fun setAppAudioSessionEqualizers(snapshots: List<AppAudioSessionEqualizerSnapshot>) {
+        publish(current.copy(appAudioSessionEqualizers = snapshots.toList()))
     }
 
     fun setMediaListenerState(accessGranted: Boolean, connected: Boolean) {

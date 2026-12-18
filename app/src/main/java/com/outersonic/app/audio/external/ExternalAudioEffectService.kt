@@ -5,29 +5,104 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.audiofx.AudioEffect
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import com.outersonic.app.R
 import com.outersonic.app.audio.EqualizerPreset
 
-/** User-started service for experimental Android output-mix EQ and shade controls. */
+/** User-started service for native app-session EQ and the legacy output-mix fallback. */
 class ExternalAudioEffectService : Service() {
+    private data class AppAudioSessionKey(val packageName: String, val audioSessionId: Int)
+
     private val preferences by lazy {
         getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     }
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val appSessionEqualizers = mutableMapOf<AppAudioSessionKey, LegacyGlobalEqualizerController>()
+    private val appSessionStatuses = mutableMapOf<AppAudioSessionKey, AppAudioSessionEqualizerSnapshot>()
     private var statusObservation: AutoCloseable? = null
     private var foregroundStarted = false
     private var globalEqualizer: LegacyGlobalEqualizerController? = null
+    private var audioEffectSessionReceiverRegistered = false
     private var lastGlobalPresetId = DEFAULT_GLOBAL_PRESET_ID
+
+    private val audioEffectSessionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val senderIdentity = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                AudioEffectControlSessionSenderIdentity(
+                    apiLevel = Build.VERSION.SDK_INT,
+                    packageName = sentFromPackage,
+                    uid = sentFromUid.takeIf { it >= 0 }
+                )
+            } else {
+                null
+            }
+            val packageName = runCatching {
+                intent.getStringExtra(AudioEffect.EXTRA_PACKAGE_NAME)
+            }.getOrNull()
+            val audioSessionId = runCatching {
+                if (intent.hasExtra(AudioEffect.EXTRA_AUDIO_SESSION)) {
+                    intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0)
+                } else {
+                    null
+                }
+            }.getOrNull()
+            val validatedEvent = (
+                AudioEffectControlSessionEventValidator.validate(
+                    AudioEffectControlSessionBroadcast(
+                        action = intent.action,
+                        packageName = packageName,
+                        sessionId = audioSessionId,
+                        senderIdentity = senderIdentity
+                    )
+                ) as? AudioEffectControlSessionValidationResult.Accepted
+            )?.event ?: return
+
+            when (validatedEvent.action) {
+                AudioEffectControlSessionAction.OPEN -> {
+                    // Only a direct, OS-authenticated source-app broadcast may nominate a
+                    // player session. Framework-forwarded/system senders are intentionally
+                    // rejected because the package extra does not authenticate the player.
+                    mainHandler.postDelayed(
+                        {
+                            openAppAudioSessionEqualizer(
+                                validatedEvent.packageName,
+                                validatedEvent.sessionId,
+                                attempt = 0
+                            )
+                        },
+                        SESSION_OPEN_DEBOUNCE_MS
+                    )
+                }
+                AudioEffectControlSessionAction.CLOSE -> {
+                    closeAppAudioSessionEqualizer(
+                        validatedEvent.packageName,
+                        validatedEvent.sessionId
+                    )
+                }
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         ensureNotificationChannel(this)
+        registerAudioEffectSessionReceiver()
         statusObservation = ExternalAudioStatusHub.observe { latest ->
             if (foregroundStarted && latest.serviceRunning) updateNotification()
+            if (appSessionEqualizers.isNotEmpty() &&
+                (!latest.notificationListenerAccess || !latest.mediaListenerConnected)
+            ) {
+                closeAllAppAudioSessionEqualizers()
+            }
         }
     }
 
@@ -38,6 +113,7 @@ class ExternalAudioEffectService : Service() {
                 .putBoolean(KEY_ENABLED, false)
                 .putBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
                 .apply()
+            closeAllAppAudioSessionEqualizers()
             closeGlobalEqualizer()
             ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
             ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
@@ -48,29 +124,45 @@ class ExternalAudioEffectService : Service() {
 
         when (action) {
             ACTION_BYPASS -> {
-                val controller = globalEqualizer
-                if (canBypassGlobalOutputEqualizer(
-                        ExternalAudioStatusHub.current,
-                        controllerAvailable = controller != null
-                    ) && controller != null
-                ) {
-                    val result = controller.bypass()
-                    ExternalAudioStatusHub.setGlobalOutputEqualizer(result)
-                    val bypassed = result.state == LegacyGlobalEqualizerState.BYPASSED
+                if (appSessionEqualizers.isNotEmpty()) {
+                    appSessionEqualizers.values.toList().forEach { it.bypass() }
+                    publishAppAudioSessionStatuses()
+                    val bypassed = appSessionEqualizers.values.all {
+                        it.snapshot.state == LegacyGlobalEqualizerState.BYPASSED
+                    }
                     preferences.edit().putBoolean(KEY_BYPASSED, bypassed).apply()
                     ExternalAudioStatusHub.setServiceState(running = true, bypassed = bypassed)
+                } else {
+                    val controller = globalEqualizer
+                    if (canBypassGlobalOutputEqualizer(
+                            ExternalAudioStatusHub.current,
+                            controllerAvailable = controller != null
+                        ) && controller != null
+                    ) {
+                        val result = controller.bypass()
+                        ExternalAudioStatusHub.setGlobalOutputEqualizer(result)
+                        val bypassed = result.state == LegacyGlobalEqualizerState.BYPASSED
+                        preferences.edit().putBoolean(KEY_BYPASSED, bypassed).apply()
+                        ExternalAudioStatusHub.setServiceState(running = true, bypassed = bypassed)
+                    }
                 }
                 // A stale command is ignored; it cannot change service state or preferences.
             }
             ACTION_RESUME -> {
+                val hasAppSessionController = appSessionEqualizers.isNotEmpty()
                 val controller = globalEqualizer
                 val shouldResume = shouldResumeGlobalOutputEqualizer(
                     status = ExternalAudioStatusHub.current,
-                    controllerAvailable = controller != null,
+                    controllerAvailable = controller != null || hasAppSessionController,
                     globalOutputRequested = preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
                 )
                 if (shouldResume) {
-                    if (controller != null) {
+                    if (hasAppSessionController) {
+                        appSessionEqualizers.values
+                            .filter { it.snapshot.state == LegacyGlobalEqualizerState.BYPASSED }
+                            .forEach { it.resume() }
+                        publishAppAudioSessionStatuses()
+                    } else if (controller != null) {
                         ExternalAudioStatusHub.setGlobalOutputEqualizer(controller.resume())
                     } else {
                         lastGlobalPresetId = validFreePresetId(
@@ -84,6 +176,7 @@ class ExternalAudioEffectService : Service() {
                 // A stale command cannot start a new EQ experiment or alter status.
             }
             ACTION_START_GLOBAL_EQ -> {
+                closeAllAppAudioSessionEqualizers()
                 lastGlobalPresetId = validFreePresetId(intent?.getStringExtra(EXTRA_PRESET_ID))
                     ?: DEFAULT_GLOBAL_PRESET_ID
                 preferences.edit()
@@ -96,7 +189,7 @@ class ExternalAudioEffectService : Service() {
                 ExternalAudioStatusHub.setGlobalOutputEqualizer(
                     LegacyGlobalEqualizerSnapshot(
                         state = LegacyGlobalEqualizerState.NOT_ATTEMPTED,
-                        message = "Opening the Android global output EQ."
+                        message = "Opening the legacy Android global output EQ. A player-session EQ will replace it when a supported app broadcasts its session ID."
                     )
                 )
             }
@@ -111,7 +204,8 @@ class ExternalAudioEffectService : Service() {
                     .putBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
                     .putBoolean(KEY_BYPASSED, false)
                     .apply()
-                // An explicit status-only start must not resurrect a previous global EQ request.
+                // An explicit status-only start must not resurrect a previous EQ request.
+                closeAllAppAudioSessionEqualizers()
                 closeGlobalEqualizer()
                 ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
                 ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
@@ -131,7 +225,7 @@ class ExternalAudioEffectService : Service() {
                             LegacyGlobalEqualizerSnapshot(
                                 state = LegacyGlobalEqualizerState.BYPASSED,
                                 presetLabel = lastGlobalPresetId,
-                                message = "Service restored in bypassed state; Global EQ remains inactive until Resume is requested."
+                                message = "Service restored in bypassed state; EQ remains inactive until Resume is requested."
                             )
                         )
                     }
@@ -165,6 +259,9 @@ class ExternalAudioEffectService : Service() {
         foregroundStarted = false
         statusObservation?.close()
         statusObservation = null
+        mainHandler.removeCallbacksAndMessages(null)
+        unregisterAudioEffectSessionReceiver()
+        closeAllAppAudioSessionEqualizers()
         closeGlobalEqualizer()
         ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
         ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
@@ -172,6 +269,189 @@ class ExternalAudioEffectService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun registerAudioEffectSessionReceiver() {
+        if (audioEffectSessionReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+            addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(audioEffectSessionReceiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(audioEffectSessionReceiver, filter)
+        }
+        audioEffectSessionReceiverRegistered = true
+    }
+
+    private fun unregisterAudioEffectSessionReceiver() {
+        if (!audioEffectSessionReceiverRegistered) return
+        runCatching { unregisterReceiver(audioEffectSessionReceiver) }
+        audioEffectSessionReceiverRegistered = false
+    }
+
+    private fun openAppAudioSessionEqualizer(
+        packageName: String?,
+        audioSessionId: Int,
+        attempt: Int
+    ) {
+        if (!shouldAutoAttachPlayerSessionEffect(
+                globalOutputRequested = preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false),
+                bypassed = preferences.getBoolean(KEY_BYPASSED, false)
+            )
+        ) return
+
+        val currentStatus = ExternalAudioStatusHub.current
+        if (!shouldAttachAppAudioSessionEffect(
+                packageName = packageName,
+                audioSessionId = audioSessionId,
+                activeMediaSessions = currentStatus.externalMediaSessions,
+                ownPackageName = this.packageName
+            )
+        ) {
+            val sourcePackage = packageName?.takeIf {
+                it.isNotBlank() && it != this.packageName
+            }
+            if (sourcePackage != null && audioSessionId > 0 &&
+                attempt < MAX_SESSION_OPEN_RETRIES
+            ) {
+                mainHandler.postDelayed(
+                    {
+                        openAppAudioSessionEqualizer(
+                            packageName = sourcePackage,
+                            audioSessionId = audioSessionId,
+                            attempt = attempt + 1
+                        )
+                    },
+                    SESSION_OPEN_RETRY_DELAY_MS
+                )
+            }
+            return
+        }
+
+        val sourcePackage = packageName ?: return
+        val mediaSource = currentStatus.externalMediaSessions.firstOrNull {
+            it.packageName == sourcePackage && it.isActive
+        } ?: return
+        val key = AppAudioSessionKey(sourcePackage, audioSessionId)
+
+        appSessionEqualizers.keys
+            .filter { it.packageName == sourcePackage && it != key }
+            .toList()
+            .forEach { closeAppAudioSessionEqualizer(it.packageName, it.audioSessionId) }
+        appSessionStatuses.keys
+            .filter { it.packageName == sourcePackage && it != key }
+            .toList()
+            .forEach { appSessionStatuses.remove(it) }
+
+        appSessionEqualizers.remove(key)?.close()
+        appSessionStatuses.remove(key)
+        val preset = findFreePreset(lastGlobalPresetId) ?: return
+
+        when (val result = LegacyGlobalEqualizerController.open(audioSessionId = audioSessionId) { snapshot ->
+            appSessionStatuses[key] = snapshot.toAppSessionSnapshot(
+                packageName = sourcePackage,
+                appLabel = mediaSource.appLabel,
+                audioSessionId = audioSessionId
+            )
+            publishAppAudioSessionStatuses()
+        }) {
+            is LegacyGlobalEqualizerOpenResult.Ready -> {
+                val applied = result.controller.applyPreset(preset)
+                if (applied.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED) {
+                    appSessionEqualizers[key] = result.controller
+                    appSessionStatuses[key] = applied.toAppSessionSnapshot(
+                        packageName = sourcePackage,
+                        appLabel = mediaSource.appLabel,
+                        audioSessionId = audioSessionId
+                    )
+                    publishAppAudioSessionStatuses()
+
+                    // Prefer the precise player session to avoid applying the same EQ twice.
+                    closeGlobalEqualizer()
+                    ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                        LegacyGlobalEqualizerSnapshot(
+                            state = LegacyGlobalEqualizerState.CLOSED,
+                            presetLabel = preset.label,
+                            message = "Legacy session-0 EQ released; using the app-specific audio session instead."
+                        )
+                    )
+                    preferences.edit().putBoolean(KEY_BYPASSED, false).apply()
+                    ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
+                } else {
+                    // A refused or mismatched player session must not displace the global
+                    // fallback or become the controller used by Bypass/Resume.
+                    result.controller.close()
+                    appSessionStatuses[key] = applied.toAppSessionSnapshot(
+                        packageName = sourcePackage,
+                        appLabel = mediaSource.appLabel,
+                        audioSessionId = audioSessionId
+                    )
+                    publishAppAudioSessionStatuses()
+                }
+            }
+            is LegacyGlobalEqualizerOpenResult.Unavailable -> {
+                appSessionStatuses[key] = result.snapshot.toAppSessionSnapshot(
+                    packageName = sourcePackage,
+                    appLabel = mediaSource.appLabel,
+                    audioSessionId = audioSessionId
+                )
+                publishAppAudioSessionStatuses()
+            }
+        }
+    }
+
+    private fun closeAppAudioSessionEqualizer(packageName: String?, audioSessionId: Int) {
+        val sourcePackage = packageName?.takeIf { it.isNotBlank() } ?: return
+        if (audioSessionId <= 0) return
+        val key = AppAudioSessionKey(sourcePackage, audioSessionId)
+        appSessionEqualizers.remove(key)?.close()
+        appSessionStatuses.remove(key)
+        publishAppAudioSessionStatuses()
+        preserveBypassedStateIfNeeded()
+    }
+
+    private fun closeAllAppAudioSessionEqualizers() {
+        appSessionEqualizers.values.toList().forEach { it.close() }
+        appSessionEqualizers.clear()
+        appSessionStatuses.clear()
+        ExternalAudioStatusHub.setAppAudioSessionEqualizers(emptyList())
+        preserveBypassedStateIfNeeded()
+    }
+
+    private fun preserveBypassedStateIfNeeded() {
+        val bypassed = preferences.getBoolean(KEY_BYPASSED, false)
+        val globalOutputRequested = preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
+        if (!bypassed || !globalOutputRequested) return
+
+        ExternalAudioStatusHub.setGlobalOutputEqualizer(
+            LegacyGlobalEqualizerSnapshot(
+                state = LegacyGlobalEqualizerState.BYPASSED,
+                presetLabel = lastGlobalPresetId,
+                message = "Player audio session ended. Your Bypass choice remains active until you select Resume."
+            )
+        )
+        ExternalAudioStatusHub.setServiceState(running = true, bypassed = true)
+    }
+
+    private fun publishAppAudioSessionStatuses() {
+        ExternalAudioStatusHub.setAppAudioSessionEqualizers(appSessionStatuses.values.toList())
+    }
+
+    private fun LegacyGlobalEqualizerSnapshot.toAppSessionSnapshot(
+        packageName: String,
+        appLabel: String,
+        audioSessionId: Int
+    ) = AppAudioSessionEqualizerSnapshot(
+        packageName = packageName,
+        appLabel = appLabel,
+        audioSessionId = audioSessionId,
+        state = state,
+        presetLabel = presetLabel,
+        bandCount = bandCount,
+        message = message
+    )
 
     private fun startGlobalEqualizer(presetId: String) {
         closeGlobalEqualizer()
@@ -200,8 +480,14 @@ class ExternalAudioEffectService : Service() {
 
     private fun applyGlobalPreset(presetId: String) {
         val preset = findFreePreset(presetId)
+        if (preset == null) return
+        if (appSessionEqualizers.isNotEmpty()) {
+            appSessionEqualizers.values.toList().forEach { it.applyPreset(preset) }
+            publishAppAudioSessionStatuses()
+            return
+        }
         val controller = globalEqualizer
-        if (preset == null || controller == null) {
+        if (controller == null) {
             ExternalAudioStatusHub.setGlobalOutputEqualizer(
                 ExternalAudioStatusHub.current.globalOutputEqualizer.copy(
                     state = LegacyGlobalEqualizerState.ERROR,
@@ -244,7 +530,7 @@ class ExternalAudioEffectService : Service() {
 
     private fun buildNotification(): Notification {
         val status = ExternalAudioStatusHub.current
-        // Service liveness and native effect control are not signal-path verification.
+        // Service liveness and effect control remain separate from audible route proof.
         val detail = externalAudioServiceStatusLabel(status)
         val contentIntent = packageManager.getLaunchIntentForPackage(packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -252,9 +538,15 @@ class ExternalAudioEffectService : Service() {
                 PendingIntent.getActivity(this, REQUEST_OPEN_APP, launchIntent, pendingIntentFlags())
             }
         val canToggleGlobalEq = canToggleGlobalOutputEqualizer(status)
+        val sessionBypassed = status.appAudioSessionEqualizers.any {
+            it.state == LegacyGlobalEqualizerState.BYPASSED
+        }
+        val isGlobalEqBypassed = if (status.appAudioSessionEqualizers.isNotEmpty()) {
+            sessionBypassed
+        } else {
+            status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED
+        }
         val toggleAction = if (canToggleGlobalEq) {
-            val isGlobalEqBypassed =
-                status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED
             if (isGlobalEqBypassed) {
                 Notification.Action.Builder(
                     android.R.drawable.ic_media_play,
@@ -288,8 +580,6 @@ class ExternalAudioEffectService : Service() {
             .setShowWhen(false)
             .setOngoing(true)
 
-        // Do not offer Bypass/Resume when the service is only reporting status or
-        // Android has not granted native global-EQ control.
         if (toggleAction != null) notification.addAction(toggleAction)
         notification.addAction(stopAction)
         return notification.build()
@@ -327,6 +617,9 @@ class ExternalAudioEffectService : Service() {
         private const val REQUEST_OPEN_APP = 5302
         private const val REQUEST_TOGGLE = 5303
         private const val REQUEST_STOP = 5304
+        private const val SESSION_OPEN_DEBOUNCE_MS = 350L
+        private const val SESSION_OPEN_RETRY_DELAY_MS = 250L
+        private const val MAX_SESSION_OPEN_RETRIES = 3
 
         fun ensureNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT < 26) return

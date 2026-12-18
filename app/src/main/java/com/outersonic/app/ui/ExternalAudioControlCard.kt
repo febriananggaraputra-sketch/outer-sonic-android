@@ -42,7 +42,6 @@ fun ExternalAudioControlCard() {
     var presetMenuExpanded by remember { mutableStateOf(false) }
     val freePresets = remember { EqualizerPreset.entries.filter { it.isSelectable } }
     val selectedPreset = freePresets.firstOrNull { it.id == selectedPresetId } ?: freePresets.first()
-    val enableAppNotificationsMessage = stringResource(R.string.external_audio_enable_app_notifications)
     val serviceStartFailedMessage = stringResource(R.string.external_audio_service_start_failed)
 
     fun startGlobalOutput() {
@@ -57,7 +56,7 @@ fun ExternalAudioControlCard() {
             accessHint = if (notificationsVisible) {
                 null
             } else {
-                "Global EQ start requested. Notifications are disabled, so shade controls may be hidden; use this card to retry or turn it off."
+                "EQ start requested. Notifications are disabled, so shade controls may be hidden; use this card to retry or turn it off."
             }
         }.onFailure {
             accessHint = serviceStartFailedMessage + " (" + it.javaClass.simpleName + ")"
@@ -74,18 +73,37 @@ fun ExternalAudioControlCard() {
     }
 
     val globalStatus = status.globalOutputEqualizer
-    val globalStateLabel = when (globalStatus.state) {
-        LegacyGlobalEqualizerState.NOT_ATTEMPTED -> "Not started"
-        LegacyGlobalEqualizerState.CONTROL_ACQUIRED -> "Control acquired · signal path not verified"
-        LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED -> "Control not acquired"
-        LegacyGlobalEqualizerState.CONTROL_LOST -> "Control lost"
-        LegacyGlobalEqualizerState.BYPASSED -> "Bypassed"
-        LegacyGlobalEqualizerState.UNSUPPORTED -> "Unsupported by this audio stack"
-        LegacyGlobalEqualizerState.ERROR -> "External EQ error"
-        LegacyGlobalEqualizerState.CLOSED -> "Released"
+    val sessionEffect = status.appAudioSessionEqualizers.firstOrNull {
+        it.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ||
+            it.state == LegacyGlobalEqualizerState.BYPASSED
     }
+    val globalStateLabel = when {
+        sessionEffect != null && sessionEffect.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ->
+            "${sessionEffect.appLabel} app-session EQ attached"
+        sessionEffect != null && sessionEffect.state == LegacyGlobalEqualizerState.BYPASSED ->
+            "${sessionEffect.appLabel} app-session EQ bypassed"
+        status.appAudioSessionEqualizers.isNotEmpty() ->
+            status.appAudioSessionEqualizers.first().message
+        else -> when (globalStatus.state) {
+            LegacyGlobalEqualizerState.NOT_ATTEMPTED -> "Not started"
+            LegacyGlobalEqualizerState.CONTROL_ACQUIRED -> "Global EQ control acquired · path not verified"
+            LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED -> "Global EQ control not acquired"
+            LegacyGlobalEqualizerState.CONTROL_LOST -> "Global EQ control lost"
+            LegacyGlobalEqualizerState.BYPASSED -> "Global EQ bypassed"
+            LegacyGlobalEqualizerState.UNSUPPORTED -> "Unsupported by this audio stack"
+            LegacyGlobalEqualizerState.ERROR -> "External EQ error"
+            LegacyGlobalEqualizerState.CLOSED -> "Released"
+        }
+    }
+    val activeExternalSource = status.externalMediaSessions.firstOrNull { it.isActive }
+    val appSessionEffectSeenForActiveSource = activeExternalSource != null &&
+        status.appAudioSessionEqualizers.any { it.packageName == activeExternalSource.packageName }
     val globalModeAvailable = canToggleGlobalOutputEqualizer(status)
-    val globalEqBypassed = globalStatus.state == LegacyGlobalEqualizerState.BYPASSED
+    val globalEqBypassed = if (sessionEffect != null) {
+        sessionEffect.state == LegacyGlobalEqualizerState.BYPASSED
+    } else {
+        globalStatus.state == LegacyGlobalEqualizerState.BYPASSED
+    }
     val statusLabel = externalAudioServiceStatusLabel(status)
 
     SonicGlassPanel(modifier = Modifier.fillMaxWidth()) {
@@ -117,10 +135,7 @@ fun ExternalAudioControlCard() {
                 onClick = { presetMenuExpanded = true },
                 modifier = Modifier.weight(1f)
             ) {
-                Text(
-                    selectedPreset.label,
-                    maxLines = 1
-                )
+                Text(selectedPreset.label, maxLines = 1)
             }
             DropdownMenu(
                 expanded = presetMenuExpanded,
@@ -139,6 +154,28 @@ fun ExternalAudioControlCard() {
                     )
                 }
             }
+        }
+
+        if (activeExternalSource != null && !appSessionEffectSeenForActiveSource) {
+            Text(
+                text = "${activeExternalSource.appLabel} terdeteksi sedang memutar audio, tetapi ID audio-session untuk efek EQ belum diterima. Jalur global masih bergantung pada dukungan perangkat.",
+                color = SonicColors.textSecondary,
+                fontSize = 10.sp
+            )
+        }
+
+        status.appAudioSessionEqualizers.forEach { effect ->
+            Text(
+                text = "${effect.appLabel}: ${effect.state.name.replace('_', ' ')}",
+                color = SonicColors.turquoise,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = effect.message,
+                color = SonicColors.textSecondary,
+                fontSize = 10.sp
+            )
         }
 
         if (status.serviceRunning) {
@@ -215,11 +252,15 @@ fun ExternalAudioControlCard() {
             color = SonicColors.textSecondary,
             fontSize = 11.sp
         )
-        Text(
-            globalStatus.message,
-            color = SonicColors.textSecondary,
-            fontSize = 10.sp
-        )
+        if (status.appAudioSessionEqualizers.isEmpty() ||
+            globalStatus.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+        ) {
+            Text(
+                globalStatus.message,
+                color = SonicColors.textSecondary,
+                fontSize = 10.sp
+            )
+        }
         accessHint?.let { hint ->
             Text(text = hint, color = SonicColors.turquoise, fontSize = 11.sp)
         }
