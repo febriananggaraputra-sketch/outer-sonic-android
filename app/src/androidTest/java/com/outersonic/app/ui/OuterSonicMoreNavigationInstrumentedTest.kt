@@ -22,14 +22,13 @@ class OuterSonicMoreNavigationInstrumentedTest {
             OuterSonicApp()
         }
 
-        // Enter the Studio through the primary navigation, then select the
-        // OS ULTRA workspace tab explicitly. This avoids matching the Home
-        // quick-link card or attempting to assert a page that was never opened.
-        composeRule.onNodeWithText("STUDIO").performClick()
-        composeRule.onNodeWithContentDescription("OS ULTRA")
+        // The Home quick link sits below the external-media cards. Bring it
+        // into view before clicking, then verify that it selected the OS ULTRA
+        // Studio tab rather than merely matching a label elsewhere.
+        composeRule.onNodeWithText("OS ULTRA")
             .performScrollTo()
             .performClick()
-            .assertIsSelected()
+        composeRule.onNodeWithContentDescription("OS ULTRA").assertIsSelected()
         composeRule.onNodeWithText("DEVELOPMENT ACCESS · AUTOMATICALLY OPEN")
             .performScrollTo()
             .assertIsDisplayed()
