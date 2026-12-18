@@ -155,3 +155,10 @@ PR #21 on `feature/stage5-multi-media-session-status` extends the Home card from
 CI #289 (run [50258225557](https://github.com/0utershouse-id/outer-sonic-android/actions/runs/50258225557)) on commit [5b4af1ac9f1470aa75b4c88383678ee955e6aea4](https://github.com/0utershouse-id/outer-sonic-android/commit/5b4af1ac9f1470aa75b4c88383678ee955e6aea4) completed successfully. Extracted XML reports confirm **110 Audio Engine JVM tests + 92 App JVM tests + 36 API 35 emulator instrumentation tests = 238 passed**, with zero failures, errors, or skips. The multi-session Home Compose test contains seven passing assertions/checks.
 
 Debug APK, unsigned Release APK, and Audio Engine benchmark APK assembly succeeded. The benchmark APK was not executed. These CI results validate build and automated state/UI behavior only; they do not establish physical media-session detection, Spotify/YouTube DSP processing, output-route compatibility, or acoustic performance. Physical verification remains outstanding.
+
+
+## 12. Device Center compatibility status — 18 December 2026
+
+The Device Center now includes a compact **External Audio Compatibility** summary with separate rows for public media-session detection and the experimental Global Output EQ engine state. The media row reports only whether Notification Access is unavailable, the listener is disconnected, no external sessions are exposed, or how many external sessions Android exposes. The Global Output EQ row reports only its native effect-controller state (not attempted, control acquired, bypassed, control lost, unsupported, error, or released).
+
+The card explicitly states that a media-session count, native effect control, and the output-endpoint inventory are independent observations. None verifies that Spotify, YouTube, or another third-party stream passes through Outer Sonic DSP, nor does an available endpoint establish the active route. The Internal Player PCM DSP path remains separate. This is a truthful status presentation, not a new audio-processing adapter.
