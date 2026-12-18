@@ -32,9 +32,9 @@ class ExternalMediaSessionStatusCardTest {
         val openedSettings = AtomicBoolean(false)
         composeRule.setContent {
             MaterialTheme {
-                ExternalMediaSessionStatusCard {
-                    openedSettings.set(true)
-                }
+                ExternalMediaSessionStatusCard(
+                    onOpenSettings = { openedSettings.set(true) }
+                )
             }
         }
 
