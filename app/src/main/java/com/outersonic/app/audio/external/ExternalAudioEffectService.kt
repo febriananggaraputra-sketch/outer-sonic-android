@@ -44,7 +44,7 @@ class ExternalAudioEffectService : Service() {
                     // Let MediaSessionManager publish the active source before validating the
                     // player-provided session token against the currently playing package.
                     mainHandler.postDelayed(
-                        { openAppAudioSessionEqualizer(packageName, audioSessionId) },
+                        { openAppAudioSessionEqualizer(packageName, audioSessionId, attempt = 0) },
                         SESSION_OPEN_DEBOUNCE_MS
                     )
                 }
@@ -254,8 +254,17 @@ class ExternalAudioEffectService : Service() {
         audioEffectSessionReceiverRegistered = false
     }
 
-    private fun openAppAudioSessionEqualizer(packageName: String?, audioSessionId: Int) {
-        if (!preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)) return
+    private fun openAppAudioSessionEqualizer(
+        packageName: String?,
+        audioSessionId: Int,
+        attempt: Int
+    ) {
+        if (!shouldAutoAttachPlayerSessionEffect(
+                globalOutputRequested = preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false),
+                bypassed = preferences.getBoolean(KEY_BYPASSED, false)
+            )
+        ) return
+
         val currentStatus = ExternalAudioStatusHub.current
         if (!shouldAttachAppAudioSessionEffect(
                 packageName = packageName,
@@ -263,7 +272,26 @@ class ExternalAudioEffectService : Service() {
                 activeMediaSessions = currentStatus.externalMediaSessions,
                 ownPackageName = this.packageName
             )
-        ) return
+        ) {
+            val sourcePackage = packageName?.takeIf {
+                it.isNotBlank() && it != this.packageName
+            }
+            if (sourcePackage != null && audioSessionId > 0 &&
+                attempt < MAX_SESSION_OPEN_RETRIES
+            ) {
+                mainHandler.postDelayed(
+                    {
+                        openAppAudioSessionEqualizer(
+                            packageName = sourcePackage,
+                            audioSessionId = audioSessionId,
+                            attempt = attempt + 1
+                        )
+                    },
+                    SESSION_OPEN_RETRY_DELAY_MS
+                )
+            }
+            return
+        }
 
         val sourcePackage = packageName ?: return
         val mediaSource = currentStatus.externalMediaSessions.firstOrNull {
@@ -344,6 +372,7 @@ class ExternalAudioEffectService : Service() {
         appSessionEqualizers.remove(key)?.close()
         appSessionStatuses.remove(key)
         publishAppAudioSessionStatuses()
+        preserveBypassedStateIfNeeded()
     }
 
     private fun closeAllAppAudioSessionEqualizers() {
@@ -351,6 +380,22 @@ class ExternalAudioEffectService : Service() {
         appSessionEqualizers.clear()
         appSessionStatuses.clear()
         ExternalAudioStatusHub.setAppAudioSessionEqualizers(emptyList())
+        preserveBypassedStateIfNeeded()
+    }
+
+    private fun preserveBypassedStateIfNeeded() {
+        val bypassed = preferences.getBoolean(KEY_BYPASSED, false)
+        val globalOutputRequested = preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
+        if (!bypassed || !globalOutputRequested) return
+
+        ExternalAudioStatusHub.setGlobalOutputEqualizer(
+            LegacyGlobalEqualizerSnapshot(
+                state = LegacyGlobalEqualizerState.BYPASSED,
+                presetLabel = lastGlobalPresetId,
+                message = "Player audio session ended. Your Bypass choice remains active until you select Resume."
+            )
+        )
+        ExternalAudioStatusHub.setServiceState(running = true, bypassed = true)
     }
 
     private fun publishAppAudioSessionStatuses() {
@@ -536,6 +581,8 @@ class ExternalAudioEffectService : Service() {
         private const val REQUEST_TOGGLE = 5303
         private const val REQUEST_STOP = 5304
         private const val SESSION_OPEN_DEBOUNCE_MS = 350L
+        private const val SESSION_OPEN_RETRY_DELAY_MS = 250L
+        private const val MAX_SESSION_OPEN_RETRIES = 3
 
         fun ensureNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT < 26) return
