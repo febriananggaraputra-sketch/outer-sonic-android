@@ -15,6 +15,7 @@ class ExternalAudioStatusHubTest {
         ExternalAudioStatusHub.setMediaListenerState(accessGranted = false, connected = false)
         ExternalAudioStatusHub.setMediaSessions(emptyList(), "com.outersonic.app")
         ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
+        ExternalAudioStatusHub.setAppAudioSessionEqualizers(emptyList())
     }
 
     @Test
@@ -270,6 +271,103 @@ class ExternalAudioStatusHubTest {
         assertNull(ExternalAudioStatusHub.current.mediaAppLabel)
         assertNull(ExternalAudioStatusHub.current.mediaAppPackage)
         assertTrue(ExternalAudioStatusHub.current.internalPlayerActive)
+    }
+ 
+    @Test
+    fun appAudioSessionBroadcastRequiresAnActiveExternalMediaSession() {
+        val spotifyPlaying = ExternalMediaSessionSnapshot(
+            "com.spotify.music", "Spotify", ExternalMediaPlaybackState.PLAYING
+        )
+        assertTrue(
+            shouldAttachAppAudioSessionEffect(
+                packageName = "com.spotify.music",
+                audioSessionId = 42,
+                activeMediaSessions = listOf(spotifyPlaying),
+                ownPackageName = "com.outersonic.app"
+            )
+        )
+        assertFalse(
+            shouldAttachAppAudioSessionEffect(
+                packageName = "com.spotify.music",
+                audioSessionId = 0,
+                activeMediaSessions = listOf(spotifyPlaying),
+                ownPackageName = "com.outersonic.app"
+            )
+        )
+        assertFalse(
+            shouldAttachAppAudioSessionEffect(
+                packageName = "com.spotify.music",
+                audioSessionId = 42,
+                activeMediaSessions = listOf(
+                    spotifyPlaying.copy(playbackState = ExternalMediaPlaybackState.PAUSED)
+                ),
+                ownPackageName = "com.outersonic.app"
+            )
+        )
+        assertFalse(
+            shouldAttachAppAudioSessionEffect(
+                packageName = "com.outersonic.app",
+                audioSessionId = 42,
+                activeMediaSessions = listOf(spotifyPlaying),
+                ownPackageName = "com.outersonic.app"
+            )
+        )
+        assertFalse(
+            shouldAttachAppAudioSessionEffect(
+                packageName = "com.example.unknown",
+                audioSessionId = 42,
+                activeMediaSessions = listOf(spotifyPlaying),
+                ownPackageName = "com.outersonic.app"
+            )
+        )
+    }
+
+    @Test
+    fun appSessionEqualizerStatusEnablesOnlyValidBypassAndResumeControls() {
+        val attached = ExternalAudioStatusSnapshot(
+            serviceRunning = true,
+            appAudioSessionEqualizers = listOf(
+                AppAudioSessionEqualizerSnapshot(
+                    packageName = "com.spotify.music",
+                    appLabel = "Spotify",
+                    audioSessionId = 42,
+                    state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
+                    presetLabel = "Balanced",
+                    bandCount = 5,
+                    message = "Android read back EQ bands for Spotify."
+                )
+            )
+        )
+        assertEquals(
+            "Spotify · session EQ attached · path not measured",
+            externalAudioServiceStatusLabel(attached)
+        )
+        assertTrue(canToggleGlobalOutputEqualizer(attached))
+        assertTrue(canBypassGlobalOutputEqualizer(attached, controllerAvailable = true))
+        assertFalse(attached.processingPathVerified)
+
+        val bypassed = attached.copy(
+            appAudioSessionEqualizers = attached.appAudioSessionEqualizers.map {
+                it.copy(state = LegacyGlobalEqualizerState.BYPASSED)
+            }
+        )
+        assertEquals("Spotify · session EQ bypassed", externalAudioServiceStatusLabel(bypassed))
+        assertTrue(canToggleGlobalOutputEqualizer(bypassed))
+        assertTrue(
+            shouldResumeGlobalOutputEqualizer(
+                status = bypassed,
+                controllerAvailable = true,
+                globalOutputRequested = true
+            )
+        )
+    }
+
+    @Test
+    fun sessionBandReadbackMustMatchEveryWrittenBand() {
+        val written = listOf<Short>(-600, -300, 0, 150, 300)
+        assertTrue(equalizerBandReadbackMatches(written, written.toList()))
+        assertFalse(equalizerBandReadbackMatches(written, listOf(-600, -300, 0, 150, 250)))
+        assertFalse(equalizerBandReadbackMatches(emptyList(), emptyList()))
     }
 
     @Test
