@@ -1,9 +1,5 @@
 package com.outersonic.app.ui
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,54 +38,34 @@ fun ExternalAudioControlCard() {
     val context = LocalContext.current
     var status by remember { mutableStateOf(ExternalAudioStatusHub.current) }
     var accessHint by remember { mutableStateOf<String?>(null) }
-    var requestGlobalAfterPermission by remember { mutableStateOf(false) }
     var selectedPresetId by remember { mutableStateOf("balanced-daily") }
     var presetMenuExpanded by remember { mutableStateOf(false) }
     val freePresets = remember { EqualizerPreset.entries.filter { it.isSelectable } }
     val selectedPreset = freePresets.firstOrNull { it.id == selectedPresetId } ?: freePresets.first()
     val enableAppNotificationsMessage = stringResource(R.string.external_audio_enable_app_notifications)
     val serviceStartFailedMessage = stringResource(R.string.external_audio_service_start_failed)
-    val notificationPermissionRequiredMessage = stringResource(
-        R.string.external_audio_notification_permission_required
-    )
 
     fun startGlobalOutput() {
         ExternalAudioEffectService.ensureNotificationChannel(context)
-        if (!ExternalAudioAccess.areExternalAudioNotificationsEnabled(context)) {
-            accessHint = enableAppNotificationsMessage
-            runCatching {
-                context.startActivity(ExternalAudioAccess.appNotificationSettingsIntent(context))
-            }
-            return
-        }
+        val notificationsVisible =
+            ExternalAudioAccess.hasNotificationPermission(context) &&
+                ExternalAudioAccess.areExternalAudioNotificationsEnabled(context)
         runCatching {
+            // Android permits a user-started foreground service without POST_NOTIFICATIONS.
+            // Do not let notification visibility prevent an explicit EQ start attempt.
             ExternalAudioEffectService.startGlobalOutputEqualizer(context, selectedPreset.id)
-            accessHint = null
+            accessHint = if (notificationsVisible) {
+                null
+            } else {
+                "Global EQ start requested. Notifications are disabled, so shade controls may be hidden; use this card to retry or turn it off."
+            }
         }.onFailure {
             accessHint = serviceStartFailedMessage + " (" + it.javaClass.simpleName + ")"
         }
     }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted && requestGlobalAfterPermission) {
-            startGlobalOutput()
-        } else if (!granted) {
-            accessHint = notificationPermissionRequiredMessage
-        }
-        requestGlobalAfterPermission = false
-    }
-
     fun requestGlobalOutputStart() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            !ExternalAudioAccess.hasNotificationPermission(context)
-        ) {
-            requestGlobalAfterPermission = true
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            startGlobalOutput()
-        }
+        startGlobalOutput()
     }
 
     DisposableEffect(context) {
@@ -197,16 +173,28 @@ fun ExternalAudioControlCard() {
                     }
                 }
             } else {
-                OutlinedButton(
-                    onClick = {
-                        ExternalAudioEffectService.sendAction(
-                            context,
-                            ExternalAudioEffectService.ACTION_STOP
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = ::requestGlobalOutputStart,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SonicColors.electricCyan,
+                            contentColor = SonicColors.background
                         )
-                    },
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
-                ) {
-                    Text("Turn Off")
+                    ) {
+                        Text("Retry Global EQ")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            ExternalAudioEffectService.sendAction(
+                                context,
+                                ExternalAudioEffectService.ACTION_STOP
+                            )
+                        },
+                        modifier = Modifier.weight(1f).height(46.dp)
+                    ) {
+                        Text("Turn Off")
+                    }
                 }
             }
         } else {
@@ -226,6 +214,11 @@ fun ExternalAudioControlCard() {
             globalStateLabel,
             color = SonicColors.textSecondary,
             fontSize = 11.sp
+        )
+        Text(
+            globalStatus.message,
+            color = SonicColors.textSecondary,
+            fontSize = 10.sp
         )
         accessHint?.let { hint ->
             Text(text = hint, color = SonicColors.turquoise, fontSize = 11.sp)
