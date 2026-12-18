@@ -50,16 +50,16 @@ jobs:
 
       - name: Run Android checks
         run: |
+          # AGP 9 creates local unit-test tasks only for the tested build type (Debug).
+          # Release behavior is covered by access-policy unit tests plus Release lint/assembly.
           gradle --no-daemon --stacktrace \
             :audio-engine:lintDebug \
             :audio-engine:lintRelease \
             :audio-engine-benchmark:lintRelease \
             :audio-engine:testDebugUnitTest \
-            :audio-engine:testReleaseUnitTest \
             :app:lintDebug \
             :app:lintRelease \
             :app:testDebugUnitTest \
-            :app:testReleaseUnitTest \
             :audio-engine-benchmark:assembleReleaseAndroidTest \
             :app:assembleDebug \
             :app:assembleRelease
@@ -113,12 +113,8 @@ jobs:
           path: |
             audio-engine/build/test-results/testDebugUnitTest/
             audio-engine/build/reports/tests/testDebugUnitTest/
-            audio-engine/build/test-results/testReleaseUnitTest/
-            audio-engine/build/reports/tests/testReleaseUnitTest/
             app/build/test-results/testDebugUnitTest/
             app/build/reports/tests/testDebugUnitTest/
-            app/build/test-results/testReleaseUnitTest/
-            app/build/reports/tests/testReleaseUnitTest/
             app/build/outputs/androidTest-results/connected/debug/
             app/build/reports/androidTests/connected/debug/
           if-no-files-found: warn
