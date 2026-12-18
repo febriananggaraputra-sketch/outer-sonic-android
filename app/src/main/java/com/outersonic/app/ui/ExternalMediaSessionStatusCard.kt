@@ -98,7 +98,7 @@ fun ExternalMediaSessionStatusCard(
             style = MaterialTheme.typography.bodySmall
         )
         Text(
-            text = stringResource(R.string.external_audio_signal_not_verified),
+            text = stringResource(R.string.external_audio_media_session_disclaimer),
             color = SonicColors.textSecondary,
             style = MaterialTheme.typography.labelSmall
         )
