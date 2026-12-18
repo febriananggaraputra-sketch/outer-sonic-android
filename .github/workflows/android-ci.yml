@@ -64,6 +64,30 @@ jobs:
             :app:assembleDebug \
             :app:assembleRelease
 
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: outer-sonic-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload unsigned Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: outer-sonic-release-unsigned-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Audio Engine benchmark APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: outer-sonic-audio-engine-benchmark-apk
+          path: audio-engine-benchmark/build/outputs/apk/androidTest/release/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Enable KVM or allow TCG fallback
         run: |
           if [ -e /dev/kvm ]; then
@@ -74,6 +98,40 @@ jobs:
           if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
             echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
             echo "::warning::KVM is unavailable; Android Emulator will use slower TCG software emulation."
+          fi
+
+      - name: Reclaim disk space for Android emulator
+        run: |
+          set -euo pipefail
+          echo "Disk space before cleanup:"
+          df -h /
+
+          # These preinstalled tools are not needed by this Kotlin/Java Android build.
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf /usr/local/lib/android/sdk/ndk
+          sudo rm -rf /usr/local/lib/android/sdk/cmake
+          sudo rm -rf /usr/local/lib/android/sdk/sources
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+
+          # Keep the API 35 emulator image used by this job; remove other preloaded images.
+          for image_dir in "$ANDROID_HOME"/system-images/*; do
+            if [ -d "$image_dir" ] && [ "$(basename "$image_dir")" != "android-35" ]; then
+              sudo rm -rf "$image_dir"
+            fi
+          done
+
+          if command -v docker >/dev/null 2>&1; then
+            docker system prune --all --force || true
+          fi
+
+          echo "Disk space after cleanup:"
+          df -h /
+          available_kb="$(df -Pk / | awk 'NR==2 {print $4}')"
+          required_kb=$((8 * 1024 * 1024))
+          if [ "$available_kb" -lt "$required_kb" ]; then
+            echo "::error::Insufficient disk space for the API 35 emulator. Available: ${available_kb} KiB; required minimum: ${required_kb} KiB."
+            exit 1
           fi
 
       - name: Run Compose UI tests on Android emulator
@@ -88,22 +146,6 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: outer-sonic-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Audio Engine benchmark APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: outer-sonic-audio-engine-benchmark-apk
-          path: audio-engine-benchmark/build/outputs/apk/androidTest/release/
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Upload Android test reports
         if: always()
