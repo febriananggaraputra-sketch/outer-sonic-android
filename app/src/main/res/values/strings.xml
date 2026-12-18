@@ -17,6 +17,11 @@
     <string name="external_audio_service_enabled">Service enabled</string>
     <string name="external_audio_bypassed">Bypassed</string>
     <string name="external_audio_signal_not_verified">DSP not attached · Signal path not verified</string>
+    <string name="external_audio_media_session_heading">MEDIA SESSION</string>
+    <string name="external_audio_media_session_detected">Media session detected</string>
+    <string name="external_audio_media_session_source">%1$s · %2$s</string>
+    <string name="external_audio_media_session_scope">This optional status reads only the public media-session app identity and playback state. It does not read notification text, track titles or artists.</string>
+    <string name="external_audio_media_session_disclaimer">Media-session detection only reports app identity and playback state. It does not verify that third-party audio passes through Outer Sonic DSP.</string>
     <string name="external_audio_bypass">Bypass</string>
     <string name="external_audio_resume">Resume</string>
     <string name="external_audio_turn_off">Turn Off</string>

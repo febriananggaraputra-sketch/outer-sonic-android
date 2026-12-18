@@ -2,9 +2,12 @@ package com.outersonic.app.ui
 
 import androidx.media3.common.util.UnstableApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Rule
 import org.junit.Test
 
@@ -19,8 +22,16 @@ class OuterSonicMoreNavigationInstrumentedTest {
             OuterSonicApp()
         }
 
-        composeRule.onNodeWithText("OS ULTRA").performClick()
-        composeRule.onNodeWithText("DEVELOPMENT ACCESS · AUTOMATICALLY OPEN").assertIsDisplayed()
+        // The Home quick link sits below the external-media cards. Bring it
+        // into view before clicking, then verify that it selected the OS ULTRA
+        // Studio tab rather than merely matching a label elsewhere.
+        composeRule.onNodeWithText("OS ULTRA")
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithContentDescription("OS ULTRA").assertIsSelected()
+        composeRule.onNodeWithText("DEVELOPMENT ACCESS · AUTOMATICALLY OPEN")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
