@@ -274,6 +274,28 @@ class ExternalAudioStatusHubTest {
     }
  
     @Test
+    fun playerSessionAutoAttachRespectsRequestedModeAndStickyBypass() {
+        assertTrue(
+            shouldAutoAttachPlayerSessionEffect(
+                globalOutputRequested = true,
+                bypassed = false
+            )
+        )
+        assertFalse(
+            shouldAutoAttachPlayerSessionEffect(
+                globalOutputRequested = true,
+                bypassed = true
+            )
+        )
+        assertFalse(
+            shouldAutoAttachPlayerSessionEffect(
+                globalOutputRequested = false,
+                bypassed = false
+            )
+        )
+    }
+
+    @Test
     fun appAudioSessionBroadcastRequiresAnActiveExternalMediaSession() {
         val spotifyPlaying = ExternalMediaSessionSnapshot(
             "com.spotify.music", "Spotify", ExternalMediaPlaybackState.PLAYING
