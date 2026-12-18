@@ -52,12 +52,17 @@ jobs:
         run: |
           gradle --no-daemon --stacktrace \
             :audio-engine:lintDebug \
+            :audio-engine:lintRelease \
             :audio-engine-benchmark:lintRelease \
             :audio-engine:testDebugUnitTest \
+            :audio-engine:testReleaseUnitTest \
             :app:lintDebug \
+            :app:lintRelease \
             :app:testDebugUnitTest \
+            :app:testReleaseUnitTest \
             :audio-engine-benchmark:assembleReleaseAndroidTest \
-            :app:assembleDebug
+            :app:assembleDebug \
+            :app:assembleRelease
 
       - name: Enable KVM or allow TCG fallback
         run: |
@@ -108,10 +113,13 @@ jobs:
           path: |
             audio-engine/build/test-results/testDebugUnitTest/
             audio-engine/build/reports/tests/testDebugUnitTest/
+            audio-engine/build/test-results/testReleaseUnitTest/
+            audio-engine/build/reports/tests/testReleaseUnitTest/
             app/build/test-results/testDebugUnitTest/
             app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testReleaseUnitTest/
+            app/build/reports/tests/testReleaseUnitTest/
             app/build/outputs/androidTest-results/connected/debug/
             app/build/reports/androidTests/connected/debug/
           if-no-files-found: warn
           retention-days: 14
-
