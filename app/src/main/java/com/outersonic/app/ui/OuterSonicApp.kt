@@ -56,6 +56,7 @@ import com.outersonic.app.account.PremiumMembershipStatus
 import com.outersonic.app.account.OwnerTeamPermission
 import com.outersonic.app.account.OwnerTeamRole
 import com.outersonic.app.audio.external.ExternalAudioAccess
+import com.outersonic.app.audio.external.ExternalAudioCompatibilityStatusCard
 import com.outersonic.app.audio.external.SystemAudioEffectInventory
 import com.outersonic.app.audio.external.SystemAudioEffectInventoryCard
 import com.outersonic.app.audio.external.SystemAudioEffectInventoryReader
@@ -1050,6 +1051,8 @@ private fun DeviceCenterScreen(
                 OutputDeviceCard(output)
             }
         }
+
+        ExternalAudioCompatibilityStatusCard()
 
         SystemAudioEffectInventoryCard(
             inventory = systemEffectInventory,
