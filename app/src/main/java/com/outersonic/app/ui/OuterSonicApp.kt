@@ -55,6 +55,7 @@ import com.outersonic.app.BuildConfig
 import com.outersonic.app.account.PremiumMembershipStatus
 import com.outersonic.app.account.OwnerTeamPermission
 import com.outersonic.app.account.OwnerTeamRole
+import com.outersonic.app.audio.external.ExternalAudioAccess
 import com.outersonic.app.audio.external.SystemAudioEffectInventory
 import com.outersonic.app.audio.external.SystemAudioEffectInventoryCard
 import com.outersonic.app.audio.external.SystemAudioEffectInventoryReader
@@ -167,6 +168,11 @@ fun OuterSonicApp() {
                     refreshSystemEffectInventory()
                     selectedTab = AppTab.DEVICES
                 },
+                onOpenMediaSettings = {
+                    runCatching {
+                        context.startActivity(ExternalAudioAccess.notificationListenerSettingsIntent())
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -211,6 +217,7 @@ fun OuterSonicApp() {
 private fun HomeScreen(
     onOpenStudio: (StudioSection) -> Unit,
     onOpenDevices: () -> Unit,
+    onOpenMediaSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -221,6 +228,7 @@ private fun HomeScreen(
     ) {
         BrandHeader()
         ExternalAudioControlCard()
+        ExternalMediaSessionStatusCard(onOpenSettings = onOpenMediaSettings)
 
         SectionHeading("QUICK ACCESS")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
