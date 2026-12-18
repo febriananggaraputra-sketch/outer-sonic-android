@@ -180,6 +180,55 @@ class PremiumAccessPolicyTest {
     }
 
     @Test
+    fun developmentBuildOpensAvailablePremiumPresetsWithoutMembership() {
+        assertTrue(
+            PremiumAccessPolicy.canApply(
+                EqualizerPreset.REMIX_PULSE_PRO,
+                PremiumMembershipStatus.FREE,
+                isDevelopmentBuild = true
+            )
+        )
+    }
+
+    @Test
+    fun developmentBuildOpensOsUltraWorkspaceWithoutMembership() {
+        assertTrue(
+            PremiumAccessPolicy.canAccessWorkspace(
+                membership = PremiumMembershipStatus.FREE,
+                isDevelopmentBuild = true
+            )
+        )
+    }
+
+    @Test
+    fun releaseBuildKeepsOsUltraLockedForFreeAccounts() {
+        assertFalse(
+            PremiumAccessPolicy.canAccessWorkspace(
+                membership = PremiumMembershipStatus.FREE,
+                isDevelopmentBuild = false
+            )
+        )
+        assertFalse(
+            PremiumAccessPolicy.canApply(
+                EqualizerPreset.REMIX_PULSE_PRO,
+                PremiumMembershipStatus.FREE,
+                isDevelopmentBuild = false
+            )
+        )
+    }
+
+    @Test
+    fun developmentBuildDoesNotMakePlannedPresetsSelectable() {
+        assertFalse(
+            PremiumAccessPolicy.canApply(
+                EqualizerPreset.NIGHT_LISTENING,
+                PremiumMembershipStatus.FREE,
+                isDevelopmentBuild = true
+            )
+        )
+    }
+
+    @Test
     fun plannedPremiumPresetsRemainUnavailableEvenForSubscriber() {
         val subscriber = PremiumMembershipStatus(
             isPremiumActive = true,
