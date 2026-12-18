@@ -18,6 +18,57 @@ class ExternalAudioStatusHubTest {
     }
 
     @Test
+    fun externalServiceStatusDoesNotTreatServiceLivenessAsActiveDsp() {
+        val statusOnly = ExternalAudioStatusSnapshot(serviceRunning = true)
+
+        assertEquals("Status only · DSP unverified", externalAudioServiceStatusLabel(statusOnly))
+        assertFalse(canToggleGlobalOutputEqualizer(statusOnly))
+    }
+
+    @Test
+    fun externalServiceStatusSeparatesNativeControlFromSignalPathVerification() {
+        val controlled = ExternalAudioStatusSnapshot(
+            serviceRunning = true,
+            globalOutputEqualizer = LegacyGlobalEqualizerSnapshot(
+                state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+            )
+        )
+        assertEquals("Control only · path unverified", externalAudioServiceStatusLabel(controlled))
+        assertTrue(canToggleGlobalOutputEqualizer(controlled))
+
+        val bypassed = controlled.copy(
+            bypassed = true,
+            globalOutputEqualizer = LegacyGlobalEqualizerSnapshot(
+                state = LegacyGlobalEqualizerState.BYPASSED
+            )
+        )
+        assertEquals("Bypassed · path unverified", externalAudioServiceStatusLabel(bypassed))
+        assertTrue(canToggleGlobalOutputEqualizer(bypassed))
+        assertFalse(bypassed.processingPathVerified)
+    }
+
+    @Test
+    fun externalServiceStatusDoesNotOfferEffectToggleForUnavailableOrLostControl() {
+        val unavailableStates = listOf(
+            LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED,
+            LegacyGlobalEqualizerState.CONTROL_LOST,
+            LegacyGlobalEqualizerState.UNSUPPORTED,
+            LegacyGlobalEqualizerState.ERROR,
+            LegacyGlobalEqualizerState.CLOSED,
+            LegacyGlobalEqualizerState.NOT_ATTEMPTED
+        )
+
+        unavailableStates.forEach { state ->
+            val status = ExternalAudioStatusSnapshot(
+                serviceRunning = true,
+                globalOutputEqualizer = LegacyGlobalEqualizerSnapshot(state = state)
+            )
+            assertFalse("Unexpected toggle for $state", canToggleGlobalOutputEqualizer(status))
+            assertFalse("Signal path must remain unverified for $state", status.processingPathVerified)
+        }
+    }
+
+    @Test
     fun mediaDetectionSummaryExplainsEachUnavailableState() {
         assertEquals(
             ExternalMediaDetectionState.ACCESS_REQUIRED,
