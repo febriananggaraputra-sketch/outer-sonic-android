@@ -224,26 +224,32 @@ class ExternalAudioEffectService : Service() {
 
     private fun buildNotification(): Notification {
         val status = ExternalAudioStatusHub.current
-        // Keep the shade notification intentionally minimal: no source-app names,
-        // track metadata, route details, or speculative DSP status.
-        val detail = if (status.bypassed) "Bypassed" else "Aktif"
+        // Service liveness and native effect control are not signal-path verification.
+        val detail = externalAudioServiceStatusLabel(status)
         val contentIntent = packageManager.getLaunchIntentForPackage(packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             ?.let { launchIntent ->
                 PendingIntent.getActivity(this, REQUEST_OPEN_APP, launchIntent, pendingIntentFlags())
             }
-        val toggleAction = if (status.bypassed) {
-            Notification.Action.Builder(
-                android.R.drawable.ic_media_play,
-                getString(R.string.external_audio_resume),
-                servicePendingIntent(ACTION_RESUME, REQUEST_TOGGLE)
-            ).build()
+        val canToggleGlobalEq = canToggleGlobalOutputEqualizer(status)
+        val toggleAction = if (canToggleGlobalEq) {
+            val isGlobalEqBypassed =
+                status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED
+            if (isGlobalEqBypassed) {
+                Notification.Action.Builder(
+                    android.R.drawable.ic_media_play,
+                    getString(R.string.external_audio_resume),
+                    servicePendingIntent(ACTION_RESUME, REQUEST_TOGGLE)
+                ).build()
+            } else {
+                Notification.Action.Builder(
+                    android.R.drawable.ic_media_pause,
+                    getString(R.string.external_audio_bypass),
+                    servicePendingIntent(ACTION_BYPASS, REQUEST_TOGGLE)
+                ).build()
+            }
         } else {
-            Notification.Action.Builder(
-                android.R.drawable.ic_media_pause,
-                getString(R.string.external_audio_bypass),
-                servicePendingIntent(ACTION_BYPASS, REQUEST_TOGGLE)
-            ).build()
+            null
         }
         val stopAction = Notification.Action.Builder(
             android.R.drawable.ic_menu_close_clear_cancel,
@@ -251,7 +257,7 @@ class ExternalAudioEffectService : Service() {
             servicePendingIntent(ACTION_STOP, REQUEST_STOP)
         ).build()
 
-        return Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
+        val notification = Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_outer_sonic_notification)
             .setContentTitle(getString(R.string.external_audio_notification_title))
             .setContentText(detail)
@@ -261,9 +267,12 @@ class ExternalAudioEffectService : Service() {
             .setContentIntent(contentIntent)
             .setShowWhen(false)
             .setOngoing(true)
-            .addAction(toggleAction)
-            .addAction(stopAction)
-            .build()
+
+        // Do not offer Bypass/Resume when the service is only reporting status or
+        // Android has not granted native global-EQ control.
+        if (toggleAction != null) notification.addAction(toggleAction)
+        notification.addAction(stopAction)
+        return notification.build()
     }
 
     private fun servicePendingIntent(action: String, requestCode: Int): PendingIntent {
