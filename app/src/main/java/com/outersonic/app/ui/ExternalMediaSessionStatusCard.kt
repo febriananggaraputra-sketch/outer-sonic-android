@@ -26,6 +26,8 @@ import com.outersonic.app.ui.theme.SonicColors
 import com.outersonic.app.ui.theme.SonicGlassPanel
 import com.outersonic.app.ui.theme.SonicSectionCaption
 
+private const val MAX_VISIBLE_MEDIA_SESSIONS = 3
+
 /**
  * Shows public media-session metadata independently from external DSP status.
  *
@@ -146,8 +148,5 @@ fun ExternalMediaSessionStatusCard(
                 }
             }
         }
-    }
-    private companion object {
-        const val MAX_VISIBLE_MEDIA_SESSIONS = 3
     }
 }
