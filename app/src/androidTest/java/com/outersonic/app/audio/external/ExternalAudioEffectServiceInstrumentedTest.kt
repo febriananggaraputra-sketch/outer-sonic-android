@@ -62,6 +62,21 @@ class ExternalAudioEffectServiceInstrumentedTest {
             assertEquals("A status-only service has no effect Bypass action", 1, statusOnly.actions.size)
             assertEquals("Turn Off", statusOnly.actions[0].title.toString())
 
+            // A stale action must be rejected by the service itself, not merely hidden in UI.
+            ExternalAudioEffectService.sendAction(context, ExternalAudioEffectService.ACTION_BYPASS)
+            ExternalAudioEffectService.sendAction(context, ExternalAudioEffectService.ACTION_RESUME)
+            assertTrue(
+                "Stale actions must leave a status-only service unchanged",
+                awaitCondition(5_000) {
+                    val notification = currentNotification(manager)
+                    notification?.let {
+                        notificationText(it) == "Status only · DSP unverified" &&
+                            it.actions.size == 1 &&
+                            !ExternalAudioStatusHub.current.bypassed
+                    } == true
+                }
+            )
+
             // Inject only a controller-state snapshot to test notification gating.
             // This does not instantiate an Android AudioEffect or verify an audio path.
             ExternalAudioStatusHub.setGlobalOutputEqualizer(
