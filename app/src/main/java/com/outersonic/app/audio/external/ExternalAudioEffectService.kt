@@ -206,7 +206,7 @@ class ExternalAudioEffectService : Service() {
                 val globalEqRequested = preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
                 val bypassed = preferences.getBoolean(KEY_BYPASSED, false)
                 if (ExternalAudioServiceRestorePolicy.shouldRestoreGlobalEqualizer(
-                        globalOutputRequested = globalEqRequested,
+                        globalEqRequested = globalEqRequested,
                         bypassed = bypassed
                     )
                 ) {
