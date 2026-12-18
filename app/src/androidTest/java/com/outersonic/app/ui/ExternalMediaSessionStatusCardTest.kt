@@ -1,6 +1,7 @@
 package com.outersonic.app.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -90,6 +91,49 @@ class ExternalMediaSessionStatusCardTest {
         composeRule.onNodeWithText("Media session detected").assertIsDisplayed()
         composeRule.onNodeWithText("Spotify · Playing").assertIsDisplayed()
         composeRule.onNodeWithText("Media-session detection only reports app identity and playback state. It does not verify that third-party audio passes through Outer Sonic DSP.").assertIsDisplayed()
+    }
+
+    @Test
+    fun displaysSeveralExternalSessionsAndSummarizesAdditionalSources() {
+        ExternalAudioStatusHub.setMediaListenerState(
+            accessGranted = true,
+            connected = true
+        )
+        ExternalAudioStatusHub.setMediaSessions(
+            listOf(
+                ExternalMediaSessionSnapshot(
+                    "com.spotify.music", "Spotify", ExternalMediaPlaybackState.PLAYING
+                ),
+                ExternalMediaSessionSnapshot(
+                    "com.google.android.youtube", "YouTube", ExternalMediaPlaybackState.PAUSED
+                ),
+                ExternalMediaSessionSnapshot(
+                    "org.videolan.vlc", "VLC", ExternalMediaPlaybackState.BUFFERING
+                ),
+                ExternalMediaSessionSnapshot(
+                    "deezer.android.app", "Deezer", ExternalMediaPlaybackState.PLAYING
+                ),
+                ExternalMediaSessionSnapshot(
+                    "com.amazon.mp3", "Amazon Music", ExternalMediaPlaybackState.PAUSED
+                )
+            ),
+            OWN_PACKAGE
+        )
+        composeRule.setContent {
+            MaterialTheme {
+                ExternalMediaSessionStatusCard(onOpenSettings = {})
+            }
+        }
+
+        composeRule.onNodeWithText("Spotify · Playing").assertIsDisplayed()
+        composeRule.onNodeWithText("YouTube · Paused").assertIsDisplayed()
+        composeRule.onNodeWithText("VLC · Buffering").assertIsDisplayed()
+        composeRule.onNodeWithText("+2 additional media sessions").assertIsDisplayed()
+        composeRule.onNodeWithText("Deezer · Playing").assertDoesNotExist()
+        composeRule.onNodeWithText("Amazon Music · Paused").assertDoesNotExist()
+        composeRule.onNodeWithText(
+            "Media-session detection only reports app identity and playback state. It does not verify that third-party audio passes through Outer Sonic DSP."
+        ).assertIsDisplayed()
     }
 
     @Test
