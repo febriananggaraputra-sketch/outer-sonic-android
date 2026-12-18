@@ -78,9 +78,9 @@ fun ExternalAudioControlCard() {
             it.state == LegacyGlobalEqualizerState.BYPASSED
     }
     val globalStateLabel = when {
-        sessionEffect?.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ->
+        sessionEffect != null && sessionEffect.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ->
             "${sessionEffect.appLabel} app-session EQ attached"
-        sessionEffect?.state == LegacyGlobalEqualizerState.BYPASSED ->
+        sessionEffect != null && sessionEffect.state == LegacyGlobalEqualizerState.BYPASSED ->
             "${sessionEffect.appLabel} app-session EQ bypassed"
         status.appAudioSessionEqualizers.isNotEmpty() ->
             status.appAudioSessionEqualizers.first().message
