@@ -252,7 +252,9 @@ fun ExternalAudioControlCard() {
             color = SonicColors.textSecondary,
             fontSize = 11.sp
         )
-        if (status.appAudioSessionEqualizers.isEmpty()) {
+        if (status.appAudioSessionEqualizers.isEmpty() ||
+            globalStatus.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+        ) {
             Text(
                 globalStatus.message,
                 color = SonicColors.textSecondary,
