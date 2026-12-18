@@ -1,9 +1,9 @@
 package com.outersonic.app.ui
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.outersonic.app.audio.external.ExternalAudioStatusHub
@@ -129,8 +129,14 @@ class ExternalMediaSessionStatusCardTest {
         composeRule.onNodeWithText("YouTube · Paused").assertIsDisplayed()
         composeRule.onNodeWithText("VLC · Buffering").assertIsDisplayed()
         composeRule.onNodeWithText("+2 additional media sessions").assertIsDisplayed()
-        composeRule.onNodeWithText("Deezer · Playing").assertDoesNotExist()
-        composeRule.onNodeWithText("Amazon Music · Paused").assertDoesNotExist()
+        assertTrue(
+            "Deezer should be summarized, not displayed as a fourth source",
+            composeRule.onAllNodesWithText("Deezer · Playing").fetchSemanticsNodes().isEmpty()
+        )
+        assertTrue(
+            "Amazon Music should be summarized, not displayed as a fifth source",
+            composeRule.onAllNodesWithText("Amazon Music · Paused").fetchSemanticsNodes().isEmpty()
+        )
         composeRule.onNodeWithText(
             "Media-session detection only reports app identity and playback state. It does not verify that third-party audio passes through Outer Sonic DSP."
         ).assertIsDisplayed()
