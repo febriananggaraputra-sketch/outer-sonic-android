@@ -197,3 +197,19 @@ Validation still required: same-volume Spotify and YouTube A/B comparisons with 
 
 
 **External EQ start/retry correction — 18 December 2026:** the Home card no longer blocks a user-requested Global Output EQ start when POST_NOTIFICATIONS is denied or app/channel notifications are disabled. It reports that notification-shade controls may be hidden, while retaining in-app Retry and Turn Off controls. When the service is running without a native global-EQ controller, the card exposes **Retry Global EQ** and displays the controller's detailed status message. Native control acquisition still does not verify third-party audio routing or audible output.
+
+
+## 12. Player audio-session Equalizer integration — 18 December 2026
+
+The experimental External EQ service now listens, while the user-started service is active, for the standard Android `ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION` and `ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION` broadcasts. When a currently active external media app provides a positive audio-session ID, Outer Sonic attempts to attach a native Equalizer to that specific session using the public `Equalizer(priority, audioSessionId)` constructor.
+
+This path is preferred over session 0 when it succeeds. The legacy output-mix controller is released after a player-session EQ has been applied, preventing both paths from applying the same preset at once. The implementation accepts only a package that is concurrently exposed as an active external MediaSession; it rejects Outer Sonic's own session, unknown apps, paused sessions and session ID 0. The effect handle is released on the matching close event, Notification Access/listener loss, service stop or service destruction.
+
+The controller now reads every native band back after writing it. The UI can distinguish:
+- **App-session EQ attached:** Android granted control and every requested band value was read back. This is stronger than session-0 control ownership, but does not constitute an acoustic or signal-path measurement.
+- **Session EQ unavailable:** the app session was announced but Android refused the effect, did not retain it, or returned different band values.
+- **Media app detected, no audio-session ID:** MediaSessionManager sees playback, but the player has not supplied the standard effect-session broadcast to Outer Sonic. Notification Access alone cannot supply this ID.
+
+The app-session route is conditional on the player app sending the standard Android effect-session broadcasts. If Spotify does not send them on a given version/device, Outer Sonic cannot derive Spotify's private AudioTrack session ID from MediaSessionManager. The deprecated session-0 fallback remains OEM/device dependent and must not be represented as system-wide processing. No playback capture, root, ADB, Shizuku, hidden API, or permission bypass is used.
+
+**Physical validation required:** start External EQ first, then stop and reopen the player so it can announce a new audio session. Test Spotify with a clearly audible preset difference at matched playback volume, then test bypass/resume. Record whether Outer Sonic reports an app-session EQ attachment and whether audible output actually changes. Emulator/unit success is not physical output-path proof.
