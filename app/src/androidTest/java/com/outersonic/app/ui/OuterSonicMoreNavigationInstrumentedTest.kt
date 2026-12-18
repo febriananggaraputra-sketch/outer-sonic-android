@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Rule
 import org.junit.Test
 
@@ -41,7 +42,9 @@ class OuterSonicMoreNavigationInstrumentedTest {
         }
 
         // This title was previously clipped with an ellipsis on compact Home cards.
-        composeRule.onNodeWithText("Internal Player", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Internal Player", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
 
         composeRule.onNodeWithText("MORE").performClick()
         composeRule.onNodeWithText("Account & Membership").performClick()
