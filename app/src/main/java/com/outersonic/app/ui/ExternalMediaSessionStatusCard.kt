@@ -26,6 +26,8 @@ import com.outersonic.app.ui.theme.SonicColors
 import com.outersonic.app.ui.theme.SonicGlassPanel
 import com.outersonic.app.ui.theme.SonicSectionCaption
 
+private const val MAX_VISIBLE_MEDIA_SESSIONS = 3
+
 /**
  * Shows public media-session metadata independently from external DSP status.
  *
@@ -79,7 +81,34 @@ fun ExternalMediaSessionStatusCard(
             fontWeight = FontWeight.SemiBold
         )
 
-        if (summary.state == ExternalMediaDetectionState.SOURCE_AVAILABLE) {
+        val visibleSessions = status.externalMediaSessions.take(MAX_VISIBLE_MEDIA_SESSIONS)
+        if (visibleSessions.size > 1) {
+            visibleSessions.forEach { session ->
+                Text(
+                    text = stringResource(
+                        R.string.external_audio_media_session_source,
+                        session.appLabel.ifBlank {
+                            stringResource(R.string.external_audio_media_session_unknown_app)
+                        },
+                        session.playbackState.displayLabel
+                    ),
+                    color = SonicColors.turquoise,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            val additionalCount = status.externalMediaSessions.size - visibleSessions.size
+            if (additionalCount > 0) {
+                Text(
+                    text = stringResource(
+                        R.string.external_audio_media_session_additional_count,
+                        additionalCount
+                    ),
+                    color = SonicColors.textSecondary,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        } else if (summary.state == ExternalMediaDetectionState.SOURCE_AVAILABLE) {
             Text(
                 text = stringResource(
                     R.string.external_audio_media_session_source,

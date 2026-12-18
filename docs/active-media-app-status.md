@@ -57,7 +57,7 @@ The public active-session API does not guarantee that every media app publishes 
 - If the listener is connected but no session is returned: show **No active media session detected**.
 - If a session has no package/state data: show **Source/state unavailable** rather than guessing.
 - If the session is paused: show the app as **Paused**, not actively processing audio.
-- If more than one session exists, the current reducer selects the first active external session in the order returned by MediaSessionManager, or the first returned external session when none is active. The Home card displays one primary source; it does not yet provide a multi-session picker and never implies that all exposed sessions are audible.
+- If more than one session exists, the reducer preserves every external session in the platform-provided order while keeping the primary-source selection behavior. The Home card displays up to three external app labels and playback states, then summarizes any additional sessions with a count. Outer Sonic's own Internal Player is excluded from the external list and reported separately. This is a compact status summary, not a claim that every exposed session is audible or processed.
 - If an app's audio is playing without a discoverable media session, do not claim the source app is known. A separate public playback callback may reveal playback configuration/state metadata, but must not use hidden `getClientUid()` / `getSessionId()` methods to identify or attach to another app.
 
 ## 5. Independent status model
@@ -146,3 +146,12 @@ PR #20 adds the active-media status card to Home. It reports the media-session o
 CI #280 (run [50242300082](https://github.com/0utershouse-id/outer-sonic-android/actions/runs/50242300082)) on commit [38757fbce83d046a5af7d65de57fcf0564d22bea](https://github.com/0utershouse-id/outer-sonic-android/commit/38757fbce83d046a5af7d65de57fcf0564d22bea) completed successfully. Extracted XML reports confirm **110 Audio Engine JVM tests + 91 App JVM tests + 35 API 35 emulator instrumentation tests = 236 passed**, with zero failures, errors, or skips. The emulator suite includes six Home media-status card states and the Home OS ULTRA quick-link navigation assertion. Android checks, lint, Debug and unsigned Release APK assembly, benchmark APK assembly, emulator instrumentation, and report/artifact uploads completed successfully.
 
 The AndroidX benchmark APK was assembled but **not executed**. CI does not establish physical-device media-session detection, Spotify/YouTube signal-path processing, route compatibility, acoustic quality, or physical listening results. Those remain separate Stage 5 validation gates.
+
+
+## 11. Multi-session Home status — 18 December 2026
+
+PR #21 on `feature/stage5-multi-media-session-status` extends the Home card from a single external source to a compact multi-session summary. The listener snapshot retains all external MediaSessionManager controllers in platform order, excludes Outer Sonic's own Internal Player from that list, and keeps the existing primary-source state separately. Home renders at most three external app labels and playback states; any remaining entries are represented by an additional-session count. The complete external list is cleared when Notification Access is revoked or the listener disconnects.
+
+CI #289 (run [50258225557](https://github.com/0utershouse-id/outer-sonic-android/actions/runs/50258225557)) on commit [5b4af1ac9f1470aa75b4c88383678ee955e6aea4](https://github.com/0utershouse-id/outer-sonic-android/commit/5b4af1ac9f1470aa75b4c88383678ee955e6aea4) completed successfully. Extracted XML reports confirm **110 Audio Engine JVM tests + 92 App JVM tests + 36 API 35 emulator instrumentation tests = 238 passed**, with zero failures, errors, or skips. The multi-session Home Compose test contains seven passing assertions/checks.
+
+Debug APK, unsigned Release APK, and Audio Engine benchmark APK assembly succeeded. The benchmark APK was not executed. These CI results validate build and automated state/UI behavior only; they do not establish physical media-session detection, Spotify/YouTube DSP processing, output-route compatibility, or acoustic performance. Physical verification remains outstanding.

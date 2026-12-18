@@ -30,6 +30,7 @@ data class ExternalAudioStatusSnapshot(
     val notificationListenerAccess: Boolean = false,
     val mediaListenerConnected: Boolean = false,
     val mediaSessionDetected: Boolean = false,
+    val externalMediaSessions: List<ExternalMediaSessionSnapshot> = emptyList(),
     val mediaAppLabel: String? = null,
     val mediaAppPackage: String? = null,
     val playbackState: ExternalMediaPlaybackState = ExternalMediaPlaybackState.UNKNOWN,
@@ -123,6 +124,7 @@ object ExternalAudioStatusHub {
                 notificationListenerAccess = accessGranted,
                 mediaListenerConnected = safeConnected,
                 mediaSessionDetected = if (safeConnected) current.mediaSessionDetected else false,
+                externalMediaSessions = if (safeConnected) current.externalMediaSessions else emptyList(),
                 mediaAppLabel = if (safeConnected) current.mediaAppLabel else null,
                 mediaAppPackage = if (safeConnected) current.mediaAppPackage else null,
                 playbackState = if (safeConnected) current.playbackState else ExternalMediaPlaybackState.UNKNOWN,
@@ -137,6 +139,7 @@ object ExternalAudioStatusHub {
         publish(
             current.copy(
                 mediaSessionDetected = primary != null,
+                externalMediaSessions = externalSessions.toList(),
                 mediaAppLabel = primary?.appLabel,
                 mediaAppPackage = primary?.packageName,
                 playbackState = primary?.playbackState ?: ExternalMediaPlaybackState.UNKNOWN,
