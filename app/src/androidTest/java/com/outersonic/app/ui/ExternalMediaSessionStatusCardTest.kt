@@ -42,7 +42,7 @@ class ExternalMediaSessionStatusCardTest {
             "Media detection disabled · enable Notification Access"
         ).assertIsDisplayed()
         composeRule.onNodeWithText("Enable media-app detection").performClick()
-        composeRule.onNodeWithText("DSP not attached · Signal path not verified").assertIsDisplayed()
+        composeRule.onNodeWithText("Media-session detection only reports app identity and playback state. It does not verify that third-party audio passes through Outer Sonic DSP.").assertIsDisplayed()
         assertTrue(openedSettings.get())
     }
 
@@ -62,7 +62,7 @@ class ExternalMediaSessionStatusCardTest {
             "Notification Access enabled · media listener is not connected"
         ).assertIsDisplayed()
         composeRule.onNodeWithText("Open media detection settings").assertIsDisplayed()
-        composeRule.onNodeWithText("DSP not attached · Signal path not verified").assertIsDisplayed()
+        composeRule.onNodeWithText("Media-session detection only reports app identity and playback state. It does not verify that third-party audio passes through Outer Sonic DSP.").assertIsDisplayed()
     }
 
     @Test
@@ -89,7 +89,7 @@ class ExternalMediaSessionStatusCardTest {
 
         composeRule.onNodeWithText("Media session detected").assertIsDisplayed()
         composeRule.onNodeWithText("Spotify · Playing").assertIsDisplayed()
-        composeRule.onNodeWithText("DSP not attached · Signal path not verified").assertIsDisplayed()
+        composeRule.onNodeWithText("Media-session detection only reports app identity and playback state. It does not verify that third-party audio passes through Outer Sonic DSP.").assertIsDisplayed()
     }
 
     @Test
@@ -142,7 +142,7 @@ class ExternalMediaSessionStatusCardTest {
         }
 
         composeRule.onNodeWithText("Outer Sonic Internal Player · Playing").assertIsDisplayed()
-        composeRule.onNodeWithText("DSP not attached · Signal path not verified").assertIsDisplayed()
+        composeRule.onNodeWithText("Media-session detection only reports app identity and playback state. It does not verify that third-party audio passes through Outer Sonic DSP.").assertIsDisplayed()
     }
 
     @Test
