@@ -103,6 +103,28 @@ internal fun canToggleGlobalOutputEqualizer(status: ExternalAudioStatusSnapshot)
             status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED
         )
 
+/** Reject stale Bypass commands when no native controller currently owns the EQ. */
+internal fun canBypassGlobalOutputEqualizer(
+    status: ExternalAudioStatusSnapshot,
+    controllerAvailable: Boolean
+): Boolean =
+    status.serviceRunning &&
+        controllerAvailable &&
+        status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+
+/**
+ * A controller may be recreated only for a previously requested experiment restored in
+ * BYPASSED state. A stale Resume command must not silently start a status-only service.
+ */
+internal fun shouldResumeGlobalOutputEqualizer(
+    status: ExternalAudioStatusSnapshot,
+    controllerAvailable: Boolean,
+    globalOutputRequested: Boolean
+): Boolean =
+    status.serviceRunning &&
+        status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED &&
+        (controllerAvailable || globalOutputRequested)
+
 /**
  * A foreground service is not evidence that an effect is attached or processing audio.
  * Keep its label tied to the native controller state and never imply a verified signal path.
