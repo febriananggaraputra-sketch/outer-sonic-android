@@ -1,6 +1,6 @@
 # Outer Sonic — Active Media App Status
 
-**Status:** NotificationListenerService / MediaSessionManager source detection is implemented. PR #13 improves explicit permission, listener-connection, no-session, internal-player-only and detected-source states; CI and physical source-app validation are pending.  
+**Status:** Home's optional active-media status card is implemented. PR #20 displays only the public app label and playback state exposed through a user-enabled NotificationListenerService / MediaSessionManager, with separate permission, disconnected-listener, no-session, and Internal Player states. It does not read notification bodies or track metadata and does not verify external DSP processing. CI #280 (18 December 2026) passed the current PR #17–#20 stack; physical source-app and cross-app signal-path validation remain open.  
 **Roadmap:** Stage 5 — Adaptive Integration, with Home / Device Center presentation  
 **Tracking:** [Issue #8 — System Audio FX](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and [Issue #7 — Sound Studio UI](https://github.com/0utershouse-id/outer-sonic-android/issues/7)
 
@@ -57,7 +57,7 @@ The public active-session API does not guarantee that every media app publishes 
 - If the listener is connected but no session is returned: show **No active media session detected**.
 - If a session has no package/state data: show **Source/state unavailable** rather than guessing.
 - If the session is paused: show the app as **Paused**, not actively processing audio.
-- If more than one session exists, prefer the active Playing/Buffering session according to Android's session priority and make other active sessions inspectable without falsely claiming they are all audible.
+- If more than one session exists, the current reducer selects the first active external session in the order returned by MediaSessionManager, or the first returned external session when none is active. The Home card displays one primary source; it does not yet provide a multi-session picker and never implies that all exposed sessions are audible.
 - If an app's audio is playing without a discoverable media session, do not claim the source app is known. A separate public playback callback may reveal playback configuration/state metadata, but must not use hidden `getClientUid()` / `getSessionId()` methods to identify or attach to another app.
 
 ## 5. Independent status model
@@ -137,3 +137,12 @@ The listener remains limited to app package and playback state. It does not read
 This UI state is diagnostic only. A Spotify/YouTube session label proves Android exposed a media controller; it does not prove audio is audible on the selected route or that Outer Sonic DSP processes the stream. The Global EQ control state and signal-path-verification state remain independently displayed.
 
 PR #13 adds JVM state-reducer tests, notification instrumentation assertions for permission/disconnected/no-session/source states, and an API 35 Compose assertion for the permission-needed screen. Physical Spotify and YouTube validation remains a separate gate.
+
+
+## 10. PR #20 Home card and CI verification — 18 December 2026
+
+PR #20 adds the active-media status card to Home. It reports the media-session owner label and public playback state only, keeps the app's own Internal Player separate from external sources, and provides a user-initiated route to Android Notification Access settings when access is missing or the listener is disconnected. The card explicitly states that session detection does not verify third-party audio processing. Notification payloads, track titles, artists, message bodies, and history are not read or stored.
+
+CI #280 (run [50242300082](https://github.com/0utershouse-id/outer-sonic-android/actions/runs/50242300082)) on commit [38757fbce83d046a5af7d65de57fcf0564d22bea](https://github.com/0utershouse-id/outer-sonic-android/commit/38757fbce83d046a5af7d65de57fcf0564d22bea) completed successfully. Extracted XML reports confirm **110 Audio Engine JVM tests + 91 App JVM tests + 35 API 35 emulator instrumentation tests = 236 passed**, with zero failures, errors, or skips. The emulator suite includes six Home media-status card states and the Home OS ULTRA quick-link navigation assertion. Android checks, lint, Debug and unsigned Release APK assembly, benchmark APK assembly, emulator instrumentation, and report/artifact uploads completed successfully.
+
+The AndroidX benchmark APK was assembled but **not executed**. CI does not establish physical-device media-session detection, Spotify/YouTube signal-path processing, route compatibility, acoustic quality, or physical listening results. Those remain separate Stage 5 validation gates.
