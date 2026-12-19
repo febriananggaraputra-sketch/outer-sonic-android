@@ -272,16 +272,17 @@ class ExternalAudioEffectService : Service() {
 
     private fun registerAudioEffectSessionReceiver() {
         if (audioEffectSessionReceiverRegistered) return
+
+        // The receiver only accepts announcements authenticated with the OS-provided
+        // sender package and UID, which are available from API 34. Avoid registering
+        // an exported receiver on older versions where every event would fail closed.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+
         val filter = IntentFilter().apply {
             addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
             addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(audioEffectSessionReceiver, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(audioEffectSessionReceiver, filter)
-        }
+        registerReceiver(audioEffectSessionReceiver, filter, Context.RECEIVER_EXPORTED)
         audioEffectSessionReceiverRegistered = true
     }
 

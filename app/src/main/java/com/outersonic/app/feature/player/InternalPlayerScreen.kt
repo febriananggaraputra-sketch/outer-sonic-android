@@ -140,7 +140,8 @@ fun InternalPlayerScreen(
     selectedSection: StudioSection = StudioSection.PLAYER,
     onSelectedSectionChange: (StudioSection) -> Unit = {},
     membershipStatus: PremiumMembershipStatus = PremiumMembershipStatus.FREE,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showSectionNavigation: Boolean = true
 ) {
     val context = LocalContext.current
     val profileStore = remember(context) { DeviceAudioProfileStore(context) }
@@ -408,13 +409,16 @@ fun InternalPlayerScreen(
             .padding(horizontal = 20.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SoundStudioBrandHeader(sectionLabel = selectedSection.label)
-
-        StudioSectionNavigation(
-            selected = selectedSection,
-            onSelected = onSelectedSectionChange
+        SoundStudioBrandHeader(
+            sectionLabel = if (showSectionNavigation) selectedSection.label else "PRESETS"
         )
 
+        if (showSectionNavigation) {
+            StudioSectionNavigation(
+                selected = selectedSection,
+                onSelected = onSelectedSectionChange
+            )
+        }
 
         when (selectedSection) {
             StudioSection.PLAYER -> {

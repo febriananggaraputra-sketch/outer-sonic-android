@@ -52,4 +52,22 @@ class OuterSonicMoreNavigationInstrumentedTest {
         composeRule.onNodeWithText("‹  MORE").performClick()
         composeRule.onNodeWithText("App Settings").assertExists()
     }
+
+    @Test
+    fun homeFreePresetsShortcutOpensDedicatedPresetsDestination() {
+        composeRule.setContent {
+            OuterSonicApp()
+        }
+
+        composeRule.onNodeWithText("Free Presets")
+            .performScrollTo()
+            .performClick()
+
+        composeRule.onNodeWithContentDescription("PRESETS").assertIsSelected()
+        composeRule.onNodeWithText("FREE SOUND COLLECTION").assertExists()
+        composeRule.onNodeWithContentDescription("PLAYER").assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("STUDIO").performClick()
+        composeRule.onNodeWithContentDescription("PLAYER").assertIsSelected()
+    }
 }

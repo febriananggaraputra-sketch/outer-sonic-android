@@ -50,6 +50,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import com.outersonic.app.R
 import com.outersonic.app.BuildConfig
 import com.outersonic.app.account.PremiumMembershipStatus
@@ -76,6 +81,7 @@ import com.outersonic.app.ui.theme.SonicSectionCaption
 private enum class AppTab {
     HOME,
     PLAYER,
+    PRESETS,
     DEVICES,
     MORE
 }
@@ -164,6 +170,7 @@ fun OuterSonicApp() {
                     selectedStudioSection = section
                     selectedTab = AppTab.PLAYER
                 },
+                onOpenPresets = { selectedTab = AppTab.PRESETS },
                 onOpenDevices = {
                     refreshOutputs()
                     refreshSystemEffectInventory()
@@ -188,6 +195,18 @@ fun OuterSonicApp() {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+            )
+
+            AppTab.PRESETS -> InternalPlayerScreen(
+                outputs = outputs,
+                onRefreshOutputs = ::refreshOutputs,
+                selectedSection = StudioSection.FREE,
+                onSelectedSectionChange = {},
+                membershipStatus = membershipStatus,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                showSectionNavigation = false
             )
 
             AppTab.DEVICES -> DeviceCenterScreen(
@@ -217,6 +236,7 @@ fun OuterSonicApp() {
 @Composable
 private fun HomeScreen(
     onOpenStudio: (StudioSection) -> Unit,
+    onOpenPresets: () -> Unit,
     onOpenDevices: () -> Unit,
     onOpenMediaSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -254,7 +274,7 @@ private fun HomeScreen(
                 subtitle = "Ready sound profiles",
                 marker = "FREE",
                 modifier = Modifier.weight(1f),
-                onClick = { onOpenStudio(StudioSection.FREE) }
+                onClick = onOpenPresets
             )
             StudioQuickLinkCard(
                 title = "OS ULTRA",
@@ -1147,6 +1167,12 @@ private fun OuterSonicBottomBar(
                 onClick = { onSelect(AppTab.PLAYER) }
             )
             BottomBarItem(
+                label = "PRESETS",
+                selected = selectedTab == AppTab.PRESETS,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelect(AppTab.PRESETS) }
+            )
+            BottomBarItem(
                 label = "DEVICES",
                 selected = selectedTab == AppTab.DEVICES,
                 modifier = Modifier.weight(1f),
@@ -1175,7 +1201,12 @@ private fun BottomBarItem(
         modifier = modifier
             .height(54.dp)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                this.selected = selected
+                role = Role.Tab
+            },
         color = if (selected) SonicColors.electricCyan.copy(alpha = 0.13f) else SonicColors.surface
     ) {
         Box(contentAlignment = Alignment.Center) {
