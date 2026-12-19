@@ -1,6 +1,7 @@
 package com.outersonic.app.ui
 
 import androidx.media3.common.util.UnstableApi
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -51,5 +52,23 @@ class OuterSonicMoreNavigationInstrumentedTest {
 
         composeRule.onNodeWithText("‹  MORE").performClick()
         composeRule.onNodeWithText("App Settings").assertExists()
+    }
+
+    @Test
+    fun homeFreePresetsShortcutOpensDedicatedPresetsDestination() {
+        composeRule.setContent {
+            OuterSonicApp()
+        }
+
+        composeRule.onNodeWithText("Free Presets")
+            .performScrollTo()
+            .performClick()
+
+        composeRule.onNodeWithContentDescription("PRESETS").assertIsSelected()
+        composeRule.onNodeWithText("FREE SOUND COLLECTION").assertExists()
+        composeRule.onNodeWithContentDescription("PLAYER").assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("STUDIO").performClick()
+        composeRule.onNodeWithContentDescription("PLAYER").assertIsSelected()
     }
 }
