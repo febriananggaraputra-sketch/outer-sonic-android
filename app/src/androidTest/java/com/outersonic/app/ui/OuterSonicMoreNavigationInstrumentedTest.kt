@@ -1,7 +1,6 @@
 package com.outersonic.app.ui
 
 import androidx.media3.common.util.UnstableApi
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
