@@ -9,13 +9,17 @@ private val OuterSonicDarkColorScheme = darkColorScheme(
     onPrimary = SonicColors.background,
     secondary = SonicColors.turquoise,
     onSecondary = SonicColors.background,
+    tertiary = SonicColors.warning,
+    onTertiary = SonicColors.background,
     background = SonicColors.background,
     onBackground = SonicColors.textPrimary,
     surface = SonicColors.surface,
     onSurface = SonicColors.textPrimary,
     surfaceVariant = SonicColors.surfaceElevated,
     onSurfaceVariant = SonicColors.textSecondary,
-    outline = SonicColors.border
+    outline = SonicColors.border,
+    error = SonicColors.error,
+    onError = SonicColors.background
 )
 
 @Composable
