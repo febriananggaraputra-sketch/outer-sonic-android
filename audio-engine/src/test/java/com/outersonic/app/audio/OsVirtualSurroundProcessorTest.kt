@@ -8,6 +8,7 @@ import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.log10
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -381,7 +382,7 @@ class OsVirtualSurroundProcessorTest {
     }
 
     @Test
-    fun activeSurroundOutputStaysBelowItsPcm16SoftClipCeiling() {
+    fun activeSurroundOutputStaysWithinSideLimiterSamplePeakCeiling() {
         val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
         val frameCount = 64
         val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
@@ -394,7 +395,7 @@ class OsVirtualSurroundProcessorTest {
 
         processor.queueInput(input)
         val output = processor.getOutput().order(ByteOrder.nativeOrder())
-        val declaredCeiling = (0.995 * Short.MAX_VALUE * 32768.0 / 32767.0).roundToInt()
+        val declaredCeiling = (0.95 * Short.MAX_VALUE * 32768.0 / 32767.0).roundToInt()
         var maximumAbsoluteSample = 0
 
         while (output.remaining() >= Short.SIZE_BYTES) {
@@ -405,11 +406,318 @@ class OsVirtualSurroundProcessorTest {
         }
 
         assertTrue(
-            "Active OS ULTRA output must remain under its documented PCM16 soft-clip ceiling",
+            "Active OS ULTRA output must remain within its 0.95 PCM16 sample-peak ceiling",
             maximumAbsoluteSample <= declaredCeiling
         )
     }
 
+    @Test
+    fun sideLimiterKeepsSamplePeaksBelowCeilingAndPreservesMidFoldDown() {
+        val sampleRate = 48_000
+        val frameCount = 4_800
+        val inputLeft = ShortArray(frameCount)
+        val inputRight = ShortArray(frameCount)
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+
+        repeat(frameCount) { frame ->
+            val time = frame.toDouble() / sampleRate
+            val mid = (10_485.0 * sin(2.0 * PI * 440.0 * time + 0.1)).roundToInt()
+            val side = (19_005.0 * sin(2.0 * PI * 1_137.0 * time + 0.6)).roundToInt()
+            val left = (mid + side).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            val right = (mid - side).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            inputLeft[frame] = left
+            inputRight[frame] = right
+            input.putShort(left)
+            input.putShort(right)
+        }
+        input.flip()
+
+        val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val limiterCeiling = (0.95f * Short.MAX_VALUE).roundToInt() + 1
+        var maximumAbsoluteSample = 0
+        var inputSideEnergy = 0.0
+        var outputSideEnergy = 0.0
+
+        repeat(frameCount) { frame ->
+            val outputLeft = output.short.toInt()
+            val outputRight = output.short.toInt()
+            maximumAbsoluteSample = maxOf(
+                maximumAbsoluteSample,
+                abs(outputLeft),
+                abs(outputRight)
+            )
+            val inputMidSum = inputLeft[frame].toInt() + inputRight[frame].toInt()
+            val outputMidSum = outputLeft + outputRight
+            assertTrue(
+                "Side limiting must not alter the mono fold-down at frame $frame",
+                abs(outputMidSum - inputMidSum) <= 2
+            )
+
+            val inputSide = (inputLeft[frame].toInt() - inputRight[frame].toInt()) * 0.5
+            val outputSide = (outputLeft - outputRight) * 0.5
+            inputSideEnergy += inputSide * inputSide
+            outputSideEnergy += outputSide * outputSide
+        }
+
+        val sideRmsGain = sqrt(outputSideEnergy / inputSideEnergy)
+        assertTrue(
+            "Widened sample peaks must stay within the PCM16 side-headroom ceiling: $maximumAbsoluteSample",
+            maximumAbsoluteSample <= limiterCeiling
+        )
+        assertTrue(
+            "The side channel should retain some widening where headroom remains: $sideRmsGain",
+            sideRmsGain > 1.02
+        )
+        assertTrue(
+            "The side limiter must report gain reduction on this high-level fixture",
+            processor.sideLimiterGainReductionDb < 0f
+        )
+    }
+
+    @Test
+    fun sideLimiterRecoversAfterPeakHoldWithoutChangingTheMidChannel() {
+        val sampleRate = 48_000
+        val highFrames = sampleRate / 10
+        val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+        val highInput = ByteBuffer.allocateDirect(highFrames * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(highFrames) { frame ->
+            val sample = (31_000.0 * sin(2.0 * PI * 100.0 * frame / sampleRate))
+                .roundToInt().toShort()
+            highInput.putShort(sample)
+            highInput.putShort((-sample.toInt()).toShort())
+        }
+        highInput.flip()
+        processor.queueInput(highInput)
+        processor.getOutput()
+
+        val lowFrames = sampleRate
+        val lowLeft = ShortArray(lowFrames)
+        val lowRight = ShortArray(lowFrames)
+        val lowInput = ByteBuffer.allocateDirect(lowFrames * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(lowFrames) { frame ->
+            val sample = (4_000.0 * sin(2.0 * PI * 997.0 * frame / sampleRate))
+                .roundToInt().toShort()
+            lowLeft[frame] = sample
+            lowRight[frame] = (-sample.toInt()).toShort()
+            lowInput.putShort(lowLeft[frame])
+            lowInput.putShort(lowRight[frame])
+        }
+        lowInput.flip()
+        processor.queueInput(lowInput)
+
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val outputLeft = ShortArray(lowFrames)
+        val outputRight = ShortArray(lowFrames)
+        repeat(lowFrames) { frame ->
+            outputLeft[frame] = output.short
+            outputRight[frame] = output.short
+        }
+
+        val windowFrames = sampleRate / 10
+        val sideGainByWindow = (0 until 10).map { window ->
+            val start = window * windowFrames
+            var inputEnergy = 0.0
+            var outputEnergy = 0.0
+            for (frame in start until start + windowFrames) {
+                val inputSide = (lowLeft[frame].toInt() - lowRight[frame].toInt()) * 0.5
+                val outputSide = (outputLeft[frame].toInt() - outputRight[frame].toInt()) * 0.5
+                inputEnergy += inputSide * inputSide
+                outputEnergy += outputSide * outputSide
+            }
+            sqrt(outputEnergy / inputEnergy)
+        }
+
+        assertTrue(
+            "Side width should recover gradually after the 200 ms hold: $sideGainByWindow",
+            sideGainByWindow.zipWithNext().all { (previous, next) -> next >= previous - 0.01 }
+        )
+        assertTrue(
+            "The final 100 ms should recover close to the un-limited v1 width: $sideGainByWindow",
+            sideGainByWindow.last() > 1.35
+        )
+    }
+
+    @Test
+    fun liveIntensityChangesAreSmoothedAcrossAudioFrames() {
+        val sampleRate = 48_000
+        val warmupFrames = sampleRate / 10
+        val processor = configuredProcessor(enabled = true, intensityPercent = 40f)
+        val warmup = ByteBuffer.allocateDirect(warmupFrames * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(warmupFrames) { frame ->
+            val sample = (4_000.0 * sin(2.0 * PI * 997.0 * frame / sampleRate))
+                .roundToInt().toShort()
+            warmup.putShort(sample)
+            warmup.putShort((-sample.toInt()).toShort())
+        }
+        warmup.flip()
+        processor.queueInput(warmup)
+        processor.getOutput()
+
+        processor.setIntensityPercent(100f)
+        val measuredFrames = sampleRate
+        val inputLeft = ShortArray(measuredFrames)
+        val inputRight = ShortArray(measuredFrames)
+        val measuredInput = ByteBuffer.allocateDirect(measuredFrames * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(measuredFrames) { frame ->
+            val sample = (4_000.0 * sin(2.0 * PI * 997.0 * frame / sampleRate))
+                .roundToInt().toShort()
+            inputLeft[frame] = sample
+            inputRight[frame] = (-sample.toInt()).toShort()
+            measuredInput.putShort(inputLeft[frame])
+            measuredInput.putShort(inputRight[frame])
+        }
+        measuredInput.flip()
+        processor.queueInput(measuredInput)
+
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val outputLeft = ShortArray(measuredFrames)
+        val outputRight = ShortArray(measuredFrames)
+        repeat(measuredFrames) { frame ->
+            outputLeft[frame] = output.short
+            outputRight[frame] = output.short
+        }
+
+        val windowFrames = sampleRate / 100
+        val widthByWindow = (0 until measuredFrames / windowFrames).map { window ->
+            val start = window * windowFrames
+            var inputEnergy = 0.0
+            var outputEnergy = 0.0
+            for (frame in start until start + windowFrames) {
+                val inputSide = (inputLeft[frame].toInt() - inputRight[frame].toInt()) * 0.5
+                val outputSide = (outputLeft[frame].toInt() - outputRight[frame].toInt()) * 0.5
+                inputEnergy += inputSide * inputSide
+                outputEnergy += outputSide * outputSide
+            }
+            sqrt(outputEnergy / inputEnergy)
+        }
+
+        assertTrue(
+            "Intensity must ramp without a hard step: $widthByWindow",
+            widthByWindow.zipWithNext().all { (previous, next) -> next >= previous - 0.01 }
+        )
+        assertTrue("The first 10 ms window should still be ramping: $widthByWindow",
+            widthByWindow.first() < 1.35)
+        assertTrue("The 100 ms window should be close to full width: $widthByWindow",
+            widthByWindow[9] > 1.40)
+    }
+
+    @Test
+    fun sideLimiterDoesNotIncreaseAnExistingMidPeakAboveItsCeiling() {
+        val sampleRate = 48_000
+        val frameCount = sampleRate / 10
+        val inputLeft = ShortArray(frameCount)
+        val inputRight = ShortArray(frameCount)
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+
+        repeat(frameCount) { frame ->
+            val time = frame.toDouble() / sampleRate
+            val mid = (32_440.0 * sin(2.0 * PI * 1_000.0 * time)).roundToInt()
+            val side = (163.0 * sin(2.0 * PI * 1_500.0 * time + 0.3)).roundToInt()
+            val left = (mid + side).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            val right = (mid - side).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            inputLeft[frame] = left
+            inputRight[frame] = right
+            input.putShort(left)
+            input.putShort(right)
+        }
+        input.flip()
+
+        val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        var inputPeak = 0
+        var outputPeak = 0
+
+        repeat(frameCount) { frame ->
+            val outputLeft = output.short.toInt()
+            val outputRight = output.short.toInt()
+            inputPeak = maxOf(
+                inputPeak,
+                abs(inputLeft[frame].toInt()),
+                abs(inputRight[frame].toInt())
+            )
+            outputPeak = maxOf(outputPeak, abs(outputLeft), abs(outputRight))
+            assertTrue(
+                "The spatial limiter must not change the existing mid sample at frame $frame",
+                abs((outputLeft + outputRight) -
+                    (inputLeft[frame].toInt() + inputRight[frame].toInt())) <= 2
+            )
+        }
+
+        assertTrue(
+            "When the incoming mid already exceeds 0.95, OS ULTRA must not add another peak: " +
+                "input=$inputPeak output=$outputPeak",
+            outputPeak <= inputPeak + 1
+        )
+    }
+
+    @Test
+    fun settledHighLevelStereoToneRemainsLowDistortionUnderSideLimiter() {
+        val sampleRate = 48_000
+        val frequencyHz = 1_000.0
+        val frameCount = sampleRate / 2
+        val amplitude = 24_000.0
+        val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+
+        fun toneBlock(startFrame: Int): ByteBuffer {
+            val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+                .order(ByteOrder.nativeOrder())
+            repeat(frameCount) { frame ->
+                val sample = (
+                    amplitude * sin(
+                        2.0 * PI * frequencyHz * (startFrame + frame) / sampleRate
+                    )
+                    ).roundToInt().toShort()
+                input.putShort(sample)
+                input.putShort((-sample.toInt()).toShort())
+            }
+            input.flip()
+            return input
+        }
+
+        // Let the side limiter acquire its stable gain before measuring the tone.
+        processor.queueInput(toneBlock(startFrame = 0))
+        processor.getOutput()
+        processor.queueInput(toneBlock(startFrame = frameCount))
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val leftChannel = ShortArray(frameCount)
+        repeat(frameCount) { frame ->
+            leftChannel[frame] = output.short
+            output.short // Skip the right-channel sample for this same frame.
+        }
+
+        val fundamentalAmplitude = estimatePeakAmplitude(
+            leftChannel, sampleRate, frequencyHz, startFrame = 0
+        )
+        val harmonicPower = (2..10).sumOf { harmonic ->
+            val harmonicAmplitude = estimatePeakAmplitude(
+                leftChannel,
+                sampleRate,
+                frequencyHz * harmonic,
+                startFrame = 0
+            )
+            harmonicAmplitude * harmonicAmplitude
+        }
+        val thdDb = 20.0 * log10(sqrt(harmonicPower) / fundamentalAmplitude)
+
+        assertTrue(
+            "Settled side limiting should retain a low-distortion tone; " +
+                "THD H2-H10=$thdDb dBc, gain reduction=${processor.sideLimiterGainReductionDb} dB",
+            thdDb < -65.0
+        )
+        assertTrue(
+            "The sample-peak headroom controller should remain engaged for this fixture",
+            processor.sideLimiterGainReductionDb < -0.5f
+        )
+    }
     @Test
     fun stereoCorrelationAndPerChannelLevelChangeMatchBoundedV1Model() {
         val sampleRate = 48_000
