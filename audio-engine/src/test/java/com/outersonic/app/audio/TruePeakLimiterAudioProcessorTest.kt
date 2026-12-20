@@ -102,6 +102,34 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun endOfStreamPreservesOutputAlreadyQueuedButNotYetRead() {
+        val input = ShortArray(64 * 2) { index ->
+            val frame = index / 2
+            (30_000.0 * sin(
+                2.0 * PI * 0.237 * frame +
+                    if (index % 2 == 0) 0.21 else 0.93
+            )).roundToInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+
+        val reference = processChunks(
+            configuredLimiter(),
+            input,
+            intArrayOf(64)
+        )
+
+        val processor = configuredLimiter()
+        // Deliberately do not call getOutput() between queueInput() and EOS.
+        processor.queueInput(directBuffer(input))
+        processor.queueEndOfStream()
+        val actual = readShorts(processor.getOutput()).toShortArray()
+
+        assertArrayEquals("EOS must preserve pre-existing output plus the delayed tail", reference, actual)
+        assertTrue(processor.isEnded)
+    }
+
+    @Test
     fun disablingLimiterDrainsPendingOriginalFramesBeforeBitExactPassthrough() {
         val processor = configuredLimiter()
         val original = shortArrayOf(
