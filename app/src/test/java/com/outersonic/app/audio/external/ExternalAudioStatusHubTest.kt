@@ -75,6 +75,21 @@ class ExternalAudioStatusHubTest {
                 globalOutputRequested = false
             )
         )
+        // A late native control-granted callback can make the controller snapshot
+        // read CONTROL_ACQUIRED while the user-requested service bypass remains true.
+        val bypassIntentWithStaleNativeState = bypassed.copy(
+            bypassed = true,
+            globalOutputEqualizer = LegacyGlobalEqualizerSnapshot(
+                state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+            )
+        )
+        assertTrue(
+            shouldResumeGlobalOutputEqualizer(
+                bypassIntentWithStaleNativeState,
+                controllerAvailable = true,
+                globalOutputRequested = true
+            )
+        )
         assertFalse(
             shouldResumeGlobalOutputEqualizer(
                 bypassed.copy(serviceRunning = false),
@@ -433,6 +448,57 @@ class ExternalAudioStatusHubTest {
             LegacyGlobalEqualizerState.ERROR,
             globalEqualizerApplyState(controlOwned = true, enabled = false)
         )
+    }
+
+    @Test
+    fun lateControlGrantedCallbackDoesNotClearUserBypass() {
+        assertEquals(
+            LegacyGlobalEqualizerState.BYPASSED,
+            globalEqualizerControlStatusUpdate(
+                currentState = LegacyGlobalEqualizerState.BYPASSED,
+                controlGranted = true
+            )
+        )
+        assertEquals(
+            LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
+            globalEqualizerControlStatusUpdate(
+                currentState = LegacyGlobalEqualizerState.CONTROL_LOST,
+                controlGranted = true
+            )
+        )
+        assertEquals(
+            LegacyGlobalEqualizerState.CONTROL_LOST,
+            globalEqualizerControlStatusUpdate(
+                currentState = LegacyGlobalEqualizerState.BYPASSED,
+                controlGranted = false
+            )
+        )
+    }
+
+    @Test
+    fun queuingPresetDuringBypassDoesNotFabricateNativeControlRecovery() {
+        val controlLost = queueExternalPresetWhileBypassed(
+            current = LegacyGlobalEqualizerSnapshot(
+                state = LegacyGlobalEqualizerState.CONTROL_LOST,
+                presetLabel = "Old preset"
+            ),
+            presetLabel = "Hip Hop Studio Pro"
+        )
+        assertEquals(LegacyGlobalEqualizerState.CONTROL_LOST, controlLost.state)
+        assertEquals("Hip Hop Studio Pro", controlLost.presetLabel)
+        assertTrue(controlLost.message.contains("CONTROL_LOST"))
+
+        val controlled = queueExternalPresetWhileBypassed(
+            current = LegacyGlobalEqualizerSnapshot(state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED),
+            presetLabel = "Karaoke Studio Pro"
+        )
+        assertEquals(LegacyGlobalEqualizerState.CONTROL_ACQUIRED, controlled.state)
+
+        val bypassed = queueExternalPresetWhileBypassed(
+            current = LegacyGlobalEqualizerSnapshot(state = LegacyGlobalEqualizerState.BYPASSED),
+            presetLabel = "Remix Pulse Pro"
+        )
+        assertEquals(LegacyGlobalEqualizerState.BYPASSED, bypassed.state)
     }
 
     @Test

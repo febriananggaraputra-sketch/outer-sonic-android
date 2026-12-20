@@ -1,6 +1,7 @@
 package com.outersonic.app.audio.external
 
 import android.media.audiofx.Equalizer
+import androidx.media3.common.util.UnstableApi
 import com.outersonic.app.audio.EqualizerPreset
 import kotlin.math.ln
 import kotlin.math.max
@@ -44,6 +45,32 @@ internal fun globalEqualizerApplyState(
     enabled -> LegacyGlobalEqualizerState.CONTROL_ACQUIRED
     else -> LegacyGlobalEqualizerState.ERROR
 }
+
+/**
+ * Android can emit a control-granted callback after a bypass request. Control
+ * ownership is not the same as an active Outer Sonic effect: do not erase the
+ * user's Bypass state when that callback arrives.
+ */
+internal fun globalEqualizerControlStatusUpdate(
+    currentState: LegacyGlobalEqualizerState,
+    controlGranted: Boolean
+): LegacyGlobalEqualizerState = when {
+    !controlGranted -> LegacyGlobalEqualizerState.CONTROL_LOST
+    currentState == LegacyGlobalEqualizerState.BYPASSED -> LegacyGlobalEqualizerState.BYPASSED
+    else -> LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+}
+
+/**
+ * Queue a new profile without fabricating native-control recovery. The persisted
+ * service bypass intent and the controller's actual state are separate facts.
+ */
+internal fun queueExternalPresetWhileBypassed(
+    current: LegacyGlobalEqualizerSnapshot,
+    presetLabel: String
+): LegacyGlobalEqualizerSnapshot = current.copy(
+    presetLabel = presetLabel,
+    message = "$presetLabel selected. The external bypass remains requested until Resume. Native controller state: ${current.state.name}."
+)
 
 /**
  * Maps the ten-point Outer Sonic curve to native device EQ bands.
@@ -116,6 +143,7 @@ class LegacyGlobalEqualizerController private constructor(
     @Volatile private var closed = false
     private var lastGainsDb: List<Float>? = null
     private var lastPresetLabel: String? = null
+    private var lastPreset: EqualizerPreset? = null
 
     @Volatile
     var snapshot: LegacyGlobalEqualizerSnapshot = LegacyGlobalEqualizerSnapshot(
@@ -129,95 +157,89 @@ class LegacyGlobalEqualizerController private constructor(
         equalizer.setControlStatusListener { _, controlGranted ->
             synchronized(lock) {
                 if (closed) return@synchronized
+                val nextState = globalEqualizerControlStatusUpdate(
+                    currentState = snapshot.state,
+                    controlGranted = controlGranted
+                )
                 publish(
-                    if (controlGranted) {
-                        snapshot.copy(
-                            state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
-                            message = "Android reports EQ control for audio session $audioSessionId. Audible routing is not independently verified."
-                        )
-                    } else {
-                        snapshot.copy(
-                            state = LegacyGlobalEqualizerState.CONTROL_LOST,
-                            message = "Android transferred EQ control for audio session $audioSessionId. Outer Sonic will not compete for control."
-                        )
-                    }
+                    snapshot.copy(
+                        state = nextState,
+                        message = when (nextState) {
+                            LegacyGlobalEqualizerState.BYPASSED ->
+                                "Android still grants EQ control for audio session $audioSessionId; Outer Sonic remains bypassed and original native values are preserved."
+                            LegacyGlobalEqualizerState.CONTROL_ACQUIRED ->
+                                "Android reports EQ control for audio session $audioSessionId. Audible routing is not independently verified."
+                            else ->
+                                "Android transferred EQ control for audio session $audioSessionId. Outer Sonic will not compete for control."
+                        }
+                    )
                 )
             }
         }
         publish(snapshot)
     }
 
+    @UnstableApi
     fun applyPreset(preset: EqualizerPreset): LegacyGlobalEqualizerSnapshot {
-        require(preset.isSelectable) {
-            "Only available Free presets can be used by this external test build."
+        require(ExternalGlobalEqualizerPresetMapper.isMappable(preset)) {
+            "Only implemented Free or OS ULTRA recipes can be mapped to Android's native EQ."
         }
-        return applyCurve(preset.gainsDb, preset.label)
+        val mapped = ExternalGlobalEqualizerPresetMapper.mapPreset(
+            preset = preset,
+            centerFrequenciesHz = centerFrequenciesHz,
+            minimumLevelMillibels = minimumLevelMillibels,
+            maximumLevelMillibels = maximumLevelMillibels
+        )
+        return applyMappedCurve(mapped, preset.gainsDb, preset.label, preset)
     }
 
-    fun applyCurve(gainsDb: List<Float>, presetLabel: String): LegacyGlobalEqualizerSnapshot =
-        synchronized(lock) {
-            if (closed) return@synchronized publish(
-                snapshot.copy(state = LegacyGlobalEqualizerState.CLOSED, message = "EQ handle is closed.")
-            )
-            if (!hasControl()) return@synchronized publish(
-                snapshot.copy(
-                    state = LegacyGlobalEqualizerState.CONTROL_LOST,
-                    message = "EQ control for audio session $audioSessionId is not owned by Outer Sonic."
-                )
-            )
-            try {
-                val mapped = GlobalEqualizerBandMapper.map(
-                    gainsDb, centerFrequenciesHz, minimumLevelMillibels, maximumLevelMillibels
-                )
-                equalizer.setEnabled(false)
-                mapped.levelsMillibels.forEachIndexed { index, level ->
-                    equalizer.setBandLevel(index.toShort(), level)
-                }
-                equalizer.setEnabled(true)
-                // A vendor effect may report stale or quantized values for some bands.
-                // Readback is retained for diagnostics, but does not roll back an otherwise
-                // enabled effect while this process still owns its native control handle.
-                val readBackLevels: List<Short?> = centerFrequenciesHz.indices.map { index ->
-                    runCatching { equalizer.getBandLevel(index.toShort()) }.getOrNull()
-                }
-                val matchingBands = countMatchingEqualizerBands(mapped.levelsMillibels, readBackLevels)
-                val readableBands = readBackLevels.count { it != null }
-                val stillOwnsControl = hasControl()
-                val enabled = runCatching { equalizer.enabled }.getOrDefault(false)
-                val state = globalEqualizerApplyState(stillOwnsControl, enabled)
-                if (state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED) {
-                    lastGainsDb = gainsDb.toList()
-                    lastPresetLabel = presetLabel
-                } else {
-                    restoreOriginalIfControlled()
-                }
-                publish(
-                    LegacyGlobalEqualizerSnapshot(
-                        state = state,
-                        bandCount = centerFrequenciesHz.size,
-                        presetLabel = presetLabel,
-                        positiveGainOffsetDb = mapped.positiveGainOffsetDb,
-                        message = when (state) {
-                            LegacyGlobalEqualizerState.CONTROL_ACQUIRED ->
-                                "Android reports EQ enabled and retains control for audio session $audioSessionId; $matchingBands/${centerFrequenciesHz.size} band values read back exactly ($readableBands/${centerFrequenciesHz.size} readable). Readback is diagnostic only; audible routing is not verified."
-                            LegacyGlobalEqualizerState.CONTROL_LOST ->
-                                "EQ control was lost while applying the preset to audio session $audioSessionId."
-                            else ->
-                                "Native EQ did not remain enabled for audio session $audioSessionId. Original values were restored when possible."
-                        }
-                    )
-                )
-            } catch (error: RuntimeException) {
-                restoreOriginalIfControlled()
-                publish(
-                    snapshot.copy(
-                        state = LegacyGlobalEqualizerState.ERROR,
-                        message = "EQ apply failed for audio session $audioSessionId: ${error.javaClass.simpleName}."
-                    )
-                )
-            }
-        }
+    fun applyCurve(gainsDb: List<Float>, presetLabel: String): LegacyGlobalEqualizerSnapshot {
+        val mapped = GlobalEqualizerBandMapper.map(gainsDb, centerFrequenciesHz, minimumLevelMillibels, maximumLevelMillibels)
+        return applyMappedCurve(mapped, gainsDb, presetLabel, null)
+    }
 
+    private fun applyMappedCurve(
+        mapped: MappedGlobalEqualizerCurve,
+        gainsDb: List<Float>,
+        presetLabel: String,
+        preset: EqualizerPreset?
+    ): LegacyGlobalEqualizerSnapshot = synchronized(lock) {
+        if (closed) return@synchronized publish(snapshot.copy(state = LegacyGlobalEqualizerState.CLOSED, message = "EQ handle is closed."))
+        if (!hasControl()) return@synchronized publish(snapshot.copy(state = LegacyGlobalEqualizerState.CONTROL_LOST, message = "EQ control for audio session $audioSessionId is not owned by Outer Sonic."))
+        try {
+            equalizer.setEnabled(false)
+            mapped.levelsMillibels.forEachIndexed { index, level -> equalizer.setBandLevel(index.toShort(), level) }
+            equalizer.setEnabled(true)
+            // Native band readback is diagnostic: some OEMs quantize or return stale values.
+            val readBackLevels: List<Short?> = centerFrequenciesHz.indices.map { index -> runCatching { equalizer.getBandLevel(index.toShort()) }.getOrNull() }
+            val matchingBands = countMatchingEqualizerBands(mapped.levelsMillibels, readBackLevels)
+            val readableBands = readBackLevels.count { it != null }
+            val stillOwnsControl = hasControl()
+            val enabled = runCatching { equalizer.enabled }.getOrDefault(false)
+            val state = globalEqualizerApplyState(stillOwnsControl, enabled)
+            if (state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED) {
+                lastGainsDb = gainsDb.toList()
+                lastPresetLabel = presetLabel
+                lastPreset = preset
+            } else {
+                restoreOriginalIfControlled()
+            }
+            publish(LegacyGlobalEqualizerSnapshot(
+                state = state,
+                bandCount = centerFrequenciesHz.size,
+                presetLabel = presetLabel,
+                positiveGainOffsetDb = mapped.positiveGainOffsetDb,
+                message = when (state) {
+                    LegacyGlobalEqualizerState.CONTROL_ACQUIRED -> "Android reports EQ enabled and retains control for audio session $audioSessionId; $matchingBands/${centerFrequenciesHz.size} mapped bands read back exactly ($readableBands/${centerFrequenciesHz.size} readable). External OS ULTRA is a native-band approximation; spatial rendering is Internal Player only. Audible routing is not independently verified."
+                    LegacyGlobalEqualizerState.CONTROL_LOST -> "EQ control was lost while applying the preset to audio session $audioSessionId."
+                    else -> "Native EQ did not remain enabled for audio session $audioSessionId. Original values were restored when possible."
+                }
+            ))
+        } catch (error: RuntimeException) {
+            restoreOriginalIfControlled()
+            publish(snapshot.copy(state = LegacyGlobalEqualizerState.ERROR, message = "EQ apply failed for audio session $audioSessionId: ${error.javaClass.simpleName}."))
+        }
+    }
     fun bypass(): LegacyGlobalEqualizerSnapshot = synchronized(lock) {
         if (closed) return@synchronized snapshot
         if (!hasControl()) return@synchronized publish(
@@ -244,7 +266,9 @@ class LegacyGlobalEqualizerController private constructor(
         }
     }
 
+    @UnstableApi
     fun resume(): LegacyGlobalEqualizerSnapshot {
+        lastPreset?.let { return applyPreset(it) }
         val gains = lastGainsDb ?: return publish(
             snapshot.copy(
                 state = LegacyGlobalEqualizerState.ERROR,

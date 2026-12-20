@@ -95,6 +95,7 @@ import com.outersonic.app.audio.DeviceAudioProfile
 import com.outersonic.app.audio.DeviceAudioProfileKey
 import com.outersonic.app.audio.DeviceAudioProfileRecommender
 import com.outersonic.app.audio.DeviceAudioProfileStore
+import com.outersonic.app.audio.external.ExternalAudioEffectService
 import com.outersonic.app.audio.EqualizerPreset
 import com.outersonic.app.audio.PresetAvailability
 import com.outersonic.app.audio.PresetTier
@@ -370,14 +371,18 @@ fun InternalPlayerScreen(
     fun clearSelectedPresetId() = setSelectedPresetId(null)
 
     fun applyBuiltInPreset(preset: EqualizerPreset) {
-        val processor = equalizerProcessor ?: return
         if (!PremiumAccessPolicy.canApply(preset, membershipStatus, isDevelopmentBuild)) return
 
+        // Persist and forward the selected recipe independently of Internal Player readiness.
+        // External streaming EQ must still receive the selection when no internal processor exists.
+        setSelectedPresetId(preset.id)
+        ExternalAudioEffectService.selectPresetForExternalAudio(context, preset.id)
+
+        val processor = equalizerProcessor ?: return
         processor.applyPreset(
             preset = preset,
             hasOsUltraAccess = canAccessOsUltra
         )
-        setSelectedPresetId(preset.id)
         processor.snapshot().let { settings ->
             equalizerEnabled = settings.enabled
             equalizerGainsDb = settings.gainsDb
@@ -838,6 +843,12 @@ fun InternalPlayerScreen(
                     PremiumMembershipGateCard(isOwnerTeamMember = membershipStatus.hasOwnerTeamAccess)
                 }
 
+                Text(
+                    text = "External streaming compatibility: the selected OS ULTRA tonal profile is reduced to the device's native EQ bands. Spatial widening/reflection is processed only by Outer Sonic's Internal Player.",
+                    color = SonicColors.textSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                )
                 PresetLibraryCard(
                     tier = PresetTier.PREMIUM,
                     processorAvailable = equalizerProcessor != null,

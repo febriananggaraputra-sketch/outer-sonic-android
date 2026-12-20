@@ -12,6 +12,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,7 +24,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.outersonic.app.R
+import com.outersonic.app.BuildConfig
+import com.outersonic.app.account.PremiumMembershipStatus
 import com.outersonic.app.audio.EqualizerPreset
+import com.outersonic.app.audio.PresetTier
 import com.outersonic.app.audio.external.ExternalAudioAccess
 import com.outersonic.app.audio.external.ExternalAudioEffectService
 import com.outersonic.app.audio.external.ExternalAudioStatusHub
@@ -34,14 +38,28 @@ import com.outersonic.app.ui.theme.SonicColors
 import com.outersonic.app.ui.theme.SonicGlassPanel
 
 @Composable
-fun ExternalAudioControlCard() {
+fun ExternalAudioControlCard(
+    membershipStatus: PremiumMembershipStatus = PremiumMembershipStatus.FREE,
+    isDevelopmentBuild: Boolean = BuildConfig.DEBUG
+) {
     val context = LocalContext.current
     var status by remember { mutableStateOf(ExternalAudioStatusHub.current) }
     var accessHint by remember { mutableStateOf<String?>(null) }
-    var selectedPresetId by remember { mutableStateOf("balanced-daily") }
+    val selectableExternalPresets = remember(membershipStatus, isDevelopmentBuild) {
+        externalAudioPresetOptions(membershipStatus, isDevelopmentBuild)
+    }
+    var selectedPresetId by remember(context, membershipStatus, isDevelopmentBuild) {
+        mutableStateOf(
+            resolveExternalAudioPresetId(
+                preferredPresetId = ExternalAudioEffectService.getPreferredPresetId(context),
+                membershipStatus = membershipStatus,
+                isDevelopmentBuild = isDevelopmentBuild
+            )
+        )
+    }
     var presetMenuExpanded by remember { mutableStateOf(false) }
-    val freePresets = remember { EqualizerPreset.entries.filter { it.isSelectable } }
-    val selectedPreset = freePresets.firstOrNull { it.id == selectedPresetId } ?: freePresets.first()
+    val freePresets = selectableExternalPresets.filter { it.isSelectable }
+    val selectedPreset = selectableExternalPresets.firstOrNull { it.id == selectedPresetId } ?: freePresets.first()
     val serviceStartFailedMessage = stringResource(R.string.external_audio_service_start_failed)
 
     fun startGlobalOutput() {
@@ -50,9 +68,17 @@ fun ExternalAudioControlCard() {
             ExternalAudioAccess.hasNotificationPermission(context) &&
                 ExternalAudioAccess.areExternalAudioNotificationsEnabled(context)
         runCatching {
+            // Read the latest shared Studio selection: this Composable may have been
+            // composed before the user selected an OS ULTRA recipe in Studio.
+            val preferredPresetId = resolveExternalAudioPresetId(
+                preferredPresetId = ExternalAudioEffectService.getPreferredPresetId(context),
+                membershipStatus = membershipStatus,
+                isDevelopmentBuild = isDevelopmentBuild
+            )
+            selectedPresetId = preferredPresetId
             // Android permits a user-started foreground service without POST_NOTIFICATIONS.
             // Do not let notification visibility prevent an explicit EQ start attempt.
-            ExternalAudioEffectService.startGlobalOutputEqualizer(context, selectedPreset.id)
+            ExternalAudioEffectService.startGlobalOutputEqualizer(context, preferredPresetId)
             accessHint = if (notificationsVisible) {
                 null
             } else {
@@ -70,6 +96,13 @@ fun ExternalAudioControlCard() {
     DisposableEffect(context) {
         val observation = ExternalAudioStatusHub.observe { latest -> status = latest }
         onDispose { observation.close() }
+    }
+    val serviceSelectedPresetLabel = status.appAudioSessionEqualizers.firstOrNull {
+        it.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED || it.state == LegacyGlobalEqualizerState.BYPASSED
+    }?.presetLabel ?: status.globalOutputEqualizer.presetLabel
+    LaunchedEffect(serviceSelectedPresetLabel) {
+        val reflectedPreset = selectableExternalPresets.firstOrNull { it.label == serviceSelectedPresetLabel }
+        if (reflectedPreset != null) selectedPresetId = reflectedPreset.id
     }
 
     val globalStatus = status.globalOutputEqualizer
@@ -99,7 +132,9 @@ fun ExternalAudioControlCard() {
     val appSessionEffectSeenForActiveSource = activeExternalSource != null &&
         status.appAudioSessionEqualizers.any { it.packageName == activeExternalSource.packageName }
     val globalModeAvailable = canToggleGlobalOutputEqualizer(status)
-    val globalEqBypassed = if (sessionEffect != null) {
+    // The persisted service intent is authoritative if a native control callback
+    // arrives late and temporarily reports ownership after the user pressed Bypass.
+    val globalEqBypassed = status.bypassed || if (sessionEffect != null) {
         sessionEffect.state == LegacyGlobalEqualizerState.BYPASSED
     } else {
         globalStatus.state == LegacyGlobalEqualizerState.BYPASSED
@@ -130,26 +165,49 @@ fun ExternalAudioControlCard() {
             )
         }
 
+        if (selectedPreset.tier == PresetTier.PREMIUM) {
+            Text(
+                text = "OS ULTRA's combined tonal response is mapped to the device's native EQ bands for external apps. Spatial widening/reflection remains exclusive to Internal Player.",
+                color = SonicColors.textSecondary,
+                fontSize = 10.sp
+            )
+        }
+        if (status.serviceRunning && globalEqBypassed) {
+            Text(
+                text = "Bypass is active: Free and OS ULTRA presets are queued and will take effect after Resume.",
+                color = SonicColors.textSecondary,
+                fontSize = 10.sp
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = { presetMenuExpanded = true },
                 modifier = Modifier.weight(1f)
             ) {
-                Text(selectedPreset.label, maxLines = 1)
+                Text(
+                    if (selectedPreset.tier == PresetTier.PREMIUM) "OS ULTRA · ${selectedPreset.label}" else selectedPreset.label,
+                    maxLines = 1
+                )
             }
             DropdownMenu(
                 expanded = presetMenuExpanded,
                 onDismissRequest = { presetMenuExpanded = false }
             ) {
-                freePresets.forEach { preset ->
+                selectableExternalPresets.forEach { preset ->
                     DropdownMenuItem(
-                        text = { Text(preset.label) },
+                        text = {
+                            Text(
+                                if (preset.tier == PresetTier.PREMIUM) {
+                                    "OS ULTRA · ${preset.label}"
+                                } else {
+                                    preset.label
+                                }
+                            )
+                        },
                         onClick = {
                             selectedPresetId = preset.id
                             presetMenuExpanded = false
-                            if (globalModeAvailable) {
-                                ExternalAudioEffectService.applyGlobalPreset(context, preset.id)
-                            }
+                            ExternalAudioEffectService.selectPresetForExternalAudio(context, preset.id)
                         }
                     )
                 }

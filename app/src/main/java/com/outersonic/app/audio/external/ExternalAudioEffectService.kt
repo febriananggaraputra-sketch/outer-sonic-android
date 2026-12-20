@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import androidx.media3.common.util.UnstableApi
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -35,6 +36,7 @@ class ExternalAudioEffectService : Service() {
     private var lastGlobalPresetId = DEFAULT_GLOBAL_PRESET_ID
 
     private val audioEffectSessionReceiver = object : BroadcastReceiver() {
+        @UnstableApi
         override fun onReceive(context: Context, intent: Intent) {
             val senderIdentity = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 AudioEffectControlSessionSenderIdentity(
@@ -106,6 +108,7 @@ class ExternalAudioEffectService : Service() {
         }
     }
 
+    @UnstableApi
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (action == ACTION_STOP) {
@@ -157,17 +160,17 @@ class ExternalAudioEffectService : Service() {
                     globalOutputRequested = preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
                 )
                 if (shouldResume) {
+                    lastGlobalPresetId = validExternalPresetId(preferences.getString(KEY_GLOBAL_PRESET_ID, lastGlobalPresetId)) ?: lastGlobalPresetId
+                    val selectedPreset = findExternalCompatiblePreset(lastGlobalPresetId)
                     if (hasAppSessionController) {
-                        appSessionEqualizers.values
-                            .filter { it.snapshot.state == LegacyGlobalEqualizerState.BYPASSED }
-                            .forEach { it.resume() }
+                        appSessionEqualizers.values.filter { it.snapshot.state == LegacyGlobalEqualizerState.BYPASSED }.forEach { effectController ->
+                            if (selectedPreset != null) effectController.applyPreset(selectedPreset) else effectController.resume()
+                        }
                         publishAppAudioSessionStatuses()
                     } else if (controller != null) {
-                        ExternalAudioStatusHub.setGlobalOutputEqualizer(controller.resume())
+                        val resumed = selectedPreset?.let(controller::applyPreset) ?: controller.resume()
+                        ExternalAudioStatusHub.setGlobalOutputEqualizer(resumed)
                     } else {
-                        lastGlobalPresetId = validFreePresetId(
-                            preferences.getString(KEY_GLOBAL_PRESET_ID, lastGlobalPresetId)
-                        ) ?: DEFAULT_GLOBAL_PRESET_ID
                         startGlobalEqualizer(lastGlobalPresetId)
                     }
                     preferences.edit().putBoolean(KEY_BYPASSED, false).apply()
@@ -177,7 +180,7 @@ class ExternalAudioEffectService : Service() {
             }
             ACTION_START_GLOBAL_EQ -> {
                 closeAllAppAudioSessionEqualizers()
-                lastGlobalPresetId = validFreePresetId(intent?.getStringExtra(EXTRA_PRESET_ID))
+                lastGlobalPresetId = validExternalPresetId(intent?.getStringExtra(EXTRA_PRESET_ID))
                     ?: DEFAULT_GLOBAL_PRESET_ID
                 preferences.edit()
                     .putBoolean(KEY_ENABLED, true)
@@ -194,7 +197,7 @@ class ExternalAudioEffectService : Service() {
                 )
             }
             ACTION_APPLY_GLOBAL_PRESET -> {
-                lastGlobalPresetId = validFreePresetId(intent?.getStringExtra(EXTRA_PRESET_ID))
+                lastGlobalPresetId = validExternalPresetId(intent?.getStringExtra(EXTRA_PRESET_ID))
                     ?: lastGlobalPresetId
                 preferences.edit().putString(KEY_GLOBAL_PRESET_ID, lastGlobalPresetId).apply()
             }
@@ -217,7 +220,7 @@ class ExternalAudioEffectService : Service() {
                 if (intent == null &&
                     preferences.getBoolean(KEY_GLOBAL_EQ_REQUESTED, false)
                 ) {
-                    lastGlobalPresetId = validFreePresetId(
+                    lastGlobalPresetId = validExternalPresetId(
                         preferences.getString(KEY_GLOBAL_PRESET_ID, DEFAULT_GLOBAL_PRESET_ID)
                     ) ?: DEFAULT_GLOBAL_PRESET_ID
                     if (bypassed) {
@@ -292,6 +295,7 @@ class ExternalAudioEffectService : Service() {
         audioEffectSessionReceiverRegistered = false
     }
 
+    @UnstableApi
     private fun openAppAudioSessionEqualizer(
         packageName: String?,
         audioSessionId: Int,
@@ -348,7 +352,7 @@ class ExternalAudioEffectService : Service() {
 
         appSessionEqualizers.remove(key)?.close()
         appSessionStatuses.remove(key)
-        val preset = findFreePreset(lastGlobalPresetId) ?: return
+        val preset = findExternalCompatiblePreset(lastGlobalPresetId) ?: return
 
         when (val result = LegacyGlobalEqualizerController.open(audioSessionId = audioSessionId) { snapshot ->
             appSessionStatuses[key] = snapshot.toAppSessionSnapshot(
@@ -454,14 +458,15 @@ class ExternalAudioEffectService : Service() {
         message = message
     )
 
+    @UnstableApi
     private fun startGlobalEqualizer(presetId: String) {
         closeGlobalEqualizer()
-        val preset = findFreePreset(presetId)
+        val preset = findExternalCompatiblePreset(presetId)
         if (preset == null) {
             ExternalAudioStatusHub.setGlobalOutputEqualizer(
                 LegacyGlobalEqualizerSnapshot(
                     state = LegacyGlobalEqualizerState.ERROR,
-                    message = "Requested test preset is not an available Free preset."
+                    message = "Requested external preset is not an available built-in recipe."
                 )
             )
             return
@@ -479,9 +484,25 @@ class ExternalAudioEffectService : Service() {
         }
     }
 
+    @UnstableApi
     private fun applyGlobalPreset(presetId: String) {
-        val preset = findFreePreset(presetId)
-        if (preset == null) return
+        val preset = findExternalCompatiblePreset(presetId) ?: return
+        if (preferences.getBoolean(KEY_BYPASSED, false)) {
+            if (appSessionEqualizers.isNotEmpty()) {
+                appSessionStatuses.entries.toList().forEach { (key, current) ->
+                    if (current.state == LegacyGlobalEqualizerState.BYPASSED) {
+                        appSessionStatuses[key] = current.copy(presetLabel = preset.label, message = "${preset.label} selected. The external EQ remains bypassed until Resume.")
+                    }
+                }
+                publishAppAudioSessionStatuses()
+            } else {
+                val current = ExternalAudioStatusHub.current.globalOutputEqualizer
+                ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                    queueExternalPresetWhileBypassed(current, preset.label)
+                )
+            }
+            return
+        }
         if (appSessionEqualizers.isNotEmpty()) {
             appSessionEqualizers.values.toList().forEach { it.applyPreset(preset) }
             publishAppAudioSessionStatuses()
@@ -489,12 +510,11 @@ class ExternalAudioEffectService : Service() {
         }
         val controller = globalEqualizer
         if (controller == null) {
-            ExternalAudioStatusHub.setGlobalOutputEqualizer(
-                ExternalAudioStatusHub.current.globalOutputEqualizer.copy(
-                    state = LegacyGlobalEqualizerState.ERROR,
-                    message = "Global EQ is not available. Start the experimental Global Output EQ first."
-                )
-            )
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(ExternalAudioStatusHub.current.globalOutputEqualizer.copy(
+                state = LegacyGlobalEqualizerState.ERROR,
+                presetLabel = preset.label,
+                message = "${preset.label} selected, but Global EQ is not active. Start External Audio to apply it."
+            ))
             return
         }
         ExternalAudioStatusHub.setGlobalOutputEqualizer(controller.applyPreset(preset))
@@ -505,11 +525,11 @@ class ExternalAudioEffectService : Service() {
         globalEqualizer = null
     }
 
-    private fun findFreePreset(presetId: String): EqualizerPreset? =
-        EqualizerPreset.entries.firstOrNull { it.id == presetId && it.isSelectable }
+    private fun findExternalCompatiblePreset(presetId: String): EqualizerPreset? =
+        EqualizerPreset.entries.firstOrNull { it.id == presetId && ExternalGlobalEqualizerPresetMapper.isMappable(it) }
 
-    private fun validFreePresetId(presetId: String?): String? =
-        presetId?.takeIf { findFreePreset(it) != null }
+    private fun validExternalPresetId(presetId: String?): String? =
+        presetId?.takeIf { findExternalCompatiblePreset(it) != null }
 
     private fun startAsForeground() {
         val notification = buildNotification()
@@ -651,6 +671,23 @@ class ExternalAudioEffectService : Service() {
                 .setAction(ACTION_START_GLOBAL_EQ)
                 .putExtra(EXTRA_PRESET_ID, presetId)
             context.startForegroundService(intent)
+        }
+
+        fun getPreferredPresetId(context: Context): String {
+            val preferences = context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+            val stored = preferences.getString(KEY_GLOBAL_PRESET_ID, DEFAULT_GLOBAL_PRESET_ID)
+            return EqualizerPreset.entries.firstOrNull { it.id == stored && ExternalGlobalEqualizerPresetMapper.isMappable(it) }?.id
+                ?: DEFAULT_GLOBAL_PRESET_ID
+        }
+
+        /** Remembers a built-in preset and applies it immediately when External Audio is active. */
+        fun selectPresetForExternalAudio(context: Context, presetId: String) {
+            val preset = EqualizerPreset.entries.firstOrNull { it.id == presetId && ExternalGlobalEqualizerPresetMapper.isMappable(it) } ?: return
+            context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_GLOBAL_PRESET_ID, preset.id).apply()
+            if (canToggleGlobalOutputEqualizer(ExternalAudioStatusHub.current)) {
+                applyGlobalPreset(context, preset.id)
+            }
         }
 
         fun applyGlobalPreset(context: Context, presetId: String) {

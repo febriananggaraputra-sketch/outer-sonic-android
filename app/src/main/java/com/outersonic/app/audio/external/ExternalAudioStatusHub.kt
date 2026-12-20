@@ -159,7 +159,8 @@ internal fun shouldResumeGlobalOutputEqualizer(
     globalOutputRequested: Boolean
 ): Boolean =
     status.serviceRunning &&
-        (status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED ||
+        (status.bypassed ||
+            status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED ||
             status.appAudioSessionEqualizers.any {
                 it.state == LegacyGlobalEqualizerState.BYPASSED
             }) &&

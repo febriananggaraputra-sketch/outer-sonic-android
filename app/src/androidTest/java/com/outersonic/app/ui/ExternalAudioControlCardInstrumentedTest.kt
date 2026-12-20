@@ -12,6 +12,7 @@ import com.outersonic.app.MainActivity
 import com.outersonic.app.audio.external.ExternalAudioStatusHub
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerSnapshot
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerState
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,6 +46,45 @@ class ExternalAudioControlCardInstrumentedTest {
                 ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
             }
         }
+    }
+
+    @Test
+    fun persistedBypassKeepsResumeVisibleAfterLateNativeControlCallback() {
+        composeRule.runOnIdle {
+            ExternalAudioStatusHub.setServiceState(running = true, bypassed = true)
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                LegacyGlobalEqualizerSnapshot(
+                    state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
+                    message = "Simulated late native control callback; service bypass remains active."
+                )
+            )
+        }
+
+        try {
+            composeRule.onNodeWithText("Resume").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Bypass is active: Free and OS ULTRA presets are queued and will take effect after Resume.")
+                .performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Turn Off").performScrollTo().assertIsDisplayed()
+        } finally {
+            composeRule.runOnIdle {
+                ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+                ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
+            }
+        }
+    }
+
+    @Test
+    fun externalPresetMenuOffersAvailableOsUltraRecipesInQaBuild() {
+        composeRule.onNodeWithText("Balanced Daily").performScrollTo().performClick()
+        composeRule.onNodeWithText("OS ULTRA · Hip Hop Studio Pro").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("OS ULTRA · Karaoke Studio Pro").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("OS ULTRA · Remix Pulse Pro").performScrollTo().assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText("OS ULTRA · Live Stage").fetchSemanticsNodes().isEmpty()
+        )
+        assertTrue(
+            composeRule.onAllNodesWithText("OS ULTRA · Cinema Spatial").fetchSemanticsNodes().isEmpty()
+        )
     }
 
     @Test
