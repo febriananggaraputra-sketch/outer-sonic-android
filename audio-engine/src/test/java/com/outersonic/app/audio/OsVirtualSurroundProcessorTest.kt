@@ -899,6 +899,109 @@ class OsVirtualSurroundProcessorTest {
         assertEquals(62f, surround.snapshot().intensityPercent, 0.0001f)
     }
 
+    @Test
+    fun compositeHighLevelOsUltraOutputStaysBelowZeroDbTruePeakOn48KhzFixtures() {
+        data class Tone(
+            val frequencyHz: Double,
+            val amplitude: Double,
+            val phaseRadians: Double
+        )
+        data class Fixture(
+            val name: String,
+            val mid: List<Tone>,
+            val side: List<Tone>
+        )
+
+        val sampleRate = 48_000
+        val frameCount = sampleRate
+        val fixtures = listOf(
+            Fixture(
+                "mid low + side multitone",
+                listOf(Tone(440.0, 0.18, 0.1), Tone(1_200.0, 0.10, 1.3)),
+                listOf(Tone(997.0, 0.55, 0.4), Tone(5_000.0, 0.20, 2.0), Tone(11_000.0, 0.08, 0.9))
+            ),
+            Fixture(
+                "wide high-frequency",
+                listOf(Tone(300.0, 0.12, 0.8), Tone(2_500.0, 0.18, 0.4)),
+                listOf(Tone(3_500.0, 0.42, 0.9), Tone(9_000.0, 0.28, 2.1), Tone(15_000.0, 0.08, 1.7))
+            ),
+            Fixture(
+                "mid-heavy near headroom",
+                listOf(Tone(120.0, 0.38, 0.2), Tone(1_600.0, 0.25, 1.2)),
+                listOf(Tone(700.0, 0.30, 0.7), Tone(5_000.0, 0.20, 1.0))
+            ),
+            Fixture(
+                "high side near headroom",
+                listOf(Tone(1_000.0, 0.10, 0.6)),
+                listOf(Tone(440.0, 0.55, 0.1), Tone(5_000.0, 0.22, 1.7), Tone(12_000.0, 0.08, 2.3))
+            ),
+            Fixture(
+                "dense mixed",
+                listOf(Tone(260.0, 0.17, 0.1), Tone(900.0, 0.14, 2.4), Tone(4_000.0, 0.08, 0.7)),
+                listOf(Tone(600.0, 0.28, 1.8), Tone(3_200.0, 0.27, 0.3), Tone(8_100.0, 0.18, 2.0), Tone(14_500.0, 0.07, 0.8))
+            )
+        )
+
+        fixtures.forEach { fixture ->
+            val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+                .order(ByteOrder.nativeOrder())
+            repeat(frameCount) { frame ->
+                val time = frame.toDouble() / sampleRate
+                val mid = fixture.mid.sumOf { tone ->
+                    tone.amplitude * sin(2.0 * PI * tone.frequencyHz * time + tone.phaseRadians)
+                }
+                val side = fixture.side.sumOf { tone ->
+                    tone.amplitude * sin(2.0 * PI * tone.frequencyHz * time + tone.phaseRadians)
+                }
+                val left = ((mid + side) * 32768.0)
+                    .roundToInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                    .toShort()
+                val right = ((mid - side) * 32768.0)
+                    .roundToInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                    .toShort()
+                input.putShort(left)
+                input.putShort(right)
+            }
+            input.flip()
+
+            val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+            processor.queueInput(input)
+            val output = processor.getOutput().order(ByteOrder.nativeOrder())
+            val leftSamples = FloatArray(frameCount)
+            val rightSamples = FloatArray(frameCount)
+            repeat(frameCount) { frame ->
+                leftSamples[frame] = output.short.toFloat() / 32768f
+                rightSamples[frame] = output.short.toFloat() / 32768f
+            }
+
+            val leftMeter = OversampledTruePeakMeter(channelCount = 1)
+            val leftBlock = leftMeter.processInterleavedPcm(leftSamples)
+            val leftTail = leftMeter.finish()
+            val rightMeter = OversampledTruePeakMeter(channelCount = 1)
+            val rightBlock = rightMeter.processInterleavedPcm(rightSamples)
+            val rightTail = rightMeter.finish()
+
+            val maximumSamplePeak = maxOf(leftBlock.samplePeak, rightBlock.samplePeak)
+            val maximumTruePeak = maxOf(
+                leftBlock.truePeak,
+                leftTail.truePeak,
+                rightBlock.truePeak,
+                rightTail.truePeak
+            )
+
+            assertTrue(
+                "${fixture.name}: active OS ULTRA sample peak exceeded the 0.95 side-headroom target: $maximumSamplePeak",
+                maximumSamplePeak <= 0.951f
+            )
+            assertTrue(
+                "${fixture.name}: 4x oversampled true peak reached or exceeded 0 dBTP: $maximumTruePeak",
+                maximumTruePeak < 1f
+            )
+        }
+    }
+
     private fun configuredProcessor(
         enabled: Boolean,
         intensityPercent: Float = OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT
