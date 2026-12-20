@@ -1,0 +1,289 @@
+package com.outersonic.app.audio
+
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@UnstableApi
+class TruePeakLimiterAudioProcessorTest {
+
+    private data class Tone(
+        val frequencyHz: Double,
+        val amplitude: Double,
+        val phaseRadians: Double
+    )
+
+    private data class Fixture(
+        val name: String,
+        val mid: List<Tone>,
+        val side: List<Tone>
+    )
+
+    @Test
+    fun streamingOutputControlsCompositeOsUltraTruePeakAcrossFiveFixtures() {
+        compositeFixtures().forEach { fixture ->
+            val osUltraPcm = renderOsUltra(fixture)
+            val resultProcessor = configuredLimiter()
+            val limited = processChunks(
+                resultProcessor,
+                osUltraPcm,
+                intArrayOf(1, 13, 2, 127, 31, 509)
+            )
+            val reading = measureTruePeak(limited)
+
+            assertEquals("${fixture.name}: streaming output must preserve frame count",
+                osUltraPcm.size, limited.size)
+            assertTrue(
+                "${fixture.name}: the streaming limiter did not apply gain reduction",
+                resultProcessor.maximumGainReductionDb > 0f
+            )
+            assertTrue(
+                "${fixture.name}: output sample peak exceeded the test ceiling: ${reading.samplePeak}",
+                reading.samplePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+            )
+            assertTrue(
+                "${fixture.name}: output true peak exceeded the streaming ceiling: ${reading.truePeak}",
+                reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+            )
+        }
+    }
+
+    @Test
+    fun outputIsBitIdenticalAcrossWholeAndFragmentedInputBuffers() {
+        val source = ShortArray(4_097 * 2) { index ->
+            val frame = index / 2
+            val phase = if (index % 2 == 0) 0.17 else 1.11
+            (29_000.0 * sin(2.0 * PI * 0.231 * frame + phase))
+                .roundToInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+
+        val whole = processChunks(
+            configuredLimiter(),
+            source,
+            intArrayOf(source.size / 2)
+        )
+        val fragmented = processChunks(
+            configuredLimiter(),
+            source,
+            intArrayOf(1, 13, 2, 127, 31, 3, 509, 5, 64)
+        )
+
+        assertArrayEquals(whole, fragmented)
+    }
+
+    @Test
+    fun endOfStreamDrainsShortAndPartialLookAheadStreamsWithoutLosingFrames() {
+        intArrayOf(1, 2, 7, 8, 9, 32).forEach { frameCount ->
+            val input = ShortArray(frameCount * 2) { index ->
+                (index * 173 - 900).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+            val processor = configuredLimiter()
+            val output = processChunks(processor, input, intArrayOf(1, 2, 3))
+
+            assertEquals("Frame count changed for $frameCount input frames",
+                input.size, output.size)
+            assertArrayEquals("Quiet stream must remain bit-exact for $frameCount frames",
+                input, output)
+            assertTrue("End of stream must drain all queued look-ahead frames", processor.isEnded)
+        }
+    }
+
+    @Test
+    fun disablingLimiterDrainsPendingOriginalFramesBeforeBitExactPassthrough() {
+        val processor = configuredLimiter()
+        val original = shortArrayOf(
+            1_000, -1_000, 2_000, -2_000, 3_000, -3_000, 4_000, -4_000
+        )
+        processor.queueInput(directBuffer(original.copyOfRange(0, 8)))
+        val initialOutput = processor.getOutput()
+        assertFalse(initialOutput.hasRemaining())
+
+        processor.setEnabled(false)
+        val following = shortArrayOf(5_000, -5_000, 6_000, -6_000)
+        processor.queueInput(directBuffer(following))
+        val drained = readShorts(processor.getOutput())
+
+        assertArrayEquals(original + following, drained.toShortArray())
+        processor.queueEndOfStream()
+        assertTrue(processor.isEnded)
+    }
+
+    @Test
+    fun unsupportedFormatsAreNotAdvertisedForProcessing() {
+        val unsupported = listOf(
+            AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT),
+            AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT),
+            AudioProcessor.AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT),
+            AudioProcessor.AudioFormat(48_000, 6, C.ENCODING_PCM_16BIT)
+        )
+
+        unsupported.forEach { format ->
+            val processor = TruePeakLimiterAudioProcessor()
+            assertEquals(AudioProcessor.AudioFormat.NOT_SET, processor.configure(format))
+            assertFalse(processor.supportsCurrentPcmFormat)
+        }
+    }
+
+    @Test
+    fun flushResetsDetectorGainAndBufferedFramesForTheNextStream() {
+        val source = ShortArray(257 * 2) { index ->
+            val frame = index / 2
+            (30_000.0 * sin(2.0 * PI * 0.243 * frame + if (index % 2 == 0) 0.2 else 0.8))
+                .roundToInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+
+        val processor = configuredLimiter()
+        processChunks(processor, source, intArrayOf(3, 17, 1))
+        processor.flush()
+        assertEquals(0f, processor.maximumGainReductionDb, 0f)
+        assertEquals(0L, processor.processedFrameCount)
+
+        val afterFlush = processChunks(processor, source, intArrayOf(1, 7, 19))
+        val fresh = processChunks(configuredLimiter(), source, intArrayOf(257))
+        assertArrayEquals(fresh, afterFlush)
+    }
+
+    private fun configuredLimiter(): TruePeakLimiterAudioProcessor {
+        val processor = TruePeakLimiterAudioProcessor()
+        assertEquals(
+            AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT),
+            processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        )
+        processor.flush()
+        return processor
+    }
+
+    private fun processChunks(
+        processor: TruePeakLimiterAudioProcessor,
+        samples: ShortArray,
+        chunkPattern: IntArray
+    ): ShortArray {
+        val result = ArrayList<Short>(samples.size)
+        var frameOffset = 0
+        var patternOffset = 0
+        val totalFrames = samples.size / 2
+
+        while (frameOffset < totalFrames) {
+            val frameCount = minOf(
+                chunkPattern[patternOffset % chunkPattern.size],
+                totalFrames - frameOffset
+            )
+            val start = frameOffset * 2
+            val end = start + frameCount * 2
+            processor.queueInput(directBuffer(samples.copyOfRange(start, end)))
+            result.addAll(readShorts(processor.getOutput()))
+            frameOffset += frameCount
+            patternOffset++
+        }
+
+        processor.queueEndOfStream()
+        result.addAll(readShorts(processor.getOutput()))
+        assertTrue("All final look-ahead output must be drained", processor.isEnded)
+        return result.toShortArray()
+    }
+
+    private fun directBuffer(samples: ShortArray): ByteBuffer {
+        val buffer = ByteBuffer.allocateDirect(samples.size * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        samples.forEach(buffer::putShort)
+        buffer.flip()
+        return buffer
+    }
+
+    private fun readShorts(buffer: ByteBuffer): List<Short> {
+        val input = buffer.order(ByteOrder.nativeOrder())
+        val result = ArrayList<Short>(input.remaining() / Short.SIZE_BYTES)
+        while (input.remaining() >= Short.SIZE_BYTES) {
+            result.add(input.short)
+        }
+        return result
+    }
+
+    private fun renderOsUltra(fixture: Fixture): ShortArray {
+        val sampleRate = 48_000
+        val frameCount = sampleRate
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+
+        repeat(frameCount) { frame ->
+            val time = frame.toDouble() / sampleRate
+            val mid = fixture.mid.sumOf { tone ->
+                tone.amplitude * sin(2.0 * PI * tone.frequencyHz * time + tone.phaseRadians)
+            }
+            val side = fixture.side.sumOf { tone ->
+                tone.amplitude * sin(2.0 * PI * tone.frequencyHz * time + tone.phaseRadians)
+            }
+            input.putShort(toPcm16(mid + side))
+            input.putShort(toPcm16(mid - side))
+        }
+        input.flip()
+
+        val processor = OsVirtualSurroundProcessor()
+        processor.setEnabled(true)
+        processor.setIntensityPercent(100f)
+        processor.configure(AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.queueInput(input)
+        return readShorts(processor.getOutput()).toShortArray()
+    }
+
+    private fun measureTruePeak(samples: ShortArray): OversampledTruePeakMeter.Reading {
+        val floats = FloatArray(samples.size) { samples[it].toFloat() / 32768f }
+        val meter = OversampledTruePeakMeter(channelCount = 2)
+        val block = meter.processInterleavedPcm(floats)
+        val tail = meter.finish()
+        return OversampledTruePeakMeter.Reading(
+            samplePeak = block.samplePeak,
+            truePeak = max(block.truePeak, tail.truePeak)
+        )
+    }
+
+    private fun compositeFixtures(): List<Fixture> = listOf(
+        Fixture(
+            "mid low + side multitone",
+            listOf(Tone(440.0, 0.18, 0.1), Tone(1_200.0, 0.10, 1.3)),
+            listOf(Tone(997.0, 0.55, 0.4), Tone(5_000.0, 0.20, 2.0), Tone(11_000.0, 0.08, 0.9))
+        ),
+        Fixture(
+            "wide high-frequency",
+            listOf(Tone(300.0, 0.12, 0.8), Tone(2_500.0, 0.18, 0.4)),
+            listOf(Tone(3_500.0, 0.42, 0.9), Tone(9_000.0, 0.28, 2.1), Tone(15_000.0, 0.08, 1.7))
+        ),
+        Fixture(
+            "mid-heavy near headroom",
+            listOf(Tone(120.0, 0.38, 0.2), Tone(1_600.0, 0.25, 1.2)),
+            listOf(Tone(700.0, 0.30, 0.7), Tone(5_000.0, 0.20, 1.0))
+        ),
+        Fixture(
+            "high side near headroom",
+            listOf(Tone(1_000.0, 0.10, 0.6)),
+            listOf(Tone(440.0, 0.55, 0.1), Tone(5_000.0, 0.22, 1.7), Tone(12_000.0, 0.08, 2.3))
+        ),
+        Fixture(
+            "dense mixed",
+            listOf(Tone(260.0, 0.17, 0.1), Tone(900.0, 0.14, 2.4), Tone(4_000.0, 0.08, 0.7)),
+            listOf(Tone(600.0, 0.28, 1.8), Tone(3_200.0, 0.27, 0.3), Tone(8_100.0, 0.18, 2.0), Tone(14_500.0, 0.07, 0.8))
+        )
+    )
+
+    private fun toPcm16(value: Double): Short =
+        (value * 32768.0)
+            .roundToInt()
+            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            .toShort()
+}
