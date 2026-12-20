@@ -172,6 +172,13 @@ fun ExternalAudioControlCard(
                 fontSize = 10.sp
             )
         }
+        if (status.serviceRunning && globalEqBypassed) {
+            Text(
+                text = "Bypass is active: Free and OS ULTRA presets are queued and will take effect after Resume.",
+                color = SonicColors.textSecondary,
+                fontSize = 10.sp
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = { presetMenuExpanded = true },

@@ -15,8 +15,8 @@ android {
         applicationId = "com.outersonic.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.3.14-os-ultra-external-qa"
+        versionCode = 19
+        versionName = "0.3.15-os-ultra-external-qa"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

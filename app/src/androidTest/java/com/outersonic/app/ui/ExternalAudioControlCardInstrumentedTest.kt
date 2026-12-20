@@ -62,6 +62,8 @@ class ExternalAudioControlCardInstrumentedTest {
 
         try {
             composeRule.onNodeWithText("Resume").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Bypass is active: Free and OS ULTRA presets are queued and will take effect after Resume.")
+                .performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText("Turn Off").performScrollTo().assertIsDisplayed()
         } finally {
             composeRule.runOnIdle {
