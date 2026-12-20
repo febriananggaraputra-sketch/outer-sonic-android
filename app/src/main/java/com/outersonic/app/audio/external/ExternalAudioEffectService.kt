@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import androidx.media3.common.util.UnstableApi
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -106,6 +107,7 @@ class ExternalAudioEffectService : Service() {
         }
     }
 
+    @UnstableApi
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (action == ACTION_STOP) {
@@ -292,6 +294,7 @@ class ExternalAudioEffectService : Service() {
         audioEffectSessionReceiverRegistered = false
     }
 
+    @UnstableApi
     private fun openAppAudioSessionEqualizer(
         packageName: String?,
         audioSessionId: Int,
@@ -454,6 +457,7 @@ class ExternalAudioEffectService : Service() {
         message = message
     )
 
+    @UnstableApi
     private fun startGlobalEqualizer(presetId: String) {
         closeGlobalEqualizer()
         val preset = findExternalCompatiblePreset(presetId)
@@ -479,6 +483,7 @@ class ExternalAudioEffectService : Service() {
         }
     }
 
+    @UnstableApi
     private fun applyGlobalPreset(presetId: String) {
         val preset = findExternalCompatiblePreset(presetId) ?: return
         if (preferences.getBoolean(KEY_BYPASSED, false)) {

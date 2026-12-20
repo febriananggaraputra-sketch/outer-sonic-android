@@ -1,6 +1,7 @@
 package com.outersonic.app.audio.external
 
 import android.media.audiofx.Equalizer
+import androidx.media3.common.util.UnstableApi
 import com.outersonic.app.audio.EqualizerPreset
 import kotlin.math.ln
 import kotlin.math.max
@@ -166,6 +167,7 @@ class LegacyGlobalEqualizerController private constructor(
         publish(snapshot)
     }
 
+    @UnstableApi
     fun applyPreset(preset: EqualizerPreset): LegacyGlobalEqualizerSnapshot {
         require(ExternalGlobalEqualizerPresetMapper.isMappable(preset)) {
             "Only implemented Free or OS ULTRA recipes can be mapped to Android's native EQ."

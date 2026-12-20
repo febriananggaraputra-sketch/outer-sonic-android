@@ -16,13 +16,13 @@ import kotlin.math.ln
  * an approximation; narrow PEQ detail and spatial processing cannot be reproduced
  * exactly by this external compatibility route.
  */
-@UnstableApi
 internal object ExternalGlobalEqualizerPresetMapper {
     const val RESPONSE_SAMPLE_RATE_HZ = 96_000
     const val RESPONSE_POINT_COUNT = 8_193
 
     fun isMappable(preset: EqualizerPreset): Boolean = preset.availability == PresetAvailability.AVAILABLE
 
+    @UnstableApi
     fun mapPreset(
         preset: EqualizerPreset,
         centerFrequenciesHz: List<Int>,
@@ -39,6 +39,7 @@ internal object ExternalGlobalEqualizerPresetMapper {
         return mapSettings(settings, centerFrequenciesHz, minimumLevelMillibels, maximumLevelMillibels)
     }
 
+    @UnstableApi
     internal fun mapSettings(
         settings: TenBandEqualizerProcessor.Settings,
         centerFrequenciesHz: List<Int>,
