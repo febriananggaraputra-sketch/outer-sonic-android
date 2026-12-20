@@ -24,7 +24,7 @@ The Android application currently contains:
 - PCM16 10-band peaking EQ with per-band gain controls.
 - Five-band PEQ (PEAK, LOW SHELF, HIGH SHELF) with frequency, Q/shelf slope, gain, smoothing, and combined auto-headroom.
 - Separate low-shelf Bass Booster, 2.5 kHz Vocal Enhancement, and high-shelf Treble Enhancement.
-- Preset Studio catalogue: 12 original Free presets and 12 Premium previews with tier, category, required-module, availability, version, and validation metadata. Premium entries remain locked until billing exists.
+- Preset Studio catalogue: 15 original Free presets and 15 Premium previews with tier, category, required-module, availability, version, and validation metadata. Premium entries remain locked until billing exists.
 - Personal Presets: save, apply, rename, duplicate, favorite, categorize, and delete up to 50 local presets containing the complete Internal Player EQ/tone/preamp/headroom/PEQ state. Cloud sync and import/export remain planned.
 - Bypass and output soft-clipping protection in the PCM chain.
 - AI Pickup v1: a deterministic, on-device device-category recommendation engine using Android-reported output type and product name.
