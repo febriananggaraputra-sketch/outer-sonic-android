@@ -62,11 +62,34 @@ The regression uses sinusoidal projection after the initial delay-buffer fill an
 - PCM16 output: remains below the documented soft-clip ceiling in the maximum-level synthetic test.
 - Unsupported float, mono, and multichannel formats are not advertised as supported by this processor.
 
+## Composite true-peak characterization
+
+The OS ULTRA processor output is measured with the existing four-phase, 12-tap 4x FIR true-peak estimator at 48 kHz. Five one-second, high-level PCM16 stereo fixtures exercise low/mid-heavy, wide high-frequency, side-heavy, near-headroom, and dense mixed mid/side content.
+
+**Direct CI observation (run #372):** the wide high-frequency fixture's 4x FIR reading was **1.0256299**, approximately **+0.220 dBTP**. The preceding sample-peak assertion passed its tolerance of 0.951, but the failure output did not print that fixture's exact sample-peak value.
+
+A separate source-equivalent offline replay of the five fixture definitions, PCM16 quantization, OS ULTRA v1 equations, and the same FIR coefficients produced these estimates:
+
+| Synthetic fixture | Source-equivalent replay true peak | Evidence provenance |
+|---|---:|---|
+| Mid low + side multitone | approximately -0.353 dBTP | Offline replay estimate |
+| Wide high-frequency | approximately +0.220 dBTP | Offline replay; matches direct CI #372 reading 1.0256299 |
+| Mid-heavy near headroom | approximately -0.162 dBTP | Offline replay estimate |
+| High side near headroom | approximately -0.245 dBTP | Offline replay estimate |
+| Dense mixed | approximately +0.550 dBTP | Offline replay estimate |
+
+Only the wide high-frequency value above is directly captured in the failed CI #372 output. The other four figures are source-equivalent replay estimates, not separate values recorded by GitHub Actions. Do not cite the replay table as five direct CI measurements.
+
+The wide high-frequency fixture therefore confirms an inter-sample overshoot despite passing the PCM16 sample-peak assertion. The dense mixed replay also indicates a positive true-peak excursion, pending an independent captured output measurement. The current test now checks the 0.951 sample-peak tolerance and protects each fixture with a bounded 4x FIR regression envelope; it intentionally does not require a sub-zero true peak that the current processor does not achieve.
+
+This remains bounded synthetic characterization for these specific 48 kHz inputs. The side controller is a sample-peak headroom controller, not a true-peak limiter. These results do not cover arbitrary programme material, unsupported sample rates, downstream reconstruction, or physical output paths. Positive dBTP excursions remain a DSP follow-up/release risk and need a separately designed and measured mitigation; this PR does not change the processor algorithm or claim a true-peak guarantee. Physical/output-path measurements and level-matched listening remain separate release gates.
+
 ## Not measured by this baseline
 
 - Acoustic response or perceived soundstage on phone speakers, wired headsets, AirPods Pro/other TWS, Bluetooth speakers, or USB DACs.
 - Level-matched listening preference, fatigue, image stability, or mono compatibility on real programme material.
-- Oversampled true peak, inter-sample peak reconstruction, end-to-end player latency, CPU cost, allocations, underruns, battery or thermal behavior.
+- True-peak behavior on arbitrary programme material, unsupported sample rates, downstream reconstruction, and physical output paths. One selected 48 kHz fixture has a direct positive dBTP reading from CI #372; other positive/negative values in the table are source-equivalent offline replay estimates, not separate CI captures.
+- End-to-end player latency, CPU cost, allocations, underruns, battery or thermal behavior.
 - Headphone-specific HRTF/binaural rendering or Dolby Atmos/object decoding.
 
 The current processor remains a conservative stereo effect for supported PCM16 playback in Outer Sonic's Internal Player. Physical listening and device/performance validation remain release gates.
