@@ -93,6 +93,63 @@ class OversampledTruePeakMeterTest {
     }
 
     @Test
+    fun perFrameTruePeakOutputIsChunkInvariantAndMatchesBlockPeak() {
+        val frameCount = 1_024
+        val channelCount = 2
+        val samples = FloatArray(frameCount * channelCount) { index ->
+            val frame = index / channelCount
+            val channelPhase = if (index % channelCount == 0) 0.2 else 0.8
+            (0.73 * sin(2.0 * PI * 0.217 * frame + channelPhase)).toFloat()
+        }
+
+        val wholeFramePeaks = FloatArray(frameCount)
+        val wholeMeter = OversampledTruePeakMeter(channelCount)
+        val wholeReading = wholeMeter.processInterleavedPcm(
+            samples = samples,
+            frameTruePeakOutput = wholeFramePeaks
+        )
+        wholeMeter.finish()
+
+        val chunkedFramePeaks = FloatArray(frameCount + 4) { -1f }
+        val chunkedMeter = OversampledTruePeakMeter(channelCount)
+        val chunkPattern = intArrayOf(1, 13, 2, 127, 31)
+        var frameOffset = 0
+        var patternIndex = 0
+        var chunkedPeak = 0f
+        while (frameOffset < frameCount) {
+            val frames = minOf(
+                chunkPattern[patternIndex % chunkPattern.size],
+                frameCount - frameOffset
+            )
+            val reading = chunkedMeter.processInterleavedPcm(
+                samples = samples,
+                offset = frameOffset * channelCount,
+                length = frames * channelCount,
+                frameTruePeakOutput = chunkedFramePeaks,
+                frameTruePeakOffset = frameOffset + 2
+            )
+            chunkedPeak = max(chunkedPeak, reading.truePeak)
+            frameOffset += frames
+            patternIndex++
+        }
+        chunkedMeter.finish()
+
+        assertEquals(wholeReading.truePeak, chunkedPeak, 0.000001f)
+        repeat(frameCount) { frame ->
+            assertEquals(
+                "Frame detector output changed at chunk boundary $frame",
+                wholeFramePeaks[frame],
+                chunkedFramePeaks[frame + 2],
+                0.000001f
+            )
+        }
+        assertEquals(-1f, chunkedFramePeaks[0], 0f)
+        assertEquals(-1f, chunkedFramePeaks[1], 0f)
+        assertEquals(-1f, chunkedFramePeaks[frameCount + 2], 0f)
+        assertEquals(-1f, chunkedFramePeaks[frameCount + 3], 0f)
+    }
+
+    @Test
     fun channelsAreMeasuredIndependentlyAndHighestChannelWins() {
         val sampleRate = 48_000
         val frames = sampleRate / 10
