@@ -166,6 +166,54 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun isolatedTransientsAcrossBufferAndStreamBoundariesStayBelowTruePeakCeiling() {
+        val totalFrames = 2_048
+        val transientFrames = intArrayOf(0, 1, 7, 8, 9, 127, 1_024, 2_038, 2_047)
+        val input = ShortArray(totalFrames * 2)
+
+        transientFrames.forEachIndexed { index, frame ->
+            val amplitude = if (index % 2 == 0) 32_700 else 32_500
+            input[frame * 2] = (if (index % 2 == 0) amplitude else -amplitude).toShort()
+            input[frame * 2 + 1] = (if (index % 3 == 0) -amplitude else amplitude).toShort()
+        }
+
+        val chunkPatterns = listOf(
+            intArrayOf(1),
+            intArrayOf(3),
+            intArrayOf(8),
+            intArrayOf(17),
+            intArrayOf(64)
+        )
+        var referenceOutput: ShortArray? = null
+
+        chunkPatterns.forEach { pattern ->
+            val processor = configuredLimiter()
+            val output = processChunks(processor, input, pattern)
+            val reading = measureTruePeak(output)
+
+            assertEquals("Transient fixture frame count changed", input.size, output.size)
+            assertTrue(
+                "Transient fixture must trigger actual gain reduction",
+                processor.maximumGainReductionDb > 0f
+            )
+            assertTrue(
+                "Transient fixture sample peak exceeded the limiter ceiling: ${reading.samplePeak}",
+                reading.samplePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+            )
+            assertTrue(
+                "Transient fixture true peak exceeded the limiter ceiling: ${reading.truePeak}",
+                reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+            )
+
+            referenceOutput?.let { reference ->
+                assertArrayEquals("Transient output changed with chunk size", reference, output)
+            } ?: run {
+                referenceOutput = output
+            }
+        }
+    }
+
+    @Test
     fun flushResetsDetectorGainAndBufferedFramesForTheNextStream() {
         val source = ShortArray(257 * 2) { index ->
             val frame = index / 2
