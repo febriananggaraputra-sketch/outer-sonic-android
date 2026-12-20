@@ -75,14 +75,11 @@ class TruePeakLimiterMicrobenchmark {
                 TruePeakLimiterAudioProcessor.LOOK_AHEAD_FRAMES * BYTES_PER_FRAME,
                 processor.getOutput().remaining()
             )
+            assertTrue("Active limiter must finish after draining its tail", processor.isEnded)
         } else {
-            assertEquals(
-                "Bypass must not retain look-ahead frames",
-                0,
-                processor.processedFrameCount - processor.processedFrameCount
-            )
             processor.queueEndOfStream()
             assertEquals(0, processor.getOutput().remaining())
+            assertTrue("Bypass stream must end without delayed output", processor.isEnded)
         }
     }
 
