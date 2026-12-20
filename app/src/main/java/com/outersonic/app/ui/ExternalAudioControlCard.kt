@@ -54,9 +54,13 @@ fun ExternalAudioControlCard() {
             ExternalAudioAccess.hasNotificationPermission(context) &&
                 ExternalAudioAccess.areExternalAudioNotificationsEnabled(context)
         runCatching {
+            // Read the latest shared Studio selection: this Composable may have been
+            // composed before the user selected an OS ULTRA recipe in Studio.
+            val preferredPresetId = ExternalAudioEffectService.getPreferredPresetId(context)
+            selectedPresetId = preferredPresetId
             // Android permits a user-started foreground service without POST_NOTIFICATIONS.
             // Do not let notification visibility prevent an explicit EQ start attempt.
-            ExternalAudioEffectService.startGlobalOutputEqualizer(context, selectedPreset.id)
+            ExternalAudioEffectService.startGlobalOutputEqualizer(context, preferredPresetId)
             accessHint = if (notificationsVisible) {
                 null
             } else {
