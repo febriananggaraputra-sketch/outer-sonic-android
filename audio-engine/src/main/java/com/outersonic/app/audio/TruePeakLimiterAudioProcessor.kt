@@ -182,9 +182,20 @@ class TruePeakLimiterAudioProcessor(
             return
         }
 
+        // BaseAudioProcessor's output buffer may still contain frames emitted by
+        // the most recent queueInput(). queueEndOfStream() does not invalidate
+        // those frames, so preserve them before replaceOutputBuffer() reuses the
+        // backing storage for the delayed tail.
+        val pendingOutput = getOutput()
+        val pendingOutputBytes = ByteArray(pendingOutput.remaining()).also {
+            pendingOutput.get(it)
+        }
+
         val pendingFrames = bufferedSampleFrames
-        val output = replaceOutputBuffer(pendingFrames * BYTES_PER_FRAME)
-            .order(ByteOrder.nativeOrder())
+        val output = replaceOutputBuffer(
+            pendingOutputBytes.size + pendingFrames * BYTES_PER_FRAME
+        ).order(ByteOrder.nativeOrder())
+        output.put(pendingOutputBytes)
 
         if (!enabled) {
             drainPendingWithoutLimiting(output)
