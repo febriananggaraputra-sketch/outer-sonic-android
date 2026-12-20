@@ -266,6 +266,7 @@ class LegacyGlobalEqualizerController private constructor(
         }
     }
 
+    @UnstableApi
     fun resume(): LegacyGlobalEqualizerSnapshot {
         lastPreset?.let { return applyPreset(it) }
         val gains = lastGainsDb ?: return publish(
