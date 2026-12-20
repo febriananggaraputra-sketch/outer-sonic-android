@@ -2,6 +2,20 @@
 
 This roadmap is stage-gated. A stage is not considered complete because screens or placeholder classes exist; its exit criteria must pass.
 
+## Current verified snapshot — 20 December 2026
+
+**Repository and PR state:** the active feature chain is based on `feature/os-ultra-dsp-benchmark` at `7404891f44dab6eece55950f192ede73540a17a7`. PR #29 remains Open/Draft and is a child of PR #28. The default `main` branch remains at `16cc192fc9dbae764b09ad056dc78a7e8409cba3`; no PR has been merged.
+
+**CI #365:** GitHub Actions run `50628123183` completed successfully. Archived XML reports confirm **230 JVM unit tests + 44 API 35 emulator instrumentation tests = 274 passed**, with zero failures, errors, or skipped tests. Lint/checks, Debug and unsigned Release APK assembly, and benchmark test APK assembly also succeeded. This CI run did not execute the AndroidX OS ULTRA microbenchmark.
+
+**Stage 5 — External Audio:** PRs #24–#28 build a best-effort native Equalizer integration: validated direct player-session events can create app-session EQ controllers, with a deprecated global output-mix session-0 Equalizer fallback. The OS ULTRA bridge maps available tonal response to the device's queried native EQ bands. That bridge is a tonal approximation only; it cannot transfer the Internal Player's stereo widening or delayed-side reflection. Actual effect availability and audible results remain dependent on Android version, OEM, source app, and route. Effect acquisition, media-session detection, notification status, or native band readback is not proof of a changed third-party signal path. No universal Spotify/YouTube or system-wide processing claim is allowed.
+
+**User smoke feedback:** the user reports that QA APK 0.3.15 was tested and works. The handset/build, exact feature, source app, preset, output route, and level-matched A/B conditions were not recorded. Keep this as positive qualitative feedback only; it does not establish compatibility across apps, devices, or outputs.
+
+**Stage 6 — OS ULTRA:** v1 is implemented for supported stereo PCM16 streams in the Internal Player as bounded mid/side widening plus a low-level 5 ms delayed-side reflection, with smoothing and side-only headroom control. Automated digital regression tests are present. PR #29 adds four AndroidX benchmark scenarios (bypass, 40%, 100%, and EQ + OS ULTRA 40%) and a physical-device protocol. CI only compiled and assembled the benchmark APK; no physical timing result exists. V1 is not HRTF, individualized binaural rendering, head tracking, Dolby Atmos, or multichannel/object audio.
+
+**Next gates:** run the OS ULTRA microbenchmark on a physical Android device; record model, SoC, Android build, thermal state, and timing distributions; then complete level-matched listening and physical route checks (phone speaker, AirPods Pro/TWS, Bluetooth speaker, and wired/USB DAC where available). Keep emulator results separate from physical measurements. Research licensed HRTF/BRIR data and a headphone renderer only after v1's CPU, latency, phase, mono-fold-down, true-peak, and acoustic gates are satisfied.
+
 ## Stage 0 — Product baseline and repository foundation
 **Deliverables**
 - Product requirements, technical architecture, quality/test strategy.
@@ -104,7 +118,7 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 **Samsung Sound Assistant listing review — 15 December 2026:** the official Galaxy Store listing for Sound Assistant version 9.5.00.7 (listed 17 November 2026) describes customer-facing functions including individual application volume, a floating EQ, application output switching, and saved sound settings. The public listing does not document a third-party developer SDK or integration contract. It is evidence of Samsung's own device utility, not evidence that a normal third-party APK can invoke the same signal path. Reference: [Samsung Galaxy Store — Sound Assistant](https://galaxystore.samsung.com/detail/com.samsung.android.soundassistant?langCd=en).
 
-**System Audio FX scope:** tracked in [Issue #8](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and governed by [ADR 0002](adr/0002-external-audio-effects.md). Read-only platform effect inventory and a pure Kotlin direct/OEM sender-validation prototype are complete. Source inspection of the exact Android 17 QPR2 branch found that stock AOSP `MusicFxHelper` calls `queryBroadcastReceivers(..., MATCH_SYSTEM_ONLY)` and then chooses the first result. Because this query is limited to apps marked `FLAG_SYSTEM`, a normal user-installed/Google Play Outer Sonic APK is not eligible for stock Android 17 QPR2 framework forwarding. Its keep-alive binding is also hard-coded to MusicFX. This closes the stock AOSP framework route for the normal consumer APK on that release; it does not prove that every OEM lacks a separate public integration. No production receiver is registered.
+**System Audio FX scope:** tracked in [Issue #8](https://github.com/0utershouse-id/outer-sonic-android/issues/8) and governed by [ADR 0002](adr/0002-external-audio-effects.md). Read-only platform effect inventory and a pure Kotlin direct/OEM sender-validation prototype are complete. Source inspection of the exact Android 17 QPR2 branch found that stock AOSP `MusicFxHelper` calls `queryBroadcastReceivers(..., MATCH_SYSTEM_ONLY)` and then chooses the first result. Because this query is limited to apps marked `FLAG_SYSTEM`, a normal user-installed/Google Play Outer Sonic APK is not eligible for stock Android 17 QPR2 framework forwarding. Its keep-alive binding is also hard-coded to MusicFX. This closes the stock AOSP framework route for the normal consumer APK on that release; it does not prove that every OEM lacks a separate public integration. No stock AOSP framework-forwarded receiver route is implemented for the normal consumer APK. The active feature branch separately registers a service-owned dynamic receiver for validated direct player-session events; that is an experimental app-session route and is device-dependent.
 **Device-addressed effect API research:** AOSP also documents `AudioEffect(UUID, AudioDeviceAttributes)` and `isEffectSupportedForDevice()` for attaching an effect to a selected input/output device. The source marks these methods `@SystemApi` / hidden and requires `MODIFY_DEFAULT_AUDIO_EFFECTS`, a signature|privileged permission. This is not a public SDK route for the normal consumer APK. It is relevant only to an explicitly supported OEM/system-preinstalled build with the required platform permission and vendor cooperation. No reflection, hidden-API calls, permission workaround, or production effect instance will be added. Public third-party OEM adapters remain an open research gate; current status is unknown per OEM, not assumed supported or universally unavailable. Official vendor documentation now identifies Xiaomi KTV/ear-return and vivo in-ear monitoring SDKs, but these are microphone-based Karaoke/live workflows with device/app eligibility limits, not general third-party playback processors. Xiaomi MiPlay is a separate app-owned MediaSession casting/route-picker option for the Internal Player, not DSP. Outer Sonic already uses Media3 `MediaSessionService`; Media3 internally creates a platform `android.media.session.MediaSession` for backwards compatibility, so this is a plausible API-level prerequisite, but real MiPlay route-picker/device compatibility remains untested. Full evidence and limitations are in [OEM Audio API Research Matrix](oem-audio-api-research.md). See also [AOSP audio effects](https://source.android.com/docs/core/audio/audio-effects) and the [AOSP API annotations](https://android.googlesource.com/platform/prebuilts/fullsdk/sources/android-30/+/refs/heads/main/android/media/audiofx/AudioEffect.java).
 
 **Debug discovery and permission harness:** the debug source set contains an exported manifest probe that is disabled by default and declares the candidate `MODIFY_DEFAULT_AUDIO_EFFECTS` receiver permission. Only the debug manifest declares narrow OPEN/CLOSE intent visibility queries. CI #94's API 35 QPR2 app-visible query listed the enabled probe second after MusicFX; this is not the privileged server-side receiver query. CI #105 and CI #106 passed the isolated-sender direct-permission test: only the Outer Sonic-owned probe is enabled/restored, and a package-targeted synthetic OPEN from isolated UID `99000` raises `SecurityException` with no probe event. This proves the direct sender gate on the test image, not framework forwarding. The exact Android 17 QPR2 AOSP source uses `MATCH_SYSTEM_ONLY`, so the stock system forwarder excludes a normal user-installed Outer Sonic APK regardless of this app-visible query. CI #104's unsafe attempt to disable/restore MusicFX was removed; the harness must never mutate another installed/system package.
@@ -137,16 +151,27 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 - Receiver registration cannot silently hijack another EQ panel.
 - No broad installed-app inventory permission, hidden capture, permission bypass, or universal compatibility claim.
 
-## Stage 6 — OS Virtual Surround
-**Deliverables**
-- Spatial DSP design and HRTF/spatial processing prototype.
-- Headphone profile support.
-- Quality, artifact, CPU, and latency testing.
+## Stage 6 — OS ULTRA / OS Virtual Surround
+
+**Current implementation:** OS ULTRA v1 is implemented in the Internal Player for supported stereo PCM16 streams. It uses bounded mid/side widening and a quiet 5 ms delayed-side reflection, with smoothed intensity and side-only headroom control. Deterministic DSP tests cover digital format boundaries, bypass, mono behavior, selected side response, and sample-peak safeguards. These are digital regression tests, not acoustic measurements.
+
+**Performance validation:** PR #29 adds AndroidX benchmark scenarios for bypass, 40%, 100%, and the combined ten-band EQ + OS ULTRA 40% chain. The harness APK compiles and assembles in CI #365, but no physical-device benchmark has been executed and no CPU/performance threshold is claimed.
+
+**Remaining deliverables**
+- Physical-device profiling of DSP cost, latency, underruns, and thermal behavior.
+- Level-matched listening and acoustic checks on supported headphone/speaker routes.
+- Mono fold-down, stereo correlation/phase, peak and true-peak review on representative programme material.
+- Research and licensing review for HRTF/BRIR datasets before any individualized headphone binaural prototype.
+- Headphone profile support only after measured data provenance and route validation.
+
+**Explicit boundary:** v1 is not HRTF, personalized binaural rendering, head tracking, Dolby Atmos, or multichannel/object audio. The External Audio native-EQ bridge transfers tonal response only, not the v1 spatial stage.
 
 **Exit criteria**
-- Controlled A/B tests show intended behavior.
-- Speech/detail integrity is reviewed.
-- Feature works only on validated supported paths.
+- Physical-device benchmark results are recorded and reproducible.
+- Level-matched A/B listening and speech/detail integrity review pass on each claimed route.
+- Mono compatibility, phase/correlation, peak/true-peak, latency, CPU, and thermal behavior meet documented gates.
+- Every supported route is named explicitly; unsupported paths bypass safely.
+- Any later HRTF/binaural feature uses properly licensed and attributable data and passes independent latency, phase, and listening validation.
 
 ## Stage 7 — AI advanced, account, cloud, and monetization
 **Deliverables**
