@@ -58,7 +58,9 @@ class OsVirtualSurroundMicrobenchmark {
         var outputBytes = 0
 
         benchmarkRule.measureRepeated {
-            input.position(0)
+            runWithMeasurementDisabled {
+                input.position(0)
+            }
             equalizer.queueInput(input)
             spatial.queueInput(equalizer.getOutput())
             outputBytes = spatial.getOutput().remaining()
@@ -76,7 +78,9 @@ class OsVirtualSurroundMicrobenchmark {
         var outputBytes = 0
 
         benchmarkRule.measureRepeated {
-            input.position(0)
+            runWithMeasurementDisabled {
+                input.position(0)
+            }
             processor.queueInput(input)
             outputBytes = processor.getOutput().remaining()
         }
