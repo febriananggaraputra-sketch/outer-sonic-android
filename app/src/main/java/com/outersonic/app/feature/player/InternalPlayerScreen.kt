@@ -371,17 +371,18 @@ fun InternalPlayerScreen(
     fun clearSelectedPresetId() = setSelectedPresetId(null)
 
     fun applyBuiltInPreset(preset: EqualizerPreset) {
-        val processor = equalizerProcessor ?: return
         if (!PremiumAccessPolicy.canApply(preset, membershipStatus, isDevelopmentBuild)) return
 
+        // Persist and forward the selected recipe independently of Internal Player readiness.
+        // External streaming EQ must still receive the selection when no internal processor exists.
+        setSelectedPresetId(preset.id)
+        ExternalAudioEffectService.selectPresetForExternalAudio(context, preset.id)
+
+        val processor = equalizerProcessor ?: return
         processor.applyPreset(
             preset = preset,
             hasOsUltraAccess = canAccessOsUltra
         )
-        setSelectedPresetId(preset.id)
-        // Mirror the selected built-in tonal recipe to any active external native EQ.
-        // The external route maps the combined 10-band + PEQ response to device bands.
-        ExternalAudioEffectService.selectPresetForExternalAudio(context, preset.id)
         processor.snapshot().let { settings ->
             equalizerEnabled = settings.enabled
             equalizerGainsDb = settings.gainsDb
