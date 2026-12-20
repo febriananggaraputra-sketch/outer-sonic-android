@@ -25,7 +25,7 @@ android {
     // This avoids requiring uninstall/data loss when GitHub generates a different debug key.
     buildTypes {
         getByName("debug") {
-            applicationIdSuffix = ".qa"
+            applicationIdSuffix = ".osultraqa"
         }
     }
 
