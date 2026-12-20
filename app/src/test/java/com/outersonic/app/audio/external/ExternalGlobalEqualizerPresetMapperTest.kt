@@ -1,0 +1,57 @@
+package com.outersonic.app.audio.external
+
+import androidx.media3.common.util.UnstableApi
+import com.outersonic.app.audio.EqualizerPreset
+import com.outersonic.app.audio.ParametricEqBand
+import com.outersonic.app.audio.ParametricEqDefaults
+import com.outersonic.app.audio.ParametricFilterType
+import com.outersonic.app.audio.TenBandEqualizerProcessor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(UnstableApi::class)
+class ExternalGlobalEqualizerPresetMapperTest {
+    private val nativeCenters = listOf(60, 230, 910, 3_600, 14_000)
+
+    @Test
+    fun hipHopStudioProProducesFiveSafeNativeBands() {
+        val mapped = ExternalGlobalEqualizerPresetMapper.mapPreset(
+            preset = EqualizerPreset.HIP_HOP_STUDIO_PRO,
+            centerFrequenciesHz = nativeCenters,
+            minimumLevelMillibels = -1_500,
+            maximumLevelMillibels = 1_500
+        )
+        assertEquals(5, mapped.levelsMillibels.size)
+        assertTrue(mapped.levelsMillibels.any { it.toInt() != 0 })
+        assertTrue(mapped.levelsMillibels.all { it.toInt() <= 0 })
+    }
+
+    @Test
+    fun combinedResponseIncludesParametricFilters() {
+        val flat = TenBandEqualizerProcessor.Settings(
+            enabled = true,
+            gainsDb = List(TenBandEqualizerProcessor.BAND_COUNT) { 0f },
+            autoHeadroomEnabled = false,
+            parametricFilters = ParametricEqDefaults.create()
+        )
+        val filters = ParametricEqDefaults.create().toMutableList().apply {
+            this[0] = ParametricEqBand(enabled = true, type = ParametricFilterType.PEAK, frequencyHz = 230f, q = 2f, gainDb = 5f)
+        }
+        val withPeq = flat.copy(parametricFilters = filters)
+        val withoutPeq = ExternalGlobalEqualizerPresetMapper.mapSettings(flat, nativeCenters, -1_500, 1_500)
+        val withPeqMapped = ExternalGlobalEqualizerPresetMapper.mapSettings(withPeq, nativeCenters, -1_500, 1_500)
+        assertNotEquals(withoutPeq.levelsMillibels, withPeqMapped.levelsMillibels)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun plannedSpatialRecipeCannotBeMappedToExternalAudio() {
+        ExternalGlobalEqualizerPresetMapper.mapPreset(
+            preset = EqualizerPreset.LIVE_STAGE,
+            centerFrequenciesHz = nativeCenters,
+            minimumLevelMillibels = -1_500,
+            maximumLevelMillibels = 1_500
+        )
+    }
+}
