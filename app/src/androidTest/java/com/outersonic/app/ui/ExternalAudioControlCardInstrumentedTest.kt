@@ -1,7 +1,6 @@
 package com.outersonic.app.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -13,6 +12,7 @@ import com.outersonic.app.MainActivity
 import com.outersonic.app.audio.external.ExternalAudioStatusHub
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerSnapshot
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerState
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,11 +76,15 @@ class ExternalAudioControlCardInstrumentedTest {
     @Test
     fun externalPresetMenuOffersAvailableOsUltraRecipesInQaBuild() {
         composeRule.onNodeWithText("Balanced Daily").performScrollTo().performClick()
-        composeRule.onNodeWithText("OS ULTRA · Hip Hop Studio Pro").assertIsDisplayed()
-        composeRule.onNodeWithText("OS ULTRA · Karaoke Studio Pro").assertIsDisplayed()
-        composeRule.onNodeWithText("OS ULTRA · Remix Pulse Pro").assertIsDisplayed()
-        composeRule.onNodeWithText("OS ULTRA · Live Stage").assertDoesNotExist()
-        composeRule.onNodeWithText("OS ULTRA · Cinema Spatial").assertDoesNotExist()
+        composeRule.onNodeWithText("OS ULTRA · Hip Hop Studio Pro").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("OS ULTRA · Karaoke Studio Pro").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("OS ULTRA · Remix Pulse Pro").performScrollTo().assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText("OS ULTRA · Live Stage").fetchSemanticsNodes().isEmpty()
+        )
+        assertTrue(
+            composeRule.onAllNodesWithText("OS ULTRA · Cinema Spatial").fetchSemanticsNodes().isEmpty()
+        )
     }
 
     @Test
