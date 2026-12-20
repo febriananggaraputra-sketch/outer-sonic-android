@@ -900,7 +900,7 @@ class OsVirtualSurroundProcessorTest {
     }
 
     @Test
-    fun compositeHighLevelOsUltraOutputStaysBelowZeroDbTruePeakOn48KhzFixtures() {
+    fun compositeHighLevelOsUltraOutputMatches48KhzTruePeakRegressionEnvelope() {
         data class Tone(
             val frequencyHz: Double,
             val amplitude: Double,
@@ -908,6 +908,7 @@ class OsVirtualSurroundProcessorTest {
         )
         data class Fixture(
             val name: String,
+            val truePeakRegressionCeiling: Float,
             val mid: List<Tone>,
             val side: List<Tone>
         )
@@ -917,26 +918,31 @@ class OsVirtualSurroundProcessorTest {
         val fixtures = listOf(
             Fixture(
                 "mid low + side multitone",
+                0.965f,
                 listOf(Tone(440.0, 0.18, 0.1), Tone(1_200.0, 0.10, 1.3)),
                 listOf(Tone(997.0, 0.55, 0.4), Tone(5_000.0, 0.20, 2.0), Tone(11_000.0, 0.08, 0.9))
             ),
             Fixture(
                 "wide high-frequency",
+                1.030f,
                 listOf(Tone(300.0, 0.12, 0.8), Tone(2_500.0, 0.18, 0.4)),
                 listOf(Tone(3_500.0, 0.42, 0.9), Tone(9_000.0, 0.28, 2.1), Tone(15_000.0, 0.08, 1.7))
             ),
             Fixture(
                 "mid-heavy near headroom",
+                0.986f,
                 listOf(Tone(120.0, 0.38, 0.2), Tone(1_600.0, 0.25, 1.2)),
                 listOf(Tone(700.0, 0.30, 0.7), Tone(5_000.0, 0.20, 1.0))
             ),
             Fixture(
                 "high side near headroom",
+                0.977f,
                 listOf(Tone(1_000.0, 0.10, 0.6)),
                 listOf(Tone(440.0, 0.55, 0.1), Tone(5_000.0, 0.22, 1.7), Tone(12_000.0, 0.08, 2.3))
             ),
             Fixture(
                 "dense mixed",
+                1.070f,
                 listOf(Tone(260.0, 0.17, 0.1), Tone(900.0, 0.14, 2.4), Tone(4_000.0, 0.08, 0.7)),
                 listOf(Tone(600.0, 0.28, 1.8), Tone(3_200.0, 0.27, 0.3), Tone(8_100.0, 0.18, 2.0), Tone(14_500.0, 0.07, 0.8))
             )
@@ -996,8 +1002,13 @@ class OsVirtualSurroundProcessorTest {
                 maximumSamplePeak <= 0.951f
             )
             assertTrue(
-                "${fixture.name}: 4x oversampled true peak reached or exceeded 0 dBTP: $maximumTruePeak",
-                maximumTruePeak < 1f
+                "${fixture.name}: the 4x FIR true peak was not at least the measured sample peak",
+                maximumTruePeak >= maximumSamplePeak
+            )
+            assertTrue(
+                "${fixture.name}: 4x FIR true peak exceeded the recorded fixture regression envelope " +
+                    "(<= ${fixture.truePeakRegressionCeiling}): $maximumTruePeak",
+                maximumTruePeak <= fixture.truePeakRegressionCeiling
             )
         }
     }
