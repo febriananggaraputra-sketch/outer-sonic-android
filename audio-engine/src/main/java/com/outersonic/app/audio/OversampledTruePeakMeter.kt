@@ -40,9 +40,9 @@ class OversampledTruePeakMeter(
     companion object {
         const val SUPPORTED_SAMPLE_RATE_HZ = 48_000
 
-        private const val TAP_COUNT = 12
+        internal const val TAP_COUNT = 12
         private const val PHASE_COUNT = 4
-        private const val INTEGER_DELAY = 5
+        internal const val INTEGER_DELAY = 5
 
         // 4-phase, 12-tap FIR coefficients from the BS.1770-5 Annex 2 example.
         private val PHASE_COEFFICIENTS = arrayOf(
