@@ -114,7 +114,9 @@ fun ExternalAudioControlCard() {
     val appSessionEffectSeenForActiveSource = activeExternalSource != null &&
         status.appAudioSessionEqualizers.any { it.packageName == activeExternalSource.packageName }
     val globalModeAvailable = canToggleGlobalOutputEqualizer(status)
-    val globalEqBypassed = if (sessionEffect != null) {
+    // The persisted service intent is authoritative if a native control callback
+    // arrives late and temporarily reports ownership after the user pressed Bypass.
+    val globalEqBypassed = status.bypassed || if (sessionEffect != null) {
         sessionEffect.state == LegacyGlobalEqualizerState.BYPASSED
     } else {
         globalStatus.state == LegacyGlobalEqualizerState.BYPASSED

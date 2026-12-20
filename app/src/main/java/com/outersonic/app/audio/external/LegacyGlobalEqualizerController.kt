@@ -46,6 +46,20 @@ internal fun globalEqualizerApplyState(
 }
 
 /**
+ * Android can emit a control-granted callback after a bypass request. Control
+ * ownership is not the same as an active Outer Sonic effect: do not erase the
+ * user's Bypass state when that callback arrives.
+ */
+internal fun globalEqualizerControlStatusUpdate(
+    currentState: LegacyGlobalEqualizerState,
+    controlGranted: Boolean
+): LegacyGlobalEqualizerState = when {
+    !controlGranted -> LegacyGlobalEqualizerState.CONTROL_LOST
+    currentState == LegacyGlobalEqualizerState.BYPASSED -> LegacyGlobalEqualizerState.BYPASSED
+    else -> LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+}
+
+/**
  * Maps the ten-point Outer Sonic curve to native device EQ bands.
  * Positive peaks are offset downward because the native API has no independent preamp.
  */
@@ -130,18 +144,22 @@ class LegacyGlobalEqualizerController private constructor(
         equalizer.setControlStatusListener { _, controlGranted ->
             synchronized(lock) {
                 if (closed) return@synchronized
+                val nextState = globalEqualizerControlStatusUpdate(
+                    currentState = snapshot.state,
+                    controlGranted = controlGranted
+                )
                 publish(
-                    if (controlGranted) {
-                        snapshot.copy(
-                            state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
-                            message = "Android reports EQ control for audio session $audioSessionId. Audible routing is not independently verified."
-                        )
-                    } else {
-                        snapshot.copy(
-                            state = LegacyGlobalEqualizerState.CONTROL_LOST,
-                            message = "Android transferred EQ control for audio session $audioSessionId. Outer Sonic will not compete for control."
-                        )
-                    }
+                    snapshot.copy(
+                        state = nextState,
+                        message = when (nextState) {
+                            LegacyGlobalEqualizerState.BYPASSED ->
+                                "Android still grants EQ control for audio session $audioSessionId; Outer Sonic remains bypassed and original native values are preserved."
+                            LegacyGlobalEqualizerState.CONTROL_ACQUIRED ->
+                                "Android reports EQ control for audio session $audioSessionId. Audible routing is not independently verified."
+                            else ->
+                                "Android transferred EQ control for audio session $audioSessionId. Outer Sonic will not compete for control."
+                        }
+                    )
                 )
             }
         }

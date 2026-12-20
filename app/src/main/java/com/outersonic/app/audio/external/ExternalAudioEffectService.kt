@@ -461,7 +461,7 @@ class ExternalAudioEffectService : Service() {
             ExternalAudioStatusHub.setGlobalOutputEqualizer(
                 LegacyGlobalEqualizerSnapshot(
                     state = LegacyGlobalEqualizerState.ERROR,
-                    message = "Requested test preset is not an available Free preset."
+                    message = "Requested external preset is not an available built-in recipe."
                 )
             )
             return
