@@ -8,6 +8,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.log10
 import kotlin.math.roundToInt
 import kotlin.math.tanh
 
@@ -36,6 +38,12 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         private const val EARLY_REFLECTION_DELAY_MS = 5f
         private const val MAX_STEREO_WIDTH_ADDITION = 0.45f
         private const val MAX_EARLY_REFLECTION = 0.025f
+        private const val INTENSITY_SMOOTHING_MS = 20f
+        private const val SIDE_LIMITER_CEILING = 0.95f
+        private const val SIDE_LIMITER_HOLD_MS = 200f
+        private const val SIDE_LIMITER_RELEASE_MS = 400f
+        private const val MIN_ACTIVE_INTENSITY = 0.0001f
+        private const val EMERGENCY_SOFT_CLIP_THRESHOLD = 0.985f
     }
 
     private val settings = AtomicReference(Settings())
@@ -43,6 +51,18 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
     private var delayLeft = FloatArray(0)
     private var delayRight = FloatArray(0)
     private var delayCursor = 0
+
+    // Audio-thread-owned smoothing and adaptive side-only headroom state.
+    private var smoothedIntensity = 0f
+    private var intensitySmoothingAlpha = 0f
+    private var sideLimiterGain = 1f
+    private var sideLimiterReleaseCoefficient = 0f
+    private var sideLimiterHoldFrames = 0
+    private var sideLimiterHoldRemainingFrames = 0
+
+    @Volatile
+    var sideLimiterGainReductionDb: Float = 0f
+        private set
 
     @Volatile
     var supportsCurrentPcmFormat: Boolean = false
@@ -102,6 +122,9 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
             delayLeft = FloatArray(0)
             delayRight = FloatArray(0)
             delayCursor = 0
+            smoothedIntensity = 0f
+            intensitySmoothingAlpha = 0f
+            resetSideLimiter()
             return AudioProcessor.AudioFormat.NOT_SET
         }
 
@@ -111,6 +134,25 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         delayLeft = FloatArray(delayFrames)
         delayRight = FloatArray(delayFrames)
         delayCursor = 0
+
+        val initialSettings = settings.get()
+        smoothedIntensity = if (initialSettings.enabled) {
+            initialSettings.intensityPercent / MAX_INTENSITY_PERCENT
+        } else {
+            0f
+        }
+        intensitySmoothingAlpha = (
+            1.0 - exp(
+                -1.0 / (INTENSITY_SMOOTHING_MS / 1_000.0 * sampleRate)
+            )
+        ).toFloat()
+        sideLimiterReleaseCoefficient = exp(
+            -1.0 / (SIDE_LIMITER_RELEASE_MS / 1_000.0 * sampleRate)
+        ).toFloat()
+        sideLimiterHoldFrames = (
+            sampleRate * SIDE_LIMITER_HOLD_MS / 1_000f
+        ).roundToInt().coerceAtLeast(1)
+        resetSideLimiter()
         return inputAudioFormat
     }
 
@@ -128,13 +170,15 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         }
 
         val current = settings.get()
-        val intensity = current.intensityPercent / MAX_INTENSITY_PERCENT
-        val active = current.enabled && intensity > 0.0001f
-        val stereoWidth = 1f + MAX_STEREO_WIDTH_ADDITION * intensity
-        val reflection = MAX_EARLY_REFLECTION * intensity
+        val targetIntensity = if (current.enabled) {
+            current.intensityPercent / MAX_INTENSITY_PERCENT
+        } else {
+            0f
+        }
 
         val frameBytes = REQUIRED_CHANNEL_COUNT * Short.SIZE_BYTES
         var framesProcessed = 0L
+        var effectFramesProcessed = false
 
         while (input.remaining() >= frameBytes) {
             val leftShort = input.short
@@ -149,26 +193,77 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
             delayCursor++
             if (delayCursor == delayLeft.size) delayCursor = 0
 
-            if (active) {
+            val nextIntensity = smoothedIntensity +
+                (targetIntensity - smoothedIntensity) * intensitySmoothingAlpha
+            smoothedIntensity = if (abs(targetIntensity - nextIntensity) <= 0.0001f) {
+                targetIntensity
+            } else {
+                nextIntensity
+            }
+            val intensity = smoothedIntensity.coerceIn(0f, 1f)
+
+            if (intensity > MIN_ACTIVE_INTENSITY) {
+                effectFramesProcessed = true
+                val stereoWidth = 1f + MAX_STEREO_WIDTH_ADDITION * intensity
+                val reflection = MAX_EARLY_REFLECTION * intensity
                 val mid = (left + right) * 0.5f
                 val side = (left - right) * 0.5f
                 val delayedSide = (delayedLeft - delayedRight) * 0.5f
                 val wideSide = side * stereoWidth + delayedSide * reflection
 
+                // Keep the mono/mid component linear. Adapt only the widened side
+                // to the headroom left by the mid sample, then use a linked stereo
+                // side-gain envelope so left/right phase and balance stay coherent.
+                val availableSidePeak = (SIDE_LIMITER_CEILING - abs(mid)).coerceAtLeast(0f)
+                val wideSidePeak = abs(wideSide)
+                val targetLimiterGain = if (
+                    wideSidePeak > availableSidePeak && wideSidePeak > 0.0000001f
+                ) {
+                    availableSidePeak / wideSidePeak
+                } else {
+                    1f
+                }
+
+                sideLimiterGain = when {
+                    targetLimiterGain < sideLimiterGain -> {
+                        sideLimiterHoldRemainingFrames = sideLimiterHoldFrames
+                        targetLimiterGain
+                    }
+                    sideLimiterHoldRemainingFrames > 0 -> {
+                        sideLimiterHoldRemainingFrames--
+                        sideLimiterGain
+                    }
+                    else -> minOf(
+                        targetLimiterGain,
+                        1f - (1f - sideLimiterGain) * sideLimiterReleaseCoefficient
+                    )
+                }.coerceIn(0f, 1f)
+                val limitedSide = wideSide * sideLimiterGain
                 // A centered mono frame with no pending side reflection has
                 // no spatial component. Preserve it bit-exactly, including peaks.
-                if (leftShort == rightShort && delayedSide == 0f) {
-                    output.putShort(leftShort)
-                    output.putShort(rightShort)
-                } else {
-                    val outputLeft = mid + wideSide
-                    val outputRight = mid - wideSide
-
-                    output.putShort(toPcm16(softClip(outputLeft)))
-                    output.putShort(toPcm16(softClip(outputRight)))
+                when {
+                    leftShort == rightShort && delayedSide == 0f -> {
+                        output.putShort(leftShort)
+                        output.putShort(rightShort)
+                    }
+                    limitedSide == 0f -> {
+                        // No side headroom remains. Preserve the existing mid,
+                        // even when it is already above the spatial sample ceiling.
+                        val centerSample = toPcm16(mid)
+                        output.putShort(centerSample)
+                        output.putShort(centerSample)
+                    }
+                    else -> {
+                        val outputLeft = mid + limitedSide
+                        val outputRight = mid - limitedSide
+                        output.putShort(toPcm16(softClip(outputLeft)))
+                        output.putShort(toPcm16(softClip(outputRight)))
+                    }
                 }
             } else {
-                // Preserve exact PCM values while the effect is bypassed.
+                // Fade to a bit-exact bypass, then clear the spatial limiter envelope.
+                sideLimiterGain = 1f
+                sideLimiterHoldRemainingFrames = 0
                 output.putShort(leftShort)
                 output.putShort(rightShort)
             }
@@ -179,9 +274,18 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         output.flip()
 
         if (framesProcessed > 0L) {
+            sideLimiterGainReductionDb = if (sideLimiterGain < 1f) {
+                (20.0 * log10(sideLimiterGain.coerceAtLeast(0.000001f).toDouble())).toFloat()
+            } else {
+                0f
+            }
             processedFrameCount += framesProcessed
             hasReceivedPcmAudio = true
-            if (active) hasAppliedEffect = true
+            if (effectFramesProcessed) {
+                hasAppliedEffect = true
+            } else if (targetIntensity <= MIN_ACTIVE_INTENSITY) {
+                hasAppliedEffect = false
+            }
         }
     }
 
@@ -189,6 +293,13 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         delayLeft.fill(0f)
         delayRight.fill(0f)
         delayCursor = 0
+        val current = settings.get()
+        smoothedIntensity = if (current.enabled) {
+            current.intensityPercent / MAX_INTENSITY_PERCENT
+        } else {
+            0f
+        }
+        resetSideLimiter()
         hasReceivedPcmAudio = false
         hasAppliedEffect = false
     }
@@ -198,10 +309,21 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         delayLeft = FloatArray(0)
         delayRight = FloatArray(0)
         delayCursor = 0
+        smoothedIntensity = 0f
+        intensitySmoothingAlpha = 0f
+        sideLimiterReleaseCoefficient = 0f
+        sideLimiterHoldFrames = 0
+        resetSideLimiter()
         supportsCurrentPcmFormat = false
         hasReceivedPcmAudio = false
         hasAppliedEffect = false
         processedFrameCount = 0L
+    }
+
+    private fun resetSideLimiter() {
+        sideLimiterGain = 1f
+        sideLimiterHoldRemainingFrames = 0
+        sideLimiterGainReductionDb = 0f
     }
 
     private fun toPcm16(sample: Float): Short = (sample * 32768f)
@@ -211,7 +333,9 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
 
     private fun softClip(value: Float): Float {
         val magnitude = abs(value)
-        val threshold = 0.92f
+        // Emergency guard only. The side-headroom stage should keep normal PCM16
+        // output below this point; this is not the primary level-control mechanism.
+        val threshold = EMERGENCY_SOFT_CLIP_THRESHOLD
         if (magnitude <= threshold) return value
 
         val ceiling = 0.995f
