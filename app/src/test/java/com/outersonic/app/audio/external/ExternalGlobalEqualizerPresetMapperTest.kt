@@ -11,7 +11,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-@OptIn(UnstableApi::class)
+@UnstableApi
 class ExternalGlobalEqualizerPresetMapperTest {
     private val nativeCenters = listOf(60, 230, 910, 3_600, 14_000)
 

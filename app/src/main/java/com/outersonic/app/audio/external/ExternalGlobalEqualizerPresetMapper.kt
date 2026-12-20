@@ -16,7 +16,7 @@ import kotlin.math.ln
  * an approximation; narrow PEQ detail and spatial processing cannot be reproduced
  * exactly by this external compatibility route.
  */
-@OptIn(UnstableApi::class)
+@UnstableApi
 internal object ExternalGlobalEqualizerPresetMapper {
     const val RESPONSE_SAMPLE_RATE_HZ = 96_000
     const val RESPONSE_POINT_COUNT = 8_193
