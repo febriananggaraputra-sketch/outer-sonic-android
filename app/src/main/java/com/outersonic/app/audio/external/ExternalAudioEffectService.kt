@@ -497,11 +497,9 @@ class ExternalAudioEffectService : Service() {
                 publishAppAudioSessionStatuses()
             } else {
                 val current = ExternalAudioStatusHub.current.globalOutputEqualizer
-                ExternalAudioStatusHub.setGlobalOutputEqualizer(current.copy(
-                    state = LegacyGlobalEqualizerState.BYPASSED,
-                    presetLabel = preset.label,
-                    message = "${preset.label} selected. The external EQ remains bypassed until Resume."
-                ))
+                ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                    queueExternalPresetWhileBypassed(current, preset.label)
+                )
             }
             return
         }

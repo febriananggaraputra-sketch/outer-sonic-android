@@ -62,6 +62,7 @@ internal object ExternalGlobalEqualizerPresetMapper {
         )
     }
 
+    @UnstableApi
     private fun sampleLogResponse(points: List<EqualizerResponseAnalyzer.Point>, frequencyHz: Double): Double {
         require(points.isNotEmpty() && frequencyHz > 0.0) { "A non-empty response and positive target frequency are required." }
         val upperResult = points.binarySearch { point -> point.frequencyHz.compareTo(frequencyHz) }

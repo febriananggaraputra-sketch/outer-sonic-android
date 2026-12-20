@@ -61,6 +61,18 @@ internal fun globalEqualizerControlStatusUpdate(
 }
 
 /**
+ * Queue a new profile without fabricating native-control recovery. The persisted
+ * service bypass intent and the controller's actual state are separate facts.
+ */
+internal fun queueExternalPresetWhileBypassed(
+    current: LegacyGlobalEqualizerSnapshot,
+    presetLabel: String
+): LegacyGlobalEqualizerSnapshot = current.copy(
+    presetLabel = presetLabel,
+    message = "$presetLabel selected. The external bypass remains requested until Resume. Native controller state: ${current.state.name}."
+)
+
+/**
  * Maps the ten-point Outer Sonic curve to native device EQ bands.
  * Positive peaks are offset downward because the native API has no independent preamp.
  */

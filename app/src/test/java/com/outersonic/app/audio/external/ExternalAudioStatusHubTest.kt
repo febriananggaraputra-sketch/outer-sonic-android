@@ -476,6 +476,32 @@ class ExternalAudioStatusHubTest {
     }
 
     @Test
+    fun queuingPresetDuringBypassDoesNotFabricateNativeControlRecovery() {
+        val controlLost = queueExternalPresetWhileBypassed(
+            current = LegacyGlobalEqualizerSnapshot(
+                state = LegacyGlobalEqualizerState.CONTROL_LOST,
+                presetLabel = "Old preset"
+            ),
+            presetLabel = "Hip Hop Studio Pro"
+        )
+        assertEquals(LegacyGlobalEqualizerState.CONTROL_LOST, controlLost.state)
+        assertEquals("Hip Hop Studio Pro", controlLost.presetLabel)
+        assertTrue(controlLost.message.contains("CONTROL_LOST"))
+
+        val controlled = queueExternalPresetWhileBypassed(
+            current = LegacyGlobalEqualizerSnapshot(state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED),
+            presetLabel = "Karaoke Studio Pro"
+        )
+        assertEquals(LegacyGlobalEqualizerState.CONTROL_ACQUIRED, controlled.state)
+
+        val bypassed = queueExternalPresetWhileBypassed(
+            current = LegacyGlobalEqualizerSnapshot(state = LegacyGlobalEqualizerState.BYPASSED),
+            presetLabel = "Remix Pulse Pro"
+        )
+        assertEquals(LegacyGlobalEqualizerState.BYPASSED, bypassed.state)
+    }
+
+    @Test
     fun observerReceivesMediaSessionUpdatesForNotificationRefresh() {
         val observed = mutableListOf<ExternalAudioStatusSnapshot>()
         val observation = ExternalAudioStatusHub.observe { observed += it }
