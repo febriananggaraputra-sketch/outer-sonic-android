@@ -15,10 +15,18 @@ android {
         applicationId = "com.outersonic.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.3.12-os-ultra-dev-qa"
+        versionCode = 17
+        versionName = "0.3.13-external-eq-qa"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Keep QA builds installable alongside the user's existing production-ID QA build.
+    // This avoids requiring uninstall/data loss when GitHub generates a different debug key.
+    buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".qa"
+        }
     }
 
     buildFeatures {
