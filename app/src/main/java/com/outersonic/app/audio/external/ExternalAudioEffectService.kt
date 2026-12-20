@@ -36,6 +36,7 @@ class ExternalAudioEffectService : Service() {
     private var lastGlobalPresetId = DEFAULT_GLOBAL_PRESET_ID
 
     private val audioEffectSessionReceiver = object : BroadcastReceiver() {
+        @UnstableApi
         override fun onReceive(context: Context, intent: Intent) {
             val senderIdentity = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 AudioEffectControlSessionSenderIdentity(

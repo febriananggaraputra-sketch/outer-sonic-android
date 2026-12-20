@@ -29,6 +29,25 @@ class ExternalGlobalEqualizerPresetMapperTest {
     }
 
     @Test
+    fun everyAvailableBuiltInRecipeMapsToFiniteNativeBandLevels() {
+        val availablePresets = EqualizerPreset.entries.filter {
+            ExternalGlobalEqualizerPresetMapper.isMappable(it)
+        }
+        assertTrue("At least one built-in external preset must be available", availablePresets.isNotEmpty())
+        availablePresets.forEach { preset ->
+            val mapped = ExternalGlobalEqualizerPresetMapper.mapPreset(
+                preset = preset,
+                centerFrequenciesHz = nativeCenters,
+                minimumLevelMillibels = -1_500,
+                maximumLevelMillibels = 1_500
+            )
+            assertEquals("Unexpected native band count for ${preset.id}", nativeCenters.size, mapped.levelsMillibels.size)
+            assertTrue("Out-of-range native level for ${preset.id}", mapped.levelsMillibels.all { it.toInt() in -1_500..1_500 })
+            assertTrue("Non-finite gain offset for ${preset.id}", mapped.positiveGainOffsetDb.isFinite())
+        }
+    }
+
+    @Test
     fun combinedResponseIncludesParametricFilters() {
         val flat = TenBandEqualizerProcessor.Settings(
             enabled = true,

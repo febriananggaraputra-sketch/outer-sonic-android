@@ -48,6 +48,29 @@ class ExternalAudioControlCardInstrumentedTest {
     }
 
     @Test
+    fun persistedBypassKeepsResumeVisibleAfterLateNativeControlCallback() {
+        composeRule.runOnIdle {
+            ExternalAudioStatusHub.setServiceState(running = true, bypassed = true)
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                LegacyGlobalEqualizerSnapshot(
+                    state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
+                    message = "Simulated late native control callback; service bypass remains active."
+                )
+            )
+        }
+
+        try {
+            composeRule.onNodeWithText("Resume").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Turn Off").performScrollTo().assertIsDisplayed()
+        } finally {
+            composeRule.runOnIdle {
+                ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+                ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
+            }
+        }
+    }
+
+    @Test
     fun homePutsExternalAudioControlsAndExistingStudioFeaturesFirst() {
         composeRule.onNodeWithText("EXTERNAL AUDIO").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Nonaktif").performScrollTo().assertIsDisplayed()
