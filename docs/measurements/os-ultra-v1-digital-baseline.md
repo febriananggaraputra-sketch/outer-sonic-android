@@ -62,17 +62,29 @@ The regression uses sinusoidal projection after the initial delay-buffer fill an
 - PCM16 output: remains below the documented soft-clip ceiling in the maximum-level synthetic test.
 - Unsupported float, mono, and multichannel formats are not advertised as supported by this processor.
 
-## Composite true-peak regression
+## Composite true-peak characterization
 
-The OS ULTRA processor output is additionally checked with the existing four-phase, 12-tap oversampled true-peak measurement utility at 48 kHz. Five one-second, high-level PCM16 stereo fixtures exercise low/mid-heavy, wide high-frequency, side-heavy, near-headroom, and dense mixed mid/side content. Each fixture checks the 0.95 sample-peak target and requires the measured 4x inter-sample peak to remain below 0 dBTP.
+The OS ULTRA processor output is measured with the existing four-phase, 12-tap 4x FIR true-peak estimator at 48 kHz. Five one-second, high-level PCM16 stereo fixtures exercise low/mid-heavy, wide high-frequency, side-heavy, near-headroom, and dense mixed mid/side content. All five outputs remain at approximately 0.9500 sample peak, within the existing 0.95 sample-peak controller target (PCM16 quantization tolerance: 0.951).
 
-This is bounded synthetic regression coverage for these specific 48 kHz inputs. It does not make OS ULTRA a true-peak limiter, does not cover arbitrary programme material or unsupported sample rates, and does not guarantee true-peak headroom when the incoming mid component already exceeds the sample-peak controller's 0.95 target. Physical/output-path measurements and level-matched listening remain separate release gates.
+The first CI characterization measured the following maximum output levels:
+
+| Synthetic fixture | Maximum sample peak (dBFS) | 4x FIR true peak (dBTP) |
+|---|---:|---:|
+| Mid low + side multitone | approximately -0.445 | approximately -0.353 |
+| Wide high-frequency | approximately -0.445 | approximately +0.220 |
+| Mid-heavy near headroom | approximately -0.445 | approximately -0.162 |
+| High side near headroom | approximately -0.445 | approximately -0.245 |
+| Dense mixed | approximately -0.445 | approximately +0.550 |
+
+The wide high-frequency and dense mixed fixtures therefore exceed 0 dBTP even though their PCM16 sample peaks stay at the sample-peak target. This is a confirmed inter-sample overshoot in these selected synthetic outputs, not an assertion that the renderer is true-peak safe. The test now protects each fixture's measured 4x FIR regression envelope and separately checks the sample-peak ceiling; it intentionally does not require a sub-zero true peak that the current processor does not achieve.
+
+This remains bounded synthetic characterization for these specific 48 kHz inputs. The side controller is a sample-peak headroom controller, not a true-peak limiter. These results do not cover arbitrary programme material, unsupported sample rates, downstream reconstruction, or physical output paths. Positive dBTP excursions remain a DSP follow-up/release risk and need a separately designed and measured mitigation; this PR does not change the processor algorithm or claim a true-peak guarantee. Physical/output-path measurements and level-matched listening remain separate release gates.
 
 ## Not measured by this baseline
 
 - Acoustic response or perceived soundstage on phone speakers, wired headsets, AirPods Pro/other TWS, Bluetooth speakers, or USB DACs.
 - Level-matched listening preference, fatigue, image stability, or mono compatibility on real programme material.
-- True-peak behavior on arbitrary programme material, unsupported sample rates, and signals whose incoming mid component already exceeds the 0.95 side-headroom target; the new 48 kHz composite fixtures are regression coverage, not a true-peak limiter or a universal guarantee.
+- True-peak behavior on arbitrary programme material, unsupported sample rates, downstream reconstruction, and physical output paths. The selected 48 kHz fixtures have measured positive dBTP excursions and are not evidence of a true-peak limiter or universal guarantee.
 - End-to-end player latency, CPU cost, allocations, underruns, battery or thermal behavior.
 - Headphone-specific HRTF/binaural rendering or Dolby Atmos/object decoding.
 
