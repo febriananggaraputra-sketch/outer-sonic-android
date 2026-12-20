@@ -1,7 +1,8 @@
 # OS ULTRA v1 — linked true-peak limiter prototype
 
-**Status:** experimental block-based prototype; not connected to the Internal Player playback graph.  
-**Input:** stereo Float PCM, 48 kHz only.  
+**Status:** experimental block-based/offline reference plus a separate Media3 streaming `AudioProcessor` prototype; neither is connected to the Internal Player playback graph.  
+**Block input:** stereo Float PCM, 48 kHz only.  
+**Streaming input:** stereo signed PCM16, 48 kHz only.  
 **Detector:** current four-phase, 12-tap FIR estimator.  
 **Current experiment parameters:** 0.92 linear true-peak ceiling (approximately -0.73 dBTP), eight input frames of required look-ahead, 100 ms exponential release.
 
@@ -21,9 +22,17 @@ A true-peak mitigation must account for interpolation peaks, future samples and 
 
 The prototype returns a same-length Float PCM block and reports the input/output sample peak, input/output 4x true peak, maximum gain reduction, and required look-ahead frame count. Non-finite input samples are sanitized to silence, matching the current meter.
 
+## Streaming processor prototype
+
+`TruePeakLimiterAudioProcessor` is a separate Media3 `BaseAudioProcessor` implementation. It accepts only 48 kHz stereo PCM16 and advertises all other formats as unsupported so Media3 can bypass it. It keeps the original stereo frames and the per-frame FIR detector peaks in bounded ring buffers, holds eight future frames before emitting a limited frame, applies one linked gain to both channels, and drains only real queued frames at end-of-stream.
+
+The EOS path also preserves output bytes already emitted by the preceding `queueInput()` call but not yet consumed before the caller signals EOS. The regression `endOfStreamPreservesOutputAlreadyQueuedButNotYetRead` checks that this does not lose or reorder samples. The streaming tests also cover fragmented buffers, short streams, disable-at-boundary behavior, flush reset, unsupported formats, and isolated transients near the start, middle, and end with several input chunk sizes.
+
+This remains a prototype, not a production real-time guarantee. Scratch/ring arrays are prepared during format configuration, but `BaseAudioProcessor` may grow its output buffer for a large block, and the EOS preservation path copies pending output into a temporary `ByteArray`. The actual allocation rate, CPU cost, underrun behavior, and end-to-end latency have not been measured on physical Android hardware.
+
 ## Important boundaries
 
-- This is a block-based/offline prototype. It allocates working buffers and examines a complete block; it is **not** a real-time streaming limiter and has not been inserted into the playback chain.
+- The block prototype remains offline: it allocates working buffers and examines a complete block. The separate streaming processor has bounded sample/detector rings, but its output buffer may grow and its EOS preservation path allocates a temporary byte array. It has not been inserted into the playback chain.
 - The eight-frame look-ahead represents a future streaming buffering requirement of 8 / 48,000 seconds (approximately 0.167 ms), before any additional buffering or implementation overhead. End-to-end latency is not measured.
 - Applying linked gain to the full stereo signal can attenuate centered/mid content as well as side content when the estimated true peak exceeds the ceiling. This differs from the current side-only sample-peak controller and needs listening review.
 - The current FIR coefficients are restricted to 48 kHz. No 44.1, 88.2 or 96 kHz path is implemented.
@@ -35,6 +44,9 @@ The prototype returns a same-length Float PCM block and reports the input/output
 
 The JVM tests cover:
 - Five existing one-second OS ULTRA composite fixtures rendered through the current PCM16 processor.
+- Streaming processor behavior across whole and fragmented input buffers, including bit-identical output.
+- Streaming short/EOS drain, unread-output preservation at EOS, disable transition, flush reset, and unsupported-format bypass.
+- Isolated near-full-scale transients at the beginning, middle, and end of a stream using 1-, 3-, 8-, 17-, and 64-frame input chunks.
 - Output true peak and sample peak after the linked limiter.
 - PCM16 re-quantization of the limited Float output.
 - Maximum gain reduction bounded to 2 dB for the selected fixtures.
@@ -43,8 +55,8 @@ The JVM tests cover:
 - Per-frame meter output consistency across arbitrary input chunk boundaries.
 - Input slice validation and source-buffer immutability.
 
-Passing these synthetic tests is only a digital regression gate. Production integration still requires a streaming implementation with explicit buffering/flush semantics, transient-heavy and adversarial fixtures, downstream true-peak remeasurement, CPU/allocations/latency benchmarks, and physical listening.
+Passing these synthetic tests is only a digital regression gate. Before production integration, the streaming processor still requires broader adversarial programme fixtures, independent downstream true-peak remeasurement, distortion/gain-envelope and pumping analysis, CPU/allocation/latency/underrun benchmarks, and physical listening.
 
 ## Decision gate
 
-Do not replace or bypass the current playback limiter based only on this prototype. First verify Kotlin/JVM CI and the regression reports. If those pass, compare the gain-reduction envelope and stereo behavior against level-matched references, then build a separate streaming prototype and measure its cost on a physical Android device. Only after those gates may a later PR consider connecting the limiter to OS ULTRA.
+Do not replace or bypass the current playback limiter based only on these prototypes. First verify Kotlin/JVM and emulator CI plus the test reports. Then compare the streaming gain-reduction envelope, transient response, stereo behavior, and distortion against level-matched references; measure CPU, allocations, latency, underruns, and thermal behavior on a physical Android device. Only after those gates may a later PR consider connecting the limiter to OS ULTRA.
