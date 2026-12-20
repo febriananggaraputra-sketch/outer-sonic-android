@@ -30,7 +30,8 @@ The Android application currently contains:
 - AI Pickup v1: a deterministic, on-device device-category recommendation engine using Android-reported output type and product name.
 - Local per-output profile storage for recommended or custom EQ/tone settings, including master bypass state.
 - OS ULTRA (product-facing name for OS Virtual Surround v1) in the Internal Player: opt-in mid/side stereo widening with a quiet 5 ms delayed-side reflection for supported stereo PCM16 streams.
-- External Audio service prototype: user-started foreground notification with Bypass/Resume and Turn Off controls, plus optional Android media-session source-app status. It does not yet attach an external DSP effect, so it does not process Spotify, YouTube or other third-party audio.
+- External Audio integration (experimental, best-effort): a user-started foreground service with Bypass/Resume and Turn Off controls; optional Android media-session source-app status; validated player-session Equalizer control where a supported session event is exposed; and a deprecated Android global output-mix session-0 Equalizer fallback. Availability and behavior vary by Android release, OEM, source app, and output route. Effect control or native band readback is not proof that third-party audio was audibly processed. No Spotify/YouTube or system-wide compatibility is guaranteed.
+- OS ULTRA external tonal bridge: maps available Internal Player tonal recipes to the frequency bands exposed by a supported Android native Equalizer as a best-fit approximation. It cannot reproduce OS ULTRA's stereo widening or delayed-side reflection.
 
 AI Pickup profiles are conservative starting curves, not measured calibration. For example, an Android-reported product name such as AirPods Pro can be grouped into a generic TWS category; this is not an AirPods-specific frequency-response profile. Available outputs are not proof of the active media route.
 
@@ -39,12 +40,12 @@ AI Pickup profiles are conservative starting curves, not measured calibration. F
 - Profile export/import, cloud sync, and profile history.
 - Verified playback and DSP behavior on physical Android devices.
 - Broad PCM encoding support and performance profiling.
-- External Audio DSP integration for compatible third-party audio sessions; the current External Audio code is notification/service and media-session status only, with no third-party DSP attached.
+- Physical, repeatable A/B verification of the External Audio native-EQ signal path per Android/OEM, source app, and output route. The current adapter is experimental and best-effort; session detection, effect control, or band readback alone does not establish audible processing.
 - Physical listening and routing validation of OS Virtual Surround across supported output devices; HRTF/binaural processing, head tracking, and true multichannel rendering are not implemented.
 - Cloud sync, accounts, subscriptions, and premium entitlements.
 - Signed release APK/AAB and release validation.
 
-The current EQ pipeline accepts PCM16. Passthrough and unsupported PCM formats may bypass the processor. DSP in this stage applies to the Internal Player only; the app does not claim universal system-wide processing or access to audio from every third-party app.
+The Internal Player EQ pipeline accepts supported PCM16 audio; OS ULTRA v1 specifically requires stereo PCM16. Unsupported formats may bypass the DSP. External Audio is a separate, best-effort path through Android native Equalizer effects when a compatible session or output-mix controller is available. It is not a universal post-mix processor, does not capture/re-inject other apps, and must not be described as guaranteed Spotify/YouTube or system-wide processing.
 
 ## Architecture and constraints
 
@@ -58,7 +59,7 @@ The current EQ pipeline accepts PCM16. Passthrough and unsupported PCM formats m
 
 ## Development status
 
-The project is under active staged development. Internal Player, PCM16 EQ/tone processing, AI Pickup v1, route observation, and OS ULTRA spatial v1 are implemented on `feature/internal-player`. The Sound Studio includes a dedicated built-in preset library and redesigned player controls. GitHub Actions validates Android lint, unit tests, and debug APK assembly per pushed commit. Physical-device playback/DSP validation, user-managed preset save/rename/duplicate/delete, performance profiling, billing/cloud features, and signed release validation remain outstanding. No production-ready APK is claimed until those gates pass.
+The project is developed through a sequential chain of open/draft feature pull requests; `main` remains unchanged pending explicit approval. The active chain includes the Internal Player, PCM16 EQ/PEQ and tone processing, AI Pickup v1, local Personal Presets, Sound Studio navigation, OS ULTRA v1, and the experimental External Audio native-EQ integration. Personal Presets already support local save/apply/rename/duplicate/favorite/categorize/delete; cloud sync and import/export remain planned. On 20 December 2026, CI run #365 passed 230 JVM unit tests and 44 API 35 emulator instrumentation tests (274 total), with zero failures, errors, or skips. The user reported that QA APK 0.3.15 was tested and works, but the exact device, Android build, feature, source app, preset, and output route were not recorded; this is qualitative smoke feedback only and does not prove broad compatibility. An OS ULTRA physical microbenchmark harness is present and compiles in CI, but its measurements have not been run on a physical device. External signal-path A/B testing, physical DSP/acoustic/performance validation, advanced HRTF/binaural rendering, cloud/billing features, and signed release validation remain outstanding. No production-ready APK is claimed until the release gates pass.
 
 
 Adaptive Integration for the Internal Player now reads the route reported by its own Media3 AudioTrack while playing. A routed device is matched to AI Pickup only when the route and available-output inventory have one unique match. This is not system-wide audio processing and it does not auto-apply sound settings.
