@@ -64,19 +64,23 @@ The regression uses sinusoidal projection after the initial delay-buffer fill an
 
 ## Composite true-peak characterization
 
-The OS ULTRA processor output is measured with the existing four-phase, 12-tap 4x FIR true-peak estimator at 48 kHz. Five one-second, high-level PCM16 stereo fixtures exercise low/mid-heavy, wide high-frequency, side-heavy, near-headroom, and dense mixed mid/side content. All five outputs remain at approximately 0.9500 sample peak, within the existing 0.95 sample-peak controller target (PCM16 quantization tolerance: 0.951).
+The OS ULTRA processor output is measured with the existing four-phase, 12-tap 4x FIR true-peak estimator at 48 kHz. Five one-second, high-level PCM16 stereo fixtures exercise low/mid-heavy, wide high-frequency, side-heavy, near-headroom, and dense mixed mid/side content.
 
-The first CI characterization measured the following maximum output levels:
+**Direct CI observation (run #372):** the wide high-frequency fixture's 4x FIR reading was **1.0256299**, approximately **+0.220 dBTP**. The preceding sample-peak assertion passed its tolerance of 0.951, but the failure output did not print that fixture's exact sample-peak value.
 
-| Synthetic fixture | Maximum sample peak (dBFS) | 4x FIR true peak (dBTP) |
-|---|---:|---:|
-| Mid low + side multitone | approximately -0.445 | approximately -0.353 |
-| Wide high-frequency | approximately -0.445 | approximately +0.220 |
-| Mid-heavy near headroom | approximately -0.445 | approximately -0.162 |
-| High side near headroom | approximately -0.445 | approximately -0.245 |
-| Dense mixed | approximately -0.445 | approximately +0.550 |
+A separate source-equivalent offline replay of the five fixture definitions, PCM16 quantization, OS ULTRA v1 equations, and the same FIR coefficients produced these estimates:
 
-The wide high-frequency and dense mixed fixtures therefore exceed 0 dBTP even though their PCM16 sample peaks stay at the sample-peak target. This is a confirmed inter-sample overshoot in these selected synthetic outputs, not an assertion that the renderer is true-peak safe. The test now protects each fixture's measured 4x FIR regression envelope and separately checks the sample-peak ceiling; it intentionally does not require a sub-zero true peak that the current processor does not achieve.
+| Synthetic fixture | Source-equivalent replay true peak | Evidence provenance |
+|---|---:|---|
+| Mid low + side multitone | approximately -0.353 dBTP | Offline replay estimate |
+| Wide high-frequency | approximately +0.220 dBTP | Offline replay; matches direct CI #372 reading 1.0256299 |
+| Mid-heavy near headroom | approximately -0.162 dBTP | Offline replay estimate |
+| High side near headroom | approximately -0.245 dBTP | Offline replay estimate |
+| Dense mixed | approximately +0.550 dBTP | Offline replay estimate |
+
+Only the wide high-frequency value above is directly captured in the failed CI #372 output. The other four figures are source-equivalent replay estimates, not separate values recorded by GitHub Actions. Do not cite the replay table as five direct CI measurements.
+
+The wide high-frequency fixture therefore confirms an inter-sample overshoot despite passing the PCM16 sample-peak assertion. The dense mixed replay also indicates a positive true-peak excursion, pending an independent captured output measurement. The current test now checks the 0.951 sample-peak tolerance and protects each fixture with a bounded 4x FIR regression envelope; it intentionally does not require a sub-zero true peak that the current processor does not achieve.
 
 This remains bounded synthetic characterization for these specific 48 kHz inputs. The side controller is a sample-peak headroom controller, not a true-peak limiter. These results do not cover arbitrary programme material, unsupported sample rates, downstream reconstruction, or physical output paths. Positive dBTP excursions remain a DSP follow-up/release risk and need a separately designed and measured mitigation; this PR does not change the processor algorithm or claim a true-peak guarantee. Physical/output-path measurements and level-matched listening remain separate release gates.
 
@@ -84,7 +88,7 @@ This remains bounded synthetic characterization for these specific 48 kHz inputs
 
 - Acoustic response or perceived soundstage on phone speakers, wired headsets, AirPods Pro/other TWS, Bluetooth speakers, or USB DACs.
 - Level-matched listening preference, fatigue, image stability, or mono compatibility on real programme material.
-- True-peak behavior on arbitrary programme material, unsupported sample rates, downstream reconstruction, and physical output paths. The selected 48 kHz fixtures have measured positive dBTP excursions and are not evidence of a true-peak limiter or universal guarantee.
+- True-peak behavior on arbitrary programme material, unsupported sample rates, downstream reconstruction, and physical output paths. One selected 48 kHz fixture has a direct positive dBTP reading from CI #372; other positive/negative values in the table are source-equivalent offline replay estimates, not separate CI captures.
 - End-to-end player latency, CPU cost, allocations, underruns, battery or thermal behavior.
 - Headphone-specific HRTF/binaural rendering or Dolby Atmos/object decoding.
 
