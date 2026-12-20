@@ -688,8 +688,11 @@ class OsVirtualSurroundProcessorTest {
         processor.getOutput()
         processor.queueInput(toneBlock(startFrame = frameCount))
         val output = processor.getOutput().order(ByteOrder.nativeOrder())
-        val leftChannel = ShortArray(frameCount) { output.short }
-        repeat(frameCount) { output.short }
+        val leftChannel = ShortArray(frameCount)
+        repeat(frameCount) { frame ->
+            leftChannel[frame] = output.short
+            output.short // Skip the right-channel sample for this same frame.
+        }
 
         val fundamentalAmplitude = estimatePeakAmplitude(
             leftChannel, sampleRate, frequencyHz, startFrame = 0
