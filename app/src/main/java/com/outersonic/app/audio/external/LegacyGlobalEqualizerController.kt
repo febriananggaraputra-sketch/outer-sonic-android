@@ -24,8 +24,26 @@ data class MappedGlobalEqualizerCurve(
     val positiveGainOffsetDb: Float
 )
 
-internal fun equalizerBandReadbackMatches(expected: List<Short>, actual: List<Short>): Boolean =
-    expected.isNotEmpty() && expected == actual
+internal fun countMatchingEqualizerBands(
+    expected: List<Short>,
+    actual: List<Short?>
+): Int = expected.indices.count { index ->
+    actual.getOrNull(index) == expected[index]
+}
+
+/**
+ * Native band readback is diagnostic because some OEM effect stacks do not return
+ * every written value consistently. Keep the effect only while Android still
+ * reports that this process owns control and that the effect remains enabled.
+ */
+internal fun globalEqualizerApplyState(
+    controlOwned: Boolean,
+    enabled: Boolean
+): LegacyGlobalEqualizerState = when {
+    !controlOwned -> LegacyGlobalEqualizerState.CONTROL_LOST
+    enabled -> LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+    else -> LegacyGlobalEqualizerState.ERROR
+}
 
 /**
  * Maps the ten-point Outer Sonic curve to native device EQ bands.
@@ -156,25 +174,22 @@ class LegacyGlobalEqualizerController private constructor(
                     equalizer.setBandLevel(index.toShort(), level)
                 }
                 equalizer.setEnabled(true)
-                val readBackLevels = centerFrequenciesHz.indices.map { index ->
-                    equalizer.getBandLevel(index.toShort())
+                // A vendor effect may report stale or quantized values for some bands.
+                // Readback is retained for diagnostics, but does not roll back an otherwise
+                // enabled effect while this process still owns its native control handle.
+                val readBackLevels: List<Short?> = centerFrequenciesHz.indices.map { index ->
+                    runCatching { equalizer.getBandLevel(index.toShort()) }.getOrNull()
                 }
-                val bandsMatch = equalizerBandReadbackMatches(mapped.levelsMillibels, readBackLevels)
+                val matchingBands = countMatchingEqualizerBands(mapped.levelsMillibels, readBackLevels)
+                val readableBands = readBackLevels.count { it != null }
                 val stillOwnsControl = hasControl()
                 val enabled = runCatching { equalizer.enabled }.getOrDefault(false)
-                val state = when {
-                    !stillOwnsControl -> LegacyGlobalEqualizerState.CONTROL_LOST
-                    enabled && bandsMatch -> LegacyGlobalEqualizerState.CONTROL_ACQUIRED
-                    else -> LegacyGlobalEqualizerState.ERROR
-                }
-                if (state != LegacyGlobalEqualizerState.CONTROL_ACQUIRED) {
-                    restoreOriginalIfControlled()
-                } else {
+                val state = globalEqualizerApplyState(stillOwnsControl, enabled)
+                if (state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED) {
                     lastGainsDb = gainsDb.toList()
                     lastPresetLabel = presetLabel
-                }
-                val matchingBands = mapped.levelsMillibels.zip(readBackLevels).count { (expected, actual) ->
-                    expected == actual
+                } else {
+                    restoreOriginalIfControlled()
                 }
                 publish(
                     LegacyGlobalEqualizerSnapshot(
@@ -184,11 +199,11 @@ class LegacyGlobalEqualizerController private constructor(
                         positiveGainOffsetDb = mapped.positiveGainOffsetDb,
                         message = when (state) {
                             LegacyGlobalEqualizerState.CONTROL_ACQUIRED ->
-                                "Android accepted and read back $matchingBands/${centerFrequenciesHz.size} EQ bands for session $audioSessionId. This does not prove audible output routing."
+                                "Android reports EQ enabled and retains control for audio session $audioSessionId; $matchingBands/${centerFrequenciesHz.size} band values read back exactly ($readableBands/${centerFrequenciesHz.size} readable). Readback is diagnostic only; audible routing is not verified."
                             LegacyGlobalEqualizerState.CONTROL_LOST ->
                                 "EQ control was lost while applying the preset to audio session $audioSessionId."
                             else ->
-                                "EQ readback failed for audio session $audioSessionId: $matchingBands/${centerFrequenciesHz.size} bands matched or the effect did not remain enabled. Original values were restored when possible."
+                                "Native EQ did not remain enabled for audio session $audioSessionId. Original values were restored when possible."
                         }
                     )
                 )

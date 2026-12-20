@@ -411,11 +411,28 @@ class ExternalAudioStatusHubTest {
     }
 
     @Test
-    fun sessionBandReadbackMustMatchEveryWrittenBand() {
+    fun partialNativeBandReadbackIsDiagnosticAndDoesNotRejectEnabledEffect() {
         val written = listOf<Short>(-600, -300, 0, 150, 300)
-        assertTrue(equalizerBandReadbackMatches(written, written.toList()))
-        assertFalse(equalizerBandReadbackMatches(written, listOf(-600, -300, 0, 150, 250)))
-        assertFalse(equalizerBandReadbackMatches(emptyList(), emptyList()))
+        val partiallyReadBack: List<Short?> = listOf(-600, -300, 0, 125, 250)
+
+        assertEquals(3, countMatchingEqualizerBands(written, partiallyReadBack))
+        assertEquals(5, countMatchingEqualizerBands(written, written.map { it as Short? }))
+        assertEquals(
+            LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
+            globalEqualizerApplyState(controlOwned = true, enabled = true)
+        )
+    }
+
+    @Test
+    fun nativeEffectStillRequiresOwnedControlAndEnabledState() {
+        assertEquals(
+            LegacyGlobalEqualizerState.CONTROL_LOST,
+            globalEqualizerApplyState(controlOwned = false, enabled = true)
+        )
+        assertEquals(
+            LegacyGlobalEqualizerState.ERROR,
+            globalEqualizerApplyState(controlOwned = true, enabled = false)
+        )
     }
 
     @Test
