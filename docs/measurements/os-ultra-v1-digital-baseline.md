@@ -62,11 +62,18 @@ The regression uses sinusoidal projection after the initial delay-buffer fill an
 - PCM16 output: remains below the documented soft-clip ceiling in the maximum-level synthetic test.
 - Unsupported float, mono, and multichannel formats are not advertised as supported by this processor.
 
+## Composite true-peak regression
+
+The OS ULTRA processor output is additionally checked with the existing four-phase, 12-tap oversampled true-peak measurement utility at 48 kHz. Five one-second, high-level PCM16 stereo fixtures exercise low/mid-heavy, wide high-frequency, side-heavy, near-headroom, and dense mixed mid/side content. Each fixture checks the 0.95 sample-peak target and requires the measured 4x inter-sample peak to remain below 0 dBTP.
+
+This is bounded synthetic regression coverage for these specific 48 kHz inputs. It does not make OS ULTRA a true-peak limiter, does not cover arbitrary programme material or unsupported sample rates, and does not guarantee true-peak headroom when the incoming mid component already exceeds the sample-peak controller's 0.95 target. Physical/output-path measurements and level-matched listening remain separate release gates.
+
 ## Not measured by this baseline
 
 - Acoustic response or perceived soundstage on phone speakers, wired headsets, AirPods Pro/other TWS, Bluetooth speakers, or USB DACs.
 - Level-matched listening preference, fatigue, image stability, or mono compatibility on real programme material.
-- Oversampled true peak, inter-sample peak reconstruction, end-to-end player latency, CPU cost, allocations, underruns, battery or thermal behavior.
+- True-peak behavior on arbitrary programme material, unsupported sample rates, and signals whose incoming mid component already exceeds the 0.95 side-headroom target; the new 48 kHz composite fixtures are regression coverage, not a true-peak limiter or a universal guarantee.
+- End-to-end player latency, CPU cost, allocations, underruns, battery or thermal behavior.
 - Headphone-specific HRTF/binaural rendering or Dolby Atmos/object decoding.
 
 The current processor remains a conservative stereo effect for supported PCM16 playback in Outer Sonic's Internal Player. Physical listening and device/performance validation remain release gates.
