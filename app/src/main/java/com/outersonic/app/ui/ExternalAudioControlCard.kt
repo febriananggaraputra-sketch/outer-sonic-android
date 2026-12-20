@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.outersonic.app.R
+import com.outersonic.app.BuildConfig
+import com.outersonic.app.account.PremiumMembershipStatus
 import com.outersonic.app.audio.EqualizerPreset
 import com.outersonic.app.audio.PresetAvailability
 import com.outersonic.app.audio.PresetTier
@@ -37,15 +39,28 @@ import com.outersonic.app.ui.theme.SonicColors
 import com.outersonic.app.ui.theme.SonicGlassPanel
 
 @Composable
-fun ExternalAudioControlCard() {
+fun ExternalAudioControlCard(
+    membershipStatus: PremiumMembershipStatus = PremiumMembershipStatus.FREE,
+    isDevelopmentBuild: Boolean = BuildConfig.DEBUG
+) {
     val context = LocalContext.current
     var status by remember { mutableStateOf(ExternalAudioStatusHub.current) }
     var accessHint by remember { mutableStateOf<String?>(null) }
-    var selectedPresetId by remember(context) { mutableStateOf(ExternalAudioEffectService.getPreferredPresetId(context)) }
+    val selectableExternalPresets = remember(membershipStatus, isDevelopmentBuild) {
+        externalAudioPresetOptions(membershipStatus, isDevelopmentBuild)
+    }
+    var selectedPresetId by remember(context, membershipStatus, isDevelopmentBuild) {
+        mutableStateOf(
+            resolveExternalAudioPresetId(
+                preferredPresetId = ExternalAudioEffectService.getPreferredPresetId(context),
+                membershipStatus = membershipStatus,
+                isDevelopmentBuild = isDevelopmentBuild
+            )
+        )
+    }
     var presetMenuExpanded by remember { mutableStateOf(false) }
-    val availableExternalPresets = remember { EqualizerPreset.entries.filter { it.availability == PresetAvailability.AVAILABLE } }
-    val freePresets = remember { availableExternalPresets.filter { it.isSelectable } }
-    val selectedPreset = availableExternalPresets.firstOrNull { it.id == selectedPresetId } ?: freePresets.first()
+    val freePresets = selectableExternalPresets.filter { it.isSelectable }
+    val selectedPreset = selectableExternalPresets.firstOrNull { it.id == selectedPresetId } ?: freePresets.first()
     val serviceStartFailedMessage = stringResource(R.string.external_audio_service_start_failed)
 
     fun startGlobalOutput() {
@@ -56,7 +71,11 @@ fun ExternalAudioControlCard() {
         runCatching {
             // Read the latest shared Studio selection: this Composable may have been
             // composed before the user selected an OS ULTRA recipe in Studio.
-            val preferredPresetId = ExternalAudioEffectService.getPreferredPresetId(context)
+            val preferredPresetId = resolveExternalAudioPresetId(
+                preferredPresetId = ExternalAudioEffectService.getPreferredPresetId(context),
+                membershipStatus = membershipStatus,
+                isDevelopmentBuild = isDevelopmentBuild
+            )
             selectedPresetId = preferredPresetId
             // Android permits a user-started foreground service without POST_NOTIFICATIONS.
             // Do not let notification visibility prevent an explicit EQ start attempt.
@@ -83,7 +102,7 @@ fun ExternalAudioControlCard() {
         it.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED || it.state == LegacyGlobalEqualizerState.BYPASSED
     }?.presetLabel ?: status.globalOutputEqualizer.presetLabel
     LaunchedEffect(serviceSelectedPresetLabel) {
-        val reflectedPreset = availableExternalPresets.firstOrNull { it.label == serviceSelectedPresetLabel }
+        val reflectedPreset = selectableExternalPresets.firstOrNull { it.label == serviceSelectedPresetLabel }
         if (reflectedPreset != null) selectedPresetId = reflectedPreset.id
     }
 
@@ -159,15 +178,26 @@ fun ExternalAudioControlCard() {
                 onClick = { presetMenuExpanded = true },
                 modifier = Modifier.weight(1f)
             ) {
-                Text(selectedPreset.label, maxLines = 1)
+                Text(
+                    if (selectedPreset.tier == PresetTier.PREMIUM) "OS ULTRA · ${selectedPreset.label}" else selectedPreset.label,
+                    maxLines = 1
+                )
             }
             DropdownMenu(
                 expanded = presetMenuExpanded,
                 onDismissRequest = { presetMenuExpanded = false }
             ) {
-                freePresets.forEach { preset ->
+                selectableExternalPresets.forEach { preset ->
                     DropdownMenuItem(
-                        text = { Text(preset.label) },
+                        text = {
+                            Text(
+                                if (preset.tier == PresetTier.PREMIUM) {
+                                    "OS ULTRA · ${preset.label}"
+                                } else {
+                                    preset.label
+                                }
+                            )
+                        },
                         onClick = {
                             selectedPresetId = preset.id
                             presetMenuExpanded = false

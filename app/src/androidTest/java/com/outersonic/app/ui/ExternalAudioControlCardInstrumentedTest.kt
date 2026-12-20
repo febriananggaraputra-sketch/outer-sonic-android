@@ -1,6 +1,7 @@
 package com.outersonic.app.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -68,6 +69,16 @@ class ExternalAudioControlCardInstrumentedTest {
                 ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
             }
         }
+    }
+
+    @Test
+    fun externalPresetMenuOffersAvailableOsUltraRecipesInQaBuild() {
+        composeRule.onNodeWithText("Balanced Daily").performScrollTo().performClick()
+        composeRule.onNodeWithText("OS ULTRA · Hip Hop Studio Pro").assertIsDisplayed()
+        composeRule.onNodeWithText("OS ULTRA · Karaoke Studio Pro").assertIsDisplayed()
+        composeRule.onNodeWithText("OS ULTRA · Remix Pulse Pro").assertIsDisplayed()
+        composeRule.onNodeWithText("OS ULTRA · Live Stage").assertDoesNotExist()
+        composeRule.onNodeWithText("OS ULTRA · Cinema Spatial").assertDoesNotExist()
     }
 
     @Test
