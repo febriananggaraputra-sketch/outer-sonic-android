@@ -166,6 +166,8 @@ fun OuterSonicApp() {
     ) { innerPadding ->
         when (selectedTab) {
             AppTab.HOME -> HomeScreen(
+                membershipStatus = membershipStatus,
+                isDevelopmentBuild = BuildConfig.DEBUG,
                 onOpenStudio = { section ->
                     selectedStudioSection = section
                     selectedTab = AppTab.PLAYER
@@ -235,6 +237,8 @@ fun OuterSonicApp() {
 
 @Composable
 private fun HomeScreen(
+    membershipStatus: PremiumMembershipStatus,
+    isDevelopmentBuild: Boolean,
     onOpenStudio: (StudioSection) -> Unit,
     onOpenPresets: () -> Unit,
     onOpenDevices: () -> Unit,
@@ -248,7 +252,7 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         BrandHeader()
-        ExternalAudioControlCard()
+        ExternalAudioControlCard(membershipStatus = membershipStatus, isDevelopmentBuild = isDevelopmentBuild)
         ExternalMediaSessionStatusCard(onOpenSettings = onOpenMediaSettings)
 
         SectionHeading("QUICK ACCESS")
