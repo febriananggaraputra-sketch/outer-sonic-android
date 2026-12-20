@@ -40,7 +40,7 @@ class TruePeakLimiterPrototypeTest {
 
             assertTrue(
                 "${fixture.name}: fixture must exercise actual gain reduction",
-                result.maximumGainReductionDb >= 0f
+                result.maximumGainReductionDb > 0f
             )
             assertTrue(
                 "${fixture.name}: output true peak exceeded the prototype ceiling: " +
