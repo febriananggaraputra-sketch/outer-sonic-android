@@ -97,7 +97,14 @@ class TruePeakLimiterMicrobenchmark {
 
     private fun createInputBlock(): ByteBuffer {
         val input = ByteBuffer.allocateDirect(BLOCK_BYTES).order(ByteOrder.nativeOrder())
-        repeat(FRAMES_PER_BLOCK) { frame -> putFrame(input, frame) }
+        repeat(FRAMES_PER_BLOCK) { frame ->
+            // Continue immediately after the look-ahead priming frames so the
+            // detector sees one contiguous periodic stream at measurement start.
+            putFrame(
+                input,
+                frame + TruePeakLimiterAudioProcessor.LOOK_AHEAD_FRAMES
+            )
+        }
         input.flip()
         return input
     }

@@ -305,27 +305,46 @@ class TruePeakLimiterAudioProcessorTest {
                 input[frame * 2 + 1] = toPcm16(right)
             }
 
-            val processor = configuredLimiter()
-            val output = processChunks(
-                processor,
-                input,
-                intArrayOf(17, 5, 97, 3, 257, 1, 64)
+            val chunkPatterns = listOf(
+                intArrayOf(frameCount),
+                intArrayOf(17, 5, 97, 3, 257, 1, 64),
+                intArrayOf(127, 31, 8, 3, 64, 5, 1)
             )
-            val reading = measureTruePeak(output)
+            var referenceOutput: ShortArray? = null
 
-            assertEquals("Phase seed $seed changed the stream frame count", input.size, output.size)
-            assertTrue(
-                "Phase seed $seed did not exercise limiter gain reduction",
-                processor.maximumGainReductionDb > 0f
-            )
-            assertTrue(
-                "Phase seed $seed sample peak exceeded the limiter ceiling: ${reading.samplePeak}",
-                reading.samplePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
-            )
-            assertTrue(
-                "Phase seed $seed true peak exceeded the limiter ceiling: ${reading.truePeak}",
-                reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
-            )
+            chunkPatterns.forEachIndexed { patternIndex, chunkPattern ->
+                val processor = configuredLimiter()
+                val output = processChunks(processor, input, chunkPattern)
+                val reading = measureTruePeak(output)
+
+                assertEquals(
+                    "Phase seed $seed changed the stream frame count for chunk pattern $patternIndex",
+                    input.size,
+                    output.size
+                )
+                assertTrue(
+                    "Phase seed $seed did not exercise limiter gain reduction for chunk pattern $patternIndex",
+                    processor.maximumGainReductionDb > 0f
+                )
+                assertTrue(
+                    "Phase seed $seed sample peak exceeded the limiter ceiling for chunk pattern $patternIndex: ${reading.samplePeak}",
+                    reading.samplePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+                )
+                assertTrue(
+                    "Phase seed $seed true peak exceeded the limiter ceiling for chunk pattern $patternIndex: ${reading.truePeak}",
+                    reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+                )
+
+                referenceOutput?.let { reference ->
+                    assertArrayEquals(
+                        "Phase seed $seed output changed with chunk pattern $patternIndex",
+                        reference,
+                        output
+                    )
+                } ?: run {
+                    referenceOutput = output
+                }
+            }
         }
     }
 
