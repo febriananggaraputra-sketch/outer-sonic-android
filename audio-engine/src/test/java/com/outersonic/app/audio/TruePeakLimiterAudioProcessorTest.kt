@@ -450,7 +450,11 @@ class TruePeakLimiterAudioProcessorTest {
         // Candidate factors are test-only characterization, not proposed release settings.
         val guardFactors = floatArrayOf(
             0.99f, 0.975f, 0.965f, 0.95f, 0.93f, 0.92f,
-            0.91f, 0.905f, 0.90f, 0.895f, 0.89f, 0.88f
+            0.91f, 0.90875f, 0.9075f, 0.905f, 0.90f, 0.895f, 0.89f, 0.88f
+        )
+        val chunkPatterns = listOf(
+            intArrayOf(frameCount),
+            intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
         )
         val nominalCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
         val ceilingTolerance = 0.0015f
@@ -469,14 +473,33 @@ class TruePeakLimiterAudioProcessorTest {
                 // The processor applies its fixed 0.99 internal factor. Lower the
                 // constructor ceiling so the effective target equals nominal*guardFactor.
                 val configuredCeiling = nominalCeiling * guardFactor / 0.99f
-                val processor = configuredLimiter(configuredCeiling)
-                val output = processChunks(processor, input, intArrayOf(frameCount))
-                val independentEstimate = measureSixteenTimesWindowedSincPeak(output)
-
-                assertTrue(
-                    "Seed $seed did not exercise gain reduction at guard factor $guardFactor",
-                    processor.maximumGainReductionDb > 1f
+                val wholeProcessor = configuredLimiter(configuredCeiling)
+                val fragmentedProcessor = configuredLimiter(configuredCeiling)
+                val wholeOutput = processChunks(wholeProcessor, input, chunkPatterns[0])
+                val fragmentedOutput = processChunks(fragmentedProcessor, input, chunkPatterns[1])
+                assertArrayEquals(
+                    "Seed $seed output changed with chunk layout at guard factor $guardFactor",
+                    wholeOutput,
+                    fragmentedOutput
                 )
+                assertEquals(
+                    "Seed $seed frame count changed at guard factor $guardFactor",
+                    input.size,
+                    wholeOutput.size
+                )
+                assertTrue(
+                    "Seed $seed whole-buffer processing did not exercise gain reduction at $guardFactor",
+                    wholeProcessor.maximumGainReductionDb > 1f
+                )
+                assertTrue(
+                    "Seed $seed fragmented processing did not exercise gain reduction at $guardFactor",
+                    fragmentedProcessor.maximumGainReductionDb > 1f
+                )
+
+                val wholeEstimate = measureSixteenTimesWindowedSincPeak(wholeOutput)
+                val fragmentedEstimate = measureSixteenTimesWindowedSincPeak(fragmentedOutput)
+                val independentEstimate = maxOf(wholeEstimate, fragmentedEstimate)
+
                 assertTrue(
                     "A more conservative 4x target should not raise the 16x estimate: " +
                         "seed=$seed guard=$guardFactor estimate=$independentEstimate previous=$previousPeak",
@@ -496,7 +519,10 @@ class TruePeakLimiterAudioProcessorTest {
 
                 System.out.println(
                     "OS_ULTRA_GUARD_SWEEP seed=$seed factor=$guardFactor " +
-                        "target=${nominalCeiling * guardFactor} 16x=$independentEstimate"
+                        "target=${nominalCeiling * guardFactor} " +
+                        "whole16x=$wholeEstimate fragmented16x=$fragmentedEstimate " +
+                        "worst16x=$independentEstimate " +
+                        "gainReductionDb=${maxOf(wholeProcessor.maximumGainReductionDb, fragmentedProcessor.maximumGainReductionDb)}"
                 )
             }
 
