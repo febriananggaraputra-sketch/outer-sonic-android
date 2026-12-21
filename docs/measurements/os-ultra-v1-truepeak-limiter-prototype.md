@@ -16,7 +16,7 @@ A true-peak mitigation must account for interpolation peaks, future samples and 
 ## Prototype algorithm
 
 1. Obtain a per-input-frame peak stream from the existing 4x FIR meter. The meter still reports its original block-level Reading; the optional per-frame output is a diagnostic/algorithm input and does not alter samples.
-2. Use the FIR's five-frame center delay and a local detector window spanning detector frames `outputFrame + 3` through `outputFrame + 8`. This requires eight future input frames before a streaming implementation can emit a limited output frame.
+2. Use the FIR's five-frame center delay and a local detector window spanning detector frames `outputFrame + 3` through `outputFrame + 10`. This requires ten future input frames before the streaming implementation can emit a limited output frame.
 3. Convert the local linked-stereo peak to a target gain using a 0.92 linear ceiling.
 4. Apply immediate attack when the target gain falls. Use a 100 ms exponential release when the peak clears.
 5. Apply the same gain to left and right. This preserves the instantaneous stereo channel ratio and avoids independent left/right limiter movement.
@@ -48,6 +48,7 @@ The JVM tests cover:
 - Streaming processor behavior across whole and fragmented input buffers, including bit-identical output.
 - Near-Nyquist stereo multitone content with its stress peak at the end of stream, across fragmented input buffers.
 - Deterministic near-Nyquist multitone phase/frequency sweep across ten seeds and fragmented input chunks.
+- Streaming gain-release recovery after a loud opening section, checking gradual recovery without an abrupt gain jump or overshoot.
 - Streaming short/EOS drain, unread-output preservation at EOS, disable transition, flush reset, and unsupported-format bypass.
 - Isolated near-full-scale transients at the beginning, middle, and end of a stream using 1-, 3-, 8-, 17-, and 64-frame input chunks.
 - Output true peak and sample peak after the linked limiter.

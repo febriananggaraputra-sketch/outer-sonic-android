@@ -69,7 +69,7 @@ class TruePeakLimiterMicrobenchmark {
                 processor.maximumGainReductionDb > 0f
             )
 
-            // Finish and drain the eight real look-ahead frames outside measurement.
+            // Finish and drain the ten real look-ahead frames outside measurement.
             processor.queueEndOfStream()
             assertEquals(
                 TruePeakLimiterAudioProcessor.LOOK_AHEAD_FRAMES * BYTES_PER_FRAME,
