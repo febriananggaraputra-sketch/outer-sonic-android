@@ -779,6 +779,81 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun programmeLikeMultibandTransientProgrammeIsChunkInvariant() {
+        val frameCount = 16_384
+        val seeds = intArrayOf(3, 11, 29)
+        val chunkPatterns = listOf(
+            intArrayOf(frameCount),
+            intArrayOf(1, 7, 31, 3, 127, 8, 257, 5)
+        )
+        val nominalCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        val ceilingTolerance = 0.0015f
+
+        seeds.forEach { seed ->
+            val input = programmeLikeStressFixture(frameCount, seed)
+            val inputReading = measureTruePeak(input)
+            assertTrue(
+                "Programme-like seed $seed must contain near-full-scale content: ${inputReading.samplePeak}",
+                inputReading.samplePeak >= 0.97f
+            )
+
+            var referenceOutput: ShortArray? = null
+            chunkPatterns.forEachIndexed { patternIndex, chunkPattern ->
+                val processor = configuredLimiter()
+                val output = processChunks(processor, input, chunkPattern)
+                val internalFourTimes = measureTruePeak(output)
+                val crossCheckSixteenTimes = measureSixteenTimesWindowedSincPeak(output)
+
+                assertEquals(
+                    "Programme-like seed $seed changed frame count for chunk pattern $patternIndex",
+                    input.size,
+                    output.size
+                )
+                assertEquals(
+                    "Programme-like seed $seed processor frame accounting changed",
+                    frameCount.toLong(),
+                    processor.processedFrameCount
+                )
+                assertTrue(
+                    "Programme-like seed $seed must exercise limiter gain reduction",
+                    processor.maximumGainReductionDb > 0f
+                )
+                assertTrue(
+                    "Programme-like seed $seed 4x sample peak exceeded the nominal ceiling: " +
+                        internalFourTimes.samplePeak,
+                    internalFourTimes.samplePeak <= nominalCeiling + ceilingTolerance
+                )
+                assertTrue(
+                    "Programme-like seed $seed 16x cross-check must remain finite and positive",
+                    crossCheckSixteenTimes.isFinite() && crossCheckSixteenTimes > 0f
+                )
+                assertTrue(
+                    "Programme-like seed $seed 16x estimate must include at least the sample peak",
+                    crossCheckSixteenTimes + 0.0001f >= internalFourTimes.samplePeak
+                )
+
+                System.out.println(
+                    "OS_ULTRA_PROGRAMME_STRESS seed=$seed chunks=$patternIndex " +
+                        "input4x=${inputReading.truePeak} output4x=${internalFourTimes.truePeak} " +
+                        "output16xTestOnly=$crossCheckSixteenTimes " +
+                        "estimateGap=${crossCheckSixteenTimes - internalFourTimes.truePeak} " +
+                        "gainReductionDb=${processor.maximumGainReductionDb}"
+                )
+
+                referenceOutput?.let { reference ->
+                    assertArrayEquals(
+                        "Programme-like seed $seed output changed with chunk pattern $patternIndex",
+                        reference,
+                        output
+                    )
+                } ?: run {
+                    referenceOutput = output
+                }
+            }
+        }
+    }
+
+    @Test
     fun flushResetsDetectorGainAndBufferedFramesForTheNextStream() {
         val source = ShortArray(257 * 2) { index ->
             val frame = index / 2
@@ -797,6 +872,68 @@ class TruePeakLimiterAudioProcessorTest {
         val afterFlush = processChunks(processor, source, intArrayOf(1, 7, 19))
         val fresh = processChunks(configuredLimiter(), source, intArrayOf(257))
         assertArrayEquals(fresh, afterFlush)
+    }
+
+    /**
+     * Deterministic programme-like stress material: multi-band content, slow
+     * level modulation, asymmetric stereo phases/frequencies and short HF bursts.
+     * This is synthetic test material, not a music sample or a perceptual reference.
+     */
+    private fun programmeLikeStressFixture(frameCount: Int, seed: Int): ShortArray {
+        val sampleRateHz = 48_000.0
+        val unscaled = DoubleArray(frameCount * 2)
+        var maximumSample = 0.0
+        val seedPhase = seed * 0.137
+
+        repeat(frameCount) { frame ->
+            val timeSeconds = frame / sampleRateHz
+            val envelope = 0.76 +
+                0.13 * sin(2.0 * PI * 1.7 * timeSeconds + seedPhase) +
+                0.04 * sin(2.0 * PI * 0.37 * timeSeconds + seedPhase * 0.5)
+
+            val leftBed = envelope * (
+                0.10 * sin(2.0 * PI * 73.0 * timeSeconds + seedPhase) +
+                    0.12 * sin(2.0 * PI * 261.0 * timeSeconds + 0.31 + seedPhase) +
+                    0.11 * sin(2.0 * PI * 997.0 * timeSeconds + 1.13) +
+                    0.10 * sin(2.0 * PI * 3_700.0 * timeSeconds + 0.77 + seedPhase) +
+                    0.13 * sin(2.0 * PI * 8_100.0 * timeSeconds + 2.07) +
+                    0.14 * sin(2.0 * PI * 15_600.0 * timeSeconds + 1.71 + seedPhase) +
+                    0.12 * sin(2.0 * PI * (20_300.0 + seed * 7.0) * timeSeconds + 0.49)
+                )
+            val rightBed = (envelope * 0.97) * (
+                0.11 * sin(2.0 * PI * 79.0 * timeSeconds + 0.43 + seedPhase) +
+                    0.10 * sin(2.0 * PI * 277.0 * timeSeconds + 1.29) +
+                    0.13 * sin(2.0 * PI * 1_103.0 * timeSeconds + 0.62 + seedPhase) +
+                    0.09 * sin(2.0 * PI * 3_900.0 * timeSeconds + 2.11) +
+                    0.12 * sin(2.0 * PI * 8_500.0 * timeSeconds + 0.27 + seedPhase) +
+                    0.13 * sin(2.0 * PI * 15_200.0 * timeSeconds + 2.41) +
+                    0.13 * sin(2.0 * PI * (20_700.0 - seed * 5.0) * timeSeconds + 1.03)
+                )
+
+            var transientLeft = 0.0
+            var transientRight = 0.0
+            intArrayOf(2_048, 6_144, 10_240, 14_336).forEachIndexed { burstIndex, center ->
+                val distance = (frame - center).toDouble() / 11.0
+                val burstEnvelope = exp(-0.5 * distance * distance)
+                transientLeft += 0.27 * burstEnvelope * sin(
+                    2.0 * PI * (21_100.0 + burstIndex * 173.0) * timeSeconds + seedPhase
+                )
+                transientRight += 0.25 * burstEnvelope * sin(
+                    2.0 * PI * (21_700.0 - burstIndex * 137.0) * timeSeconds + 0.7 + seedPhase
+                )
+            }
+
+            val left = leftBed + transientLeft
+            val right = rightBed + transientRight
+            unscaled[frame * 2] = left
+            unscaled[frame * 2 + 1] = right
+            maximumSample = maxOf(maximumSample, kotlin.math.abs(left), kotlin.math.abs(right))
+        }
+
+        val normalization = if (maximumSample > 0.0) 0.985 / maximumSample else 1.0
+        return ShortArray(unscaled.size) { index ->
+            toPcm16(unscaled[index] * normalization)
+        }
     }
 
     private fun configuredLimiter(
