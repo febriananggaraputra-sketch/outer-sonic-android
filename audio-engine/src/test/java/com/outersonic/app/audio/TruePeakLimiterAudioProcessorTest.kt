@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -405,6 +406,31 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun streamingFourTimesControlledBroadbandOutputExceedsNominalCeilingInSixteenTimesReference() {
+        val frameCount = 8_192
+        val amplitude = 23_500
+        val seeds = intArrayOf(1, 17, 20_261_221)
+
+        seeds.forEach { seed ->
+            val random = java.util.Random(seed.toLong())
+            val input = ShortArray(frameCount * 2) {
+                (random.nextInt(amplitude * 2 + 1) - amplitude).toShort()
+            }
+            val output = processChunks(
+                configuredLimiter(),
+                input,
+                intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+            )
+            val referencePeak = measureSixteenTimesWindowedSincPeak(output)
+
+            assertTrue(
+                "Seed $seed test-only 16x/32-tap windowed-sinc estimate did not expose " +
+                    "the gap above the nominal limiter ceiling: $referencePeak",
+                referencePeak > TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING * 1.01f
+            )
+        }
+    }
+    @Test
     fun releaseRecoversSmoothlyAfterLoudProgrammeWithoutAbruptGainJump() {
         val sampleRateHz = 48_000
         val loudFrames = sampleRateHz / 100 // 10 ms attack fixture.
@@ -572,6 +598,52 @@ class TruePeakLimiterAudioProcessorTest {
         return readShorts(processor.getOutput()).toShortArray()
     }
 
+    /**
+     * Test-only 16x/32-tap Blackman-windowed sinc estimate used as a separate
+     * post-limiter cross-check. This is not a standardized or certified meter.
+     */
+    private fun measureSixteenTimesWindowedSincPeak(samples: ShortArray): Float {
+        val frameCount = samples.size / 2
+        val tapCount = 32
+        val oversamplingFactor = 16
+        val firstTapOffset = -(tapCount / 2 - 1)
+        val phaseCoefficients = Array(oversamplingFactor) { phase ->
+            val fractionalOffset = (phase + 0.5) / oversamplingFactor
+            val center = (tapCount - 1) / 2.0 + fractionalOffset - 0.5
+            val coefficients = DoubleArray(tapCount) { tap ->
+                val distance = tap - center
+                val sinc = if (kotlin.math.abs(distance) < 1.0e-12) {
+                    1.0
+                } else {
+                    kotlin.math.sin(PI * distance) / (PI * distance)
+                }
+                val windowPosition = tap.toDouble() / (tapCount - 1)
+                val window = 0.42 -
+                    0.5 * cos(2.0 * PI * windowPosition) +
+                    0.08 * cos(4.0 * PI * windowPosition)
+                sinc * window
+            }
+            val normalization = coefficients.sum()
+            for (tap in coefficients.indices) coefficients[tap] /= normalization
+            coefficients
+        }
+
+        var peak = samples.maxOf { kotlin.math.abs(it.toInt()).toDouble() / 32_768.0 }
+        for (frame in tapCount / 2 - 1 until frameCount - tapCount / 2) {
+            for (coefficients in phaseCoefficients) {
+                for (channel in 0 until 2) {
+                    var interpolated = 0.0
+                    for (tap in 0 until tapCount) {
+                        val sampleFrame = frame + firstTapOffset + tap
+                        interpolated += samples[sampleFrame * 2 + channel] / 32_768.0 *
+                            coefficients[tap]
+                    }
+                    peak = maxOf(peak, kotlin.math.abs(interpolated))
+                }
+            }
+        }
+        return peak.toFloat()
+    }
     private fun measureTruePeak(samples: ShortArray): OversampledTruePeakMeter.Reading {
         val floats = FloatArray(samples.size) { samples[it].toFloat() / 32768f }
         val meter = OversampledTruePeakMeter(channelCount = 2)

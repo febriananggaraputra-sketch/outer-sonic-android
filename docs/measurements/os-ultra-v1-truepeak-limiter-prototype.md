@@ -17,7 +17,7 @@ A true-peak mitigation must account for interpolation peaks, future samples and 
 
 The research-only `OversampledTruePeakAccuracySweepTest` compares the 4x Annex 2 meter against the analytic peak of synthetic sine waves over a frequency/phase grid. Its accepted 4x error envelope extends down to -0.31 dB. The streaming prototype's 1% amplitude reserve is only about -0.087 dB (`20 log10(0.99)`). The regression now explicitly asserts that this 1% reserve is narrower than the characterized 4x meter under-read in that sweep.
 
-This is a known qualification gap, not proof that every streaming output exceeds its target: detector-window behavior and programme-dependent content still require direct adversarial output tests. It does mean the 1% reserve cannot be presented as compensating for the characterized 4x meter under-read. The separate 8x/16x Blackman-windowed sinc filters remain test-only candidates; they are not standardized production filters and their CPU cost has not been benchmarked. Before integration, select and validate a better detector or establish a more conservative, independently justified margin, then repeat output, distortion, pumping and physical performance tests. Production DSP remains unchanged.
+A known qualification gap is not proof that every stream fails, but it does mean the 1% reserve cannot be presented as compensating for the characterized 4x meter under-read. The new test-only 16x/32-tap windowed-sinc cross-check is intentionally separate from the limiter's 4x FIR detector; for the deterministic broadband fixtures it characterizes output peaks above the nominal 0.92 ceiling even though the 4x-controlled check passes. This candidate is a research cross-check, not a standardized or certified meter, so the result must be confirmed with a properly qualified reference before making a release-safety claim. The separate 8x/16x Blackman-windowed sinc filters remain test-only candidates; their CPU cost has not been benchmarked. Before integration, select and validate a better detector or establish a more conservative, independently justified margin, then repeat output, distortion, pumping and physical performance tests. Production DSP remains unchanged.
 
 ## Prototype algorithm
 
@@ -55,6 +55,7 @@ The JVM tests cover:
 - Near-Nyquist stereo multitone content with its stress peak at the end of stream, across fragmented input buffers.
 - Deterministic near-Nyquist multitone phase/frequency sweep across ten seeds and fragmented input chunks.
 - Three-seed deterministic stereo broadband-noise stress across whole and fragmented input buffers, checking gain reduction, output peak bounds, frame preservation and chunk-layout invariance.
+- A separate test-only 16x/32-tap Blackman-windowed sinc estimate of the streaming broadband output, explicitly characterizing the output peak remaining above the nominal 0.92 ceiling despite passing the internal 4x-meter check.
 - Streaming gain-release recovery after a loud opening section, checking gradual recovery without an abrupt gain jump or overshoot.
 - Streaming short/EOS drain, unread-output preservation at EOS, disable transition, flush reset, and unsupported-format bypass.
 - Isolated near-full-scale transients at the beginning, middle, and end of a stream using 1-, 3-, 8-, 17-, and 64-frame input chunks.
