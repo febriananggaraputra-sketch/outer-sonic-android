@@ -442,6 +442,67 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun testOnlyGuardSweepCharacterizesMarginsAgainstSixteenTimesBroadbandEstimate() {
+        val frameCount = 8_192
+        val amplitude = 23_500
+        val seeds = intArrayOf(1, 17, 20_261_221)
+        // Relative to the nominal 0.92 ceiling. The current effective guard is 0.99.
+        // Candidate factors are test-only characterization, not proposed release settings.
+        val guardFactors = floatArrayOf(0.99f, 0.975f, 0.965f, 0.95f, 0.93f)
+        val nominalCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        val worstPeakByGuard = FloatArray(guardFactors.size)
+
+        seeds.forEach { seed ->
+            val random = java.util.Random(seed.toLong())
+            val input = ShortArray(frameCount * 2) {
+                (random.nextInt(amplitude * 2 + 1) - amplitude).toShort()
+            }
+            var previousPeak = Float.POSITIVE_INFINITY
+
+            guardFactors.forEachIndexed { guardIndex, guardFactor ->
+                // The processor applies its fixed 0.99 internal factor. Lower the
+                // constructor ceiling so the effective target equals nominal*guardFactor.
+                val configuredCeiling = nominalCeiling * guardFactor / 0.99f
+                val processor = configuredLimiter(configuredCeiling)
+                val output = processChunks(processor, input, intArrayOf(frameCount))
+                val independentEstimate = measureSixteenTimesWindowedSincPeak(output)
+
+                assertTrue(
+                    "Seed $seed did not exercise gain reduction at guard factor $guardFactor",
+                    processor.maximumGainReductionDb > 1f
+                )
+                assertTrue(
+                    "A more conservative 4x target should not raise the 16x estimate: " +
+                        "seed=$seed guard=$guardFactor estimate=$independentEstimate previous=$previousPeak",
+                    independentEstimate <= previousPeak + 0.002f
+                )
+
+                previousPeak = independentEstimate
+                worstPeakByGuard[guardIndex] =
+                    maxOf(worstPeakByGuard[guardIndex], independentEstimate)
+
+                System.out.println(
+                    "OS_ULTRA_GUARD_SWEEP seed=$seed factor=$guardFactor " +
+                        "target=${nominalCeiling * guardFactor} 16x=$independentEstimate"
+                )
+            }
+
+            assertTrue(
+                "The most conservative test candidate did not bound seed $seed within the nominal ceiling: " +
+                    "peak=$previousPeak ceiling=$nominalCeiling",
+                previousPeak <= nominalCeiling + 0.0015f
+            )
+        }
+
+        System.out.println(
+            "OS_ULTRA_GUARD_SWEEP_WORST " +
+                guardFactors.indices.joinToString { index ->
+                    "${guardFactors[index]}:${worstPeakByGuard[index]}"
+                }
+        )
+    }
+
+    @Test
     fun streamingFourTimesControlledBroadbandOutputExceedsNominalCeilingInSixteenTimesReference() {
         val frameCount = 8_192
         val amplitude = 23_500
@@ -584,8 +645,10 @@ class TruePeakLimiterAudioProcessorTest {
         assertArrayEquals(fresh, afterFlush)
     }
 
-    private fun configuredLimiter(): TruePeakLimiterAudioProcessor {
-        val processor = TruePeakLimiterAudioProcessor()
+    private fun configuredLimiter(
+        truePeakCeiling: Float = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+    ): TruePeakLimiterAudioProcessor {
+        val processor = TruePeakLimiterAudioProcessor(truePeakCeiling = truePeakCeiling)
         assertEquals(
             AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT),
             processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
