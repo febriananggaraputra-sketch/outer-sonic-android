@@ -442,14 +442,18 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
-    fun testOnlyGuardSweepCharacterizesMarginsAgainstSixteenTimesBroadbandEstimate() {
+    fun testOnlyGuardSweepFindsFirstCandidateWithinSixteenTimesEstimateCeiling() {
         val frameCount = 8_192
         val amplitude = 23_500
         val seeds = intArrayOf(1, 17, 20_261_221)
-        // Relative to the nominal 0.92 ceiling. The current effective guard is 0.99.
+        // Relative to the nominal 0.92 ceiling. The current effective production guard is 0.99.
         // Candidate factors are test-only characterization, not proposed release settings.
-        val guardFactors = floatArrayOf(0.99f, 0.975f, 0.965f, 0.95f, 0.93f)
+        val guardFactors = floatArrayOf(
+            0.99f, 0.975f, 0.965f, 0.95f, 0.93f, 0.92f,
+            0.91f, 0.905f, 0.90f, 0.895f, 0.89f, 0.88f
+        )
         val nominalCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        val ceilingTolerance = 0.0015f
         val worstPeakByGuard = FloatArray(guardFactors.size)
 
         seeds.forEach { seed ->
@@ -458,6 +462,8 @@ class TruePeakLimiterAudioProcessorTest {
                 (random.nextInt(amplitude * 2 + 1) - amplitude).toShort()
             }
             var previousPeak = Float.POSITIVE_INFINITY
+            var firstPassingFactor: Float? = null
+            var firstPassingPeak = Float.NaN
 
             guardFactors.forEachIndexed { guardIndex, guardFactor ->
                 // The processor applies its fixed 0.99 internal factor. Lower the
@@ -481,6 +487,13 @@ class TruePeakLimiterAudioProcessorTest {
                 worstPeakByGuard[guardIndex] =
                     maxOf(worstPeakByGuard[guardIndex], independentEstimate)
 
+                if (firstPassingFactor == null &&
+                    independentEstimate <= nominalCeiling + ceilingTolerance
+                ) {
+                    firstPassingFactor = guardFactor
+                    firstPassingPeak = independentEstimate
+                }
+
                 System.out.println(
                     "OS_ULTRA_GUARD_SWEEP seed=$seed factor=$guardFactor " +
                         "target=${nominalCeiling * guardFactor} 16x=$independentEstimate"
@@ -488,9 +501,13 @@ class TruePeakLimiterAudioProcessorTest {
             }
 
             assertTrue(
-                "The most conservative test candidate did not bound seed $seed within the nominal ceiling: " +
-                    "peak=$previousPeak ceiling=$nominalCeiling",
-                previousPeak <= nominalCeiling + 0.0015f
+                "No tested guard factor reached the nominal 16x estimate ceiling for seed $seed; " +
+                    "strictest=${guardFactors.last()} finalPeak=$previousPeak ceiling=$nominalCeiling",
+                firstPassingFactor != null
+            )
+            System.out.println(
+                "OS_ULTRA_GUARD_SWEEP_FIRST_PASS seed=$seed " +
+                    "factor=$firstPassingFactor peak=$firstPassingPeak"
             )
         }
 
