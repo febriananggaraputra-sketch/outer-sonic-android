@@ -113,3 +113,14 @@ The test report archive was downloaded and independently parsed. Results: **138 
 The new regression places a high-level 19.7 kHz tone in the left channel and a lower-level 997 Hz tone in the right channel. It requires meaningful linked gain reduction, unchanged stereo frame count, and matching inferred per-frame channel gains for non-zero samples after PCM16 output quantization. The test checks linked-gain consistency under fragmented input; it does not establish subjective image stability or acoustic performance.
 
 This commit changes test code only. The production limiter algorithm, default 1% detector margin, OS ULTRA playback path, and Internal Player integration remain unchanged. The benchmark APK was assembled by CI; no physical-device benchmark timing was run. No physical listening, latency, allocation, underrun, or thermal results are available.
+
+
+## CI #408 documentation validation
+
+CI #408 completed successfully on documentation commit `4bded03cf97828cddf36035d8a513c8bc4d6b964`: [run #408](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50765591885).
+
+The archived test report artifact was downloaded and independently parsed. Results: **138 Audio Engine JVM + 115 App JVM + 44 API 35 emulator = 297 passed, 0 failures, 0 errors, 0 skipped**. All **16** `TruePeakLimiterAudioProcessorTest` cases passed, including the linked-stereo gain regression.
+
+CI completed Android checks, Debug APK assembly, unsigned Release APK assembly, benchmark APK assembly, API 35 emulator instrumentation, and report upload. Benchmark APK assembly is not a physical-device timing result.
+
+This run validates the documentation-only follow-up. No production DSP, default limiter guard, or Internal Player playback path changed. No physical CPU/allocation/latency/underrun/thermal measurements or level-matched listening results are available.
