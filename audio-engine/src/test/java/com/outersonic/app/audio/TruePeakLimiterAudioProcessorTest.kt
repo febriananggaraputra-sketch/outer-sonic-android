@@ -410,24 +410,58 @@ class TruePeakLimiterAudioProcessorTest {
         val frameCount = 8_192
         val amplitude = 23_500
         val seeds = intArrayOf(1, 17, 20_261_221)
+        val chunkPatterns = listOf(
+            intArrayOf(frameCount),
+            intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+        )
+        val ceiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
 
         seeds.forEach { seed ->
             val random = java.util.Random(seed.toLong())
             val input = ShortArray(frameCount * 2) {
                 (random.nextInt(amplitude * 2 + 1) - amplitude).toShort()
             }
-            val output = processChunks(
-                configuredLimiter(),
-                input,
-                intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
-            )
-            val referencePeak = measureSixteenTimesWindowedSincPeak(output)
+            var wholeBufferReference: ShortArray? = null
 
-            assertTrue(
-                "Seed $seed test-only 16x/32-tap windowed-sinc estimate did not expose " +
-                    "the gap above the nominal limiter ceiling: $referencePeak",
-                referencePeak > TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING * 1.01f
-            )
+            chunkPatterns.forEachIndexed { patternIndex, chunkPattern ->
+                val processor = configuredLimiter()
+                val output = processChunks(processor, input, chunkPattern)
+                val internalFourTimes = measureTruePeak(output)
+                val crossCheckSixteenTimes = measureSixteenTimesWindowedSincPeak(output)
+
+                assertEquals(
+                    "Seed $seed changed frame count for chunk pattern $patternIndex",
+                    input.size,
+                    output.size
+                )
+                assertTrue(
+                    "Seed $seed must exercise limiter gain reduction for chunk pattern $patternIndex",
+                    processor.maximumGainReductionDb > 1f
+                )
+                assertTrue(
+                    "Seed $seed 4x sample peak exceeded the nominal ceiling: ${internalFourTimes.samplePeak}",
+                    internalFourTimes.samplePeak <= ceiling + 0.0015f
+                )
+                assertTrue(
+                    "Seed $seed 4x FIR true peak exceeded its own nominal ceiling: ${internalFourTimes.truePeak}",
+                    internalFourTimes.truePeak <= ceiling + 0.0015f
+                )
+                assertTrue(
+                    "Seed $seed test-only 16x/32-tap windowed-sinc estimate did not expose " +
+                        "the difference from the 4x reading: $crossCheckSixteenTimes",
+                    crossCheckSixteenTimes > ceiling * 1.01f
+                )
+
+                wholeBufferReference?.let { reference ->
+                    assertArrayEquals(
+                        "Seed $seed limited PCM changed with chunk pattern $patternIndex",
+                        reference,
+                        output
+                    )
+                } ?: run {
+                    wholeBufferReference = output
+                }
+            }
         }
     }
     @Test
