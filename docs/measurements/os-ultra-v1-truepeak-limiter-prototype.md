@@ -13,6 +13,12 @@ The existing OS ULTRA side controller constrains the combined output at sample i
 
 A true-peak mitigation must account for interpolation peaks, future samples and the gain applied around each inter-sample peak. It must also preserve stereo image and avoid introducing new overshoots as gain changes. The current sample-peak controller is left unchanged in this experiment.
 
+## Measurement qualification finding
+
+The research-only `OversampledTruePeakAccuracySweepTest` compares the 4x Annex 2 meter against the analytic peak of synthetic sine waves over a frequency/phase grid. Its accepted 4x error envelope extends down to -0.31 dB. The streaming prototype's 1% amplitude reserve is only about -0.087 dB (`20 log10(0.99)`). The regression now explicitly asserts that this 1% reserve is narrower than the characterized 4x meter under-read in that sweep.
+
+This is a known qualification gap, not proof that every streaming output exceeds its target: detector-window behavior and programme-dependent content still require direct adversarial output tests. It does mean the 1% reserve cannot be presented as compensating for the characterized 4x meter under-read. The separate 8x/16x Blackman-windowed sinc filters remain test-only candidates; they are not standardized production filters and their CPU cost has not been benchmarked. Before integration, select and validate a better detector or establish a more conservative, independently justified margin, then repeat output, distortion, pumping and physical performance tests. Production DSP remains unchanged.
+
 ## Prototype algorithm
 
 1. Obtain a per-input-frame peak stream from the existing 4x FIR meter. The meter still reports its original block-level Reading; the optional per-frame output is a diagnostic/algorithm input and does not alter samples.
