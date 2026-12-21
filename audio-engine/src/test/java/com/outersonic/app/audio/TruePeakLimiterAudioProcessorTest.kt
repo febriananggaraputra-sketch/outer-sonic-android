@@ -7,6 +7,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -884,6 +885,7 @@ class TruePeakLimiterAudioProcessorTest {
         val unscaled = DoubleArray(frameCount * 2)
         var maximumSample = 0.0
         val seedPhase = seed * 0.137
+        val burstCenters = intArrayOf(2_048, 6_144, 10_240, 14_336)
 
         repeat(frameCount) { frame ->
             val timeSeconds = frame / sampleRateHz
@@ -912,7 +914,7 @@ class TruePeakLimiterAudioProcessorTest {
 
             var transientLeft = 0.0
             var transientRight = 0.0
-            intArrayOf(2_048, 6_144, 10_240, 14_336).forEachIndexed { burstIndex, center ->
+            burstCenters.forEachIndexed { burstIndex, center ->
                 val distance = (frame - center).toDouble() / 11.0
                 val burstEnvelope = exp(-0.5 * distance * distance)
                 transientLeft += 0.27 * burstEnvelope * sin(
