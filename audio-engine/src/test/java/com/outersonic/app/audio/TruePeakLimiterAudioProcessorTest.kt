@@ -87,6 +87,64 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun aPeakInOneChannelAppliesTheSameGainEnvelopeToBothStereoChannels() {
+        val frameCount = 4_096
+        val sampleRateHz = 48_000
+        val input = ShortArray(frameCount * 2)
+
+        repeat(frameCount) { frame ->
+            val timeSeconds = frame.toDouble() / sampleRateHz
+            input[frame * 2] = toPcm16(
+                0.99 * sin(2.0 * PI * 19_700.0 * timeSeconds + PI / 4.0)
+            )
+            input[frame * 2 + 1] = toPcm16(
+                0.62 * sin(2.0 * PI * 997.0 * timeSeconds + 0.31)
+            )
+        }
+
+        val processor = configuredLimiter()
+        val output = processChunks(
+            processor,
+            input,
+            intArrayOf(23, 1, 127, 5, 64)
+        )
+
+        assertEquals("Linked-gain fixture must preserve every stereo frame", input.size, output.size)
+        assertTrue(
+            "The near-full-scale left channel must trigger meaningful linked gain reduction",
+            processor.maximumGainReductionDb > 0.5f
+        )
+
+        var comparedFrames = 0
+        repeat(frameCount) { frame ->
+            val inputLeft = input[frame * 2].toInt()
+            val inputRight = input[frame * 2 + 1].toInt()
+            if (
+                kotlin.math.abs(inputLeft) >= 16_384 &&
+                kotlin.math.abs(inputRight) >= 16_384
+            ) {
+                val outputLeft = output[frame * 2].toDouble()
+                val outputRight = output[frame * 2 + 1].toDouble()
+                val leftGain = outputLeft / inputLeft
+                val rightGain = outputRight / inputRight
+
+                assertEquals(
+                    "A left-channel peak must not create a different right-channel gain at frame $frame",
+                    leftGain,
+                    rightGain,
+                    0.00012
+                )
+                comparedFrames++
+            }
+        }
+
+        assertTrue(
+            "The fixture must compare enough non-zero samples from both channels: $comparedFrames",
+            comparedFrames > frameCount / 32
+        )
+    }
+
+    @Test
     fun endOfStreamDrainsShortAndPartialLookAheadStreamsWithoutLosingFrames() {
         intArrayOf(1, 2, 7, 8, 9, 32).forEach { frameCount ->
             val input = ShortArray(frameCount * 2) { index ->
