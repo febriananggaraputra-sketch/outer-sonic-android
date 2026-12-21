@@ -102,3 +102,14 @@ Passing these synthetic tests is only a digital regression gate. Before producti
 ## Decision gate
 
 Do not replace or bypass the current playback limiter based only on these prototypes. First verify Kotlin/JVM and emulator CI plus the test reports. Then compare the streaming gain-reduction envelope, transient response, stereo behavior, and distortion against level-matched references; measure CPU, allocations, latency, underruns, and thermal behavior on a physical Android device. Only after those gates may a later PR consider connecting the limiter to OS ULTRA.
+
+
+## CI #407 linked-stereo gain regression
+
+CI #407 completed successfully on commit `a780d9fd52903dbb5f001f5bfb50bcf534994424`: [run #407](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50762608636).
+
+The test report archive was downloaded and independently parsed. Results: **138 Audio Engine JVM + 115 App JVM + 44 API 35 emulator = 297 passed, 0 failures, 0 errors, 0 skipped**. All **16** `TruePeakLimiterAudioProcessorTest` cases passed, including `aPeakInOneChannelAppliesTheSameGainEnvelopeToBothStereoChannels`.
+
+The new regression places a high-level 19.7 kHz tone in the left channel and a lower-level 997 Hz tone in the right channel. It requires meaningful linked gain reduction, unchanged stereo frame count, and matching inferred per-frame channel gains for non-zero samples after PCM16 output quantization. The test checks linked-gain consistency under fragmented input; it does not establish subjective image stability or acoustic performance.
+
+This commit changes test code only. The production limiter algorithm, default 1% detector margin, OS ULTRA playback path, and Internal Player integration remain unchanged. The benchmark APK was assembled by CI; no physical-device benchmark timing was run. No physical listening, latency, allocation, underrun, or thermal results are available.
