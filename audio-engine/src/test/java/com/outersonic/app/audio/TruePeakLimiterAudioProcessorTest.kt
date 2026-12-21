@@ -9,6 +9,7 @@ import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -346,6 +347,69 @@ class TruePeakLimiterAudioProcessorTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun releaseRecoversSmoothlyAfterLoudProgrammeWithoutAbruptGainJump() {
+        val sampleRateHz = 48_000
+        val loudFrames = sampleRateHz / 100 // 10 ms attack fixture.
+        val quietFrames = sampleRateHz / 4 // 250 ms release observation.
+        val frameCount = loudFrames + quietFrames
+        val input = ShortArray(frameCount * 2)
+
+        repeat(frameCount) { frame ->
+            val amplitude = if (frame < loudFrames) 0.999 else 0.12
+            val phase = 2.0 * PI * 1_000.0 * frame / sampleRateHz
+            input[frame * 2] = toPcm16(amplitude * sin(phase + 0.2))
+            input[frame * 2 + 1] = toPcm16(amplitude * sin(phase + 0.8))
+        }
+
+        val processor = configuredLimiter()
+        val output = processChunks(
+            processor,
+            input,
+            intArrayOf(137, 1, 43, 509, 11, 2, 1_024)
+        )
+
+        assertEquals("Release fixture must preserve the complete stream", input.size, output.size)
+        assertTrue(
+            "The loud opening must trigger measurable limiting",
+            processor.maximumGainReductionDb > 0.5f
+        )
+
+        fun windowRms(startFrame: Int, windowFrames: Int): Double {
+            var sumSquares = 0.0
+            for (frame in startFrame until startFrame + windowFrames) {
+                val left = output[frame * 2].toDouble() / 32_768.0
+                val right = output[frame * 2 + 1].toDouble() / 32_768.0
+                sumSquares += left * left + right * right
+            }
+            return sqrt(sumSquares / (windowFrames * 2))
+        }
+
+        // Each 960-frame window contains exactly 20 cycles of the 1 kHz tail.
+        val windowFrames = 960
+        val earlyRms = windowRms(loudFrames + 480, windowFrames)
+        val middleRms = windowRms(loudFrames + 4_800, windowFrames)
+        val lateRms = windowRms(loudFrames + 9_600, windowFrames)
+        val unprocessedTailRms = 0.12 / sqrt(2.0)
+
+        assertTrue(
+            "Release should recover gradually after the loud section: early=$earlyRms middle=$middleRms",
+            middleRms > earlyRms * 1.02
+        )
+        assertTrue(
+            "Release should continue recovering without a hard gain jump: middle=$middleRms late=$lateRms",
+            lateRms > middleRms * 1.01
+        )
+        assertTrue(
+            "The 200 ms release window should be close to the original quiet-tail level: late=$lateRms",
+            lateRms > unprocessedTailRms * 0.97
+        )
+        assertTrue(
+            "Release must not overshoot the quiet-tail level: late=$lateRms",
+            lateRms <= unprocessedTailRms * 1.005
+        )
     }
 
     @Test

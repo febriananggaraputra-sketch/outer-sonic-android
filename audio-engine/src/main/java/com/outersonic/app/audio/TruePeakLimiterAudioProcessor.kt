@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
 /**
  * Experimental streaming linked-stereo true-peak limiter for OS ULTRA PCM16.
  *
- * It buffers eight future frames, uses the existing 4x FIR meter to build a
+ * It buffers ten future frames, uses the existing 4x FIR meter to build a
  * local linked-stereo detector window, and applies one gain to both channels.
  * It is deliberately not attached to the Internal Player until stream-boundary,
  * distortion, latency and physical-device gates have passed.
@@ -201,7 +201,7 @@ class TruePeakLimiterAudioProcessor(
         if (!enabled) {
             drainPendingWithoutLimiting(output)
         } else {
-            // Feed exactly eight future zero frames so every remaining real frame
+            // Feed exactly ten future zero frames so every remaining real frame
             // gets the same detector window as a frame emitted during normal streaming.
             repeat(LOOK_AHEAD_FRAMES) {
                 queueDetectorSilence()
