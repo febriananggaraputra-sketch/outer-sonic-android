@@ -47,6 +47,7 @@ The JVM tests cover:
 - Five existing one-second OS ULTRA composite fixtures rendered through the current PCM16 processor.
 - Streaming processor behavior across whole and fragmented input buffers, including bit-identical output.
 - Near-Nyquist stereo multitone content with its stress peak at the end of stream, across fragmented input buffers.
+- Deterministic near-Nyquist multitone phase/frequency sweep across ten seeds and fragmented input chunks.
 - Streaming short/EOS drain, unread-output preservation at EOS, disable transition, flush reset, and unsupported-format bypass.
 - Isolated near-full-scale transients at the beginning, middle, and end of a stream using 1-, 3-, 8-, 17-, and 64-frame input chunks.
 - Output true peak and sample peak after the linked limiter.

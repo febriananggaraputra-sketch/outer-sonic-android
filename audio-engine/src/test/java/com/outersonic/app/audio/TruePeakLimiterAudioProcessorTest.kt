@@ -269,6 +269,67 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun nearNyquistMultitonePhaseSweepStaysBelowCeilingAcrossChunkPatterns() {
+        val sampleRateHz = 48_000
+        val frameCount = 8_192
+        val phaseSeeds = intArrayOf(0, 1, 5, 9, 13, 17, 23, 31, 39, 47)
+        val amplitudes = doubleArrayOf(0.38, 0.33, 0.24, 0.16)
+
+        phaseSeeds.forEach { seed ->
+            val baseFrequencyHz = 16_600.0 + (seed * 137 % 7_000)
+            val frequencies = doubleArrayOf(
+                baseFrequencyHz,
+                minOf(23_900.0, baseFrequencyHz + 80 + (seed * 37 % 260)),
+                maxOf(15_000.0, baseFrequencyHz - 100 - (seed * 29 % 180)),
+                minOf(23_800.0, baseFrequencyHz + 300 + (seed * 11 % 220))
+            )
+            val phases = DoubleArray(frequencies.size) { toneIndex ->
+                (seed * 0.719 + toneIndex * 1.337) % (2.0 * PI)
+            }
+            val input = ShortArray(frameCount * 2)
+
+            repeat(frameCount) { frame ->
+                val timeSeconds = frame.toDouble() / sampleRateHz
+                val left = frequencies.indices.sumOf { toneIndex ->
+                    amplitudes[toneIndex] * sin(
+                        2.0 * PI * frequencies[toneIndex] * timeSeconds + phases[toneIndex]
+                    )
+                }
+                val right = frequencies.indices.sumOf { toneIndex ->
+                    amplitudes[toneIndex] * sin(
+                        2.0 * PI * frequencies[toneIndex] * timeSeconds +
+                            phases[toneIndex] + 0.17 * (toneIndex + 1)
+                    )
+                }
+                input[frame * 2] = toPcm16(left)
+                input[frame * 2 + 1] = toPcm16(right)
+            }
+
+            val processor = configuredLimiter()
+            val output = processChunks(
+                processor,
+                input,
+                intArrayOf(17, 5, 97, 3, 257, 1, 64)
+            )
+            val reading = measureTruePeak(output)
+
+            assertEquals("Phase seed $seed changed the stream frame count", input.size, output.size)
+            assertTrue(
+                "Phase seed $seed did not exercise limiter gain reduction",
+                processor.maximumGainReductionDb > 0f
+            )
+            assertTrue(
+                "Phase seed $seed sample peak exceeded the limiter ceiling: ${reading.samplePeak}",
+                reading.samplePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+            )
+            assertTrue(
+                "Phase seed $seed true peak exceeded the limiter ceiling: ${reading.truePeak}",
+                reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+            )
+        }
+    }
+
+    @Test
     fun flushResetsDetectorGainAndBufferedFramesForTheNextStream() {
         val source = ShortArray(257 * 2) { index ->
             val frame = index / 2
