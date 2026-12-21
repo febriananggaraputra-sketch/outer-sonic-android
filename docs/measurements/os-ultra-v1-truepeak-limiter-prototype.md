@@ -32,6 +32,23 @@ CI #404 completed successfully on commit `0207436b31f75218b70a45de61a00717113926
 
 The suite log reported first passing candidate factors of 0.93 for seed 1 (peak 0.9169524), 0.905 for seed 17 (peak 0.91744745), and 0.93 for seed 20261221 (peak 0.9184297). Across the three seeds, factor 0.91 peaked at 0.92250323 (above the 0.9215 tolerance boundary), while factor 0.905 peaked at 0.91744745. The refined follow-up adds 0.90875 and 0.9075 and repeats every candidate with a fragmented input pattern, asserting bit-identical PCM. These fixture-specific readings do not qualify a universal safety margin because the 16x estimator remains a research-only, non-standardized cross-check.
 
+
+## CI #405 refined guard sweep results
+
+CI #405 completed successfully on commit `65495e64536e551911eb5ce5a54d7c37f7cca84a`. Its archived XML was independently parsed: 137 Audio Engine JVM + 115 App JVM + 44 API 35 emulator = **296 passed, 0 failures, 0 errors, 0 skipped**. All 15 `TruePeakLimiterAudioProcessorTest` cases passed.
+
+The refined test evaluated 14 guard factors against three deterministic broadband seeds using whole-buffer and fragmented input (42 paired measurements). PCM outputs were bit-identical across chunk layouts, and the corresponding 16x/32-tap estimates matched in every pair. The first tested factors within the test tolerance (0.9215) were:
+
+| Seed | First passing factor | Worst 16x estimate |
+|---|---:|---:|
+| 1 | 0.93 | 0.9169524 |
+| 17 | 0.90875 | 0.92125005 |
+| 20261221 | 0.93 | 0.9184297 |
+
+Across all three seeds, factor 0.91 reached 0.92250323 (above the test tolerance); 0.90875 reached 0.92125005; and 0.9075 reached 0.9199802. The 0.90875 candidate is therefore only a narrow fixture-specific pass against this test threshold, not a qualified production margin.
+
+The paired measurements strengthen chunk-layout regression coverage but do not qualify the measurement reference: there are still only three synthetic broadband seeds, and the 16x/32-tap Blackman-windowed sinc estimator is test-only, non-standardized and non-certified. It must not be used to claim universal true-peak safety. CI assembled the AndroidX benchmark APK but did not execute physical-device benchmark timing. No production DSP/default guard or Internal Player playback integration changed.
+
 ## Prototype algorithm
 
 1. Obtain a per-input-frame peak stream from the existing 4x FIR meter. The meter still reports its original block-level Reading; the optional per-frame output is a diagnostic/algorithm input and does not alter samples.
