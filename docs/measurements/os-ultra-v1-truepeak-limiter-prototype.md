@@ -4,7 +4,8 @@
 **Block input:** stereo Float PCM, 48 kHz only.  
 **Streaming input:** stereo signed PCM16, 48 kHz only.  
 **Detector:** current four-phase, 12-tap FIR estimator.  
-**Current experiment parameters:** 0.92 linear true-peak ceiling (approximately -0.73 dBTP), eight input frames of required look-ahead, 100 ms exponential release.
+**Block reference parameters:** 0.92 linear true-peak ceiling (approximately -0.73 dBTP), eight input frames of look-ahead, 100 ms exponential release.  
+**Streaming experiment parameters:** 0.92 nominal ceiling with a 1% internal safety margin, ten input frames of look-ahead, 100 ms exponential release.
 
 ## Why this is a separate stage
 
@@ -24,7 +25,7 @@ The prototype returns a same-length Float PCM block and reports the input/output
 
 ## Streaming processor prototype
 
-`TruePeakLimiterAudioProcessor` is a separate Media3 `BaseAudioProcessor` implementation. It accepts only 48 kHz stereo PCM16 and advertises all other formats as unsupported so Media3 can bypass it. It keeps the original stereo frames and the per-frame FIR detector peaks in bounded ring buffers, holds eight future frames before emitting a limited frame, applies one linked gain to both channels, and drains only real queued frames at end-of-stream.
+`TruePeakLimiterAudioProcessor` is a separate Media3 `BaseAudioProcessor` implementation. It accepts only 48 kHz stereo PCM16 and advertises all other formats as unsupported so Media3 can bypass it. It keeps the original stereo frames and the per-frame FIR detector peaks in bounded ring buffers, holds ten future frames before emitting a limited frame, applies one linked gain to both channels, with a 1% internal detector safety margin below the nominal ceiling, and drains only real queued frames at end-of-stream.
 
 The EOS path also preserves output bytes already emitted by the preceding `queueInput()` call but not yet consumed before the caller signals EOS. The regression `endOfStreamPreservesOutputAlreadyQueuedButNotYetRead` checks that this does not lose or reorder samples. The streaming tests also cover fragmented buffers, short streams, disable-at-boundary behavior, flush reset, unsupported formats, and isolated transients near the start, middle, and end with several input chunk sizes.
 
@@ -32,11 +33,11 @@ This remains a prototype, not a production real-time guarantee. Scratch/ring arr
 
 ## Important boundaries
 
-- The block prototype remains offline: it allocates working buffers and examines a complete block. The separate streaming processor has bounded sample/detector rings, but its output buffer may grow and its EOS preservation path allocates a temporary byte array. It has not been inserted into the playback chain.
-- The eight-frame look-ahead represents a future streaming buffering requirement of 8 / 48,000 seconds (approximately 0.167 ms), before any additional buffering or implementation overhead. End-to-end latency is not measured.
+- The block prototype remains offline: it allocates working buffers and examines a complete block. The separate streaming processor has bounded sample/detector rings and a ten-frame look-ahead, but its output buffer may grow and its EOS preservation path allocates a temporary byte array. It has not been inserted into the playback chain.
+- The streaming processor's ten-frame look-ahead represents 10 / 48,000 seconds (approximately 0.208 ms), before any additional buffering or implementation overhead. The offline block reference still uses eight frames. End-to-end latency is not measured.
 - Applying linked gain to the full stereo signal can attenuate centered/mid content as well as side content when the estimated true peak exceeds the ceiling. This differs from the current side-only sample-peak controller and needs listening review.
 - The current FIR coefficients are restricted to 48 kHz. No 44.1, 88.2 or 96 kHz path is implemented.
-- A 4x estimator has a documented project-specific accuracy envelope, not a universal reconstruction guarantee. The 0.92 value is an experimental target, not a release-certified ceiling.
+- A 4x estimator has a documented project-specific accuracy envelope, not a universal reconstruction guarantee. The 0.92 value is an experimental nominal target, not a release-certified ceiling; the streaming processor applies an additional 1% internal guard below that nominal target.
 - No physical-device CPU, allocation, thermal, underrun, acoustic or level-matched listening result is available.
 - This prototype does not establish a universal true-peak guarantee for arbitrary programme material, downstream DAC reconstruction, or external/third-party audio paths.
 
@@ -45,6 +46,7 @@ This remains a prototype, not a production real-time guarantee. Scratch/ring arr
 The JVM tests cover:
 - Five existing one-second OS ULTRA composite fixtures rendered through the current PCM16 processor.
 - Streaming processor behavior across whole and fragmented input buffers, including bit-identical output.
+- Near-Nyquist stereo multitone content with its stress peak at the end of stream, across fragmented input buffers.
 - Streaming short/EOS drain, unread-output preservation at EOS, disable transition, flush reset, and unsupported-format bypass.
 - Isolated near-full-scale transients at the beginning, middle, and end of a stream using 1-, 3-, 8-, 17-, and 64-frame input chunks.
 - Output true peak and sample peak after the linked limiter.

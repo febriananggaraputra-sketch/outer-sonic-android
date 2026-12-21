@@ -43,7 +43,7 @@ class TruePeakLimiterMicrobenchmark {
         val input = createInputBlock()
 
         if (enabled) {
-            // Prime the eight-frame look-ahead outside the measured interval.
+            // Prime the ten-frame look-ahead outside the measured interval.
             // The priming samples match the start of the periodic benchmark fixture.
             processor.queueInput(createPrimingBlock())
             assertEquals(0, processor.getOutput().remaining())

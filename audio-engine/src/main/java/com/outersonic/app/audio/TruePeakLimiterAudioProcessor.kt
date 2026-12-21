@@ -33,15 +33,16 @@ class TruePeakLimiterAudioProcessor(
         const val CHANNEL_COUNT = 2
         const val DEFAULT_TRUE_PEAK_CEILING = 0.92f
         const val DEFAULT_RELEASE_MS = 100f
-        const val LOOK_AHEAD_FRAMES = 8
+        const val LOOK_AHEAD_FRAMES = 10
 
         private const val BYTES_PER_FRAME = CHANNEL_COUNT * Short.SIZE_BYTES
         private const val SAMPLE_RING_FRAMES = LOOK_AHEAD_FRAMES + 1
         private const val PEAK_RING_FRAMES = 16
         private const val DETECTOR_WINDOW_FIRST_OFFSET = 3
-        private const val DETECTOR_WINDOW_LAST_OFFSET = 8
+        private const val DETECTOR_WINDOW_LAST_OFFSET = LOOK_AHEAD_FRAMES
         private const val DETECTOR_WINDOW_FRAMES =
             DETECTOR_WINDOW_LAST_OFFSET - DETECTOR_WINDOW_FIRST_OFFSET + 1
+        private const val TRUE_PEAK_SAFETY_MARGIN = 0.99f
     }
 
     @Volatile
@@ -275,8 +276,11 @@ class TruePeakLimiterAudioProcessor(
             if (peakSlot == PEAK_RING_FRAMES) peakSlot = 0
         }
 
-        val targetGain = if (localTruePeak > truePeakCeiling && localTruePeak > 0f) {
-            truePeakCeiling / localTruePeak
+        // Keep a small reserve for detector quantization, linked gain movement and PCM16 output.
+        // This is an experimental margin, not a universal reconstruction guarantee.
+        val guardedCeiling = truePeakCeiling * TRUE_PEAK_SAFETY_MARGIN
+        val targetGain = if (localTruePeak > guardedCeiling && localTruePeak > 0f) {
+            guardedCeiling / localTruePeak
         } else {
             1f
         }

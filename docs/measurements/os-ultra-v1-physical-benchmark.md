@@ -19,9 +19,9 @@ Each scenario processes a reusable 10 ms PCM16 stereo block (480 frames at 48 kH
 The AndroidX Benchmark suite also includes two separate scenarios for the experimental `TruePeakLimiterAudioProcessor`:
 
 1. Streaming limiter bypass, 48 kHz stereo PCM16.
-2. Streaming limiter active, 48 kHz stereo PCM16 with a deterministic high-level periodic multitone fixture that must exercise gain reduction.
+2. Streaming limiter active, 48 kHz stereo PCM16 with a deterministic high-level periodic multitone fixture that must exercise gain reduction. The streaming prototype uses a 1% internal detector safety margin below its nominal ceiling.
 
-Each iteration processes one 10 ms block (480 frames). The active scenario primes the eight-frame look-ahead before measurement using the first eight frames of the same periodic fixture; priming, format configuration, fixture generation, and end-of-stream drain are outside the measured interval. The timed region includes per-iteration input-buffer rewind exclusion, `queueInput()`, DSP processing, and output handoff. It asserts the expected 1,920-byte output block, confirms gain reduction in the active case, and drains the eight-frame EOS tail after measurement.
+Each iteration processes one 10 ms block (480 frames). The active scenario primes the ten-frame look-ahead before measurement using the first ten frames of the same periodic fixture; priming, format configuration, fixture generation, and end-of-stream drain are outside the measured interval. The timed region includes per-iteration input-buffer rewind exclusion, `queueInput()`, DSP processing, and output handoff. It asserts the expected 1,920-byte output block, confirms gain reduction in the active case, and drains the ten-frame EOS tail after measurement.
 
 These scenarios are intended for physical Android devices. The CI workflow assembles the benchmark APK but does not execute AndroidX microbenchmark timing. No numeric result is recorded until the instrumentation suite is run on a physical device. Emulator timing is not a substitute.
 

@@ -214,6 +214,61 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun nearNyquistStereoMultitoneAtStreamTailStaysBelowTruePeakCeiling() {
+        val frameCount = 8_192
+        val sampleRateHz = 48_000
+        val baseFrequencyHz = 22_184.935150620466
+        val signalScale = 0.8472980774538462
+        val input = ShortArray(frameCount * 2)
+
+        repeat(frameCount) { frame ->
+            val timeSeconds = frame.toDouble() / sampleRateHz
+            val left = signalScale * (
+                0.65 * sin(
+                    2.0 * PI * baseFrequencyHz * timeSeconds + 6.198906168726214
+                ) +
+                    0.55 * sin(
+                        2.0 * PI * (baseFrequencyHz + 200.0) * timeSeconds +
+                            4.3730414295070394
+                    )
+                )
+            val right = signalScale * (
+                0.60 * sin(
+                    2.0 * PI * baseFrequencyHz * timeSeconds + 5.963703640924377
+                ) +
+                    0.58 * sin(
+                        2.0 * PI * (baseFrequencyHz - 200.0) * timeSeconds +
+                            0.033195735871435254
+                    )
+                )
+            input[frame * 2] = toPcm16(left)
+            input[frame * 2 + 1] = toPcm16(right)
+        }
+
+        val processor = configuredLimiter()
+        val output = processChunks(
+            processor,
+            input,
+            intArrayOf(17, 5, 97, 3, 257, 1, 64)
+        )
+        val reading = measureTruePeak(output)
+
+        assertEquals("Near-Nyquist tail fixture must preserve frame count", input.size, output.size)
+        assertTrue(
+            "Near-Nyquist tail fixture must trigger gain reduction",
+            processor.maximumGainReductionDb > 0f
+        )
+        assertTrue(
+            "Near-Nyquist tail sample peak exceeded the limiter ceiling: ${reading.samplePeak}",
+            reading.samplePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+        )
+        assertTrue(
+            "Near-Nyquist tail true peak exceeded the limiter ceiling: ${reading.truePeak}",
+            reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+        )
+    }
+
+    @Test
     fun flushResetsDetectorGainAndBufferedFramesForTheNextStream() {
         val source = ShortArray(257 * 2) { index ->
             val frame = index / 2
