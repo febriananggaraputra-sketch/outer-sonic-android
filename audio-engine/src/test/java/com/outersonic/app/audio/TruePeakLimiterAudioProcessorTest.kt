@@ -350,6 +350,61 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun broadbandStereoNoiseStressRemainsBoundedAcrossChunkPatterns() {
+        val frameCount = 8_192
+        val amplitude = 23_500
+        val seeds = intArrayOf(1, 17, 20_261_221)
+
+        seeds.forEach { seed ->
+            // java.util.Random has a stable specified sequence for deterministic CI fixtures.
+            val random = java.util.Random(seed.toLong())
+            val input = ShortArray(frameCount * 2) {
+                (random.nextInt(amplitude * 2 + 1) - amplitude).toShort()
+            }
+            val chunkPatterns = listOf(
+                intArrayOf(frameCount),
+                intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+            )
+            var referenceOutput: ShortArray? = null
+
+            chunkPatterns.forEachIndexed { patternIndex, chunkPattern ->
+                val processor = configuredLimiter()
+                val output = processChunks(processor, input, chunkPattern)
+                val reading = measureTruePeak(output)
+
+                assertEquals(
+                    "Broadband seed $seed changed the stream frame count for chunk pattern $patternIndex",
+                    input.size,
+                    output.size
+                )
+                assertTrue(
+                    "Broadband seed $seed did not exercise meaningful gain reduction: " +
+                        processor.maximumGainReductionDb,
+                    processor.maximumGainReductionDb > 1f
+                )
+                assertTrue(
+                    "Broadband seed $seed sample peak exceeded the limiter ceiling: " + reading.samplePeak,
+                    reading.samplePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+                )
+                assertTrue(
+                    "Broadband seed $seed true peak exceeded the limiter ceiling: " + reading.truePeak,
+                    reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+                )
+
+                referenceOutput?.let { reference ->
+                    assertArrayEquals(
+                        "Broadband seed $seed output changed with chunk pattern $patternIndex",
+                        reference,
+                        output
+                    )
+                } ?: run {
+                    referenceOutput = output
+                }
+            }
+        }
+    }
+
+    @Test
     fun releaseRecoversSmoothlyAfterLoudProgrammeWithoutAbruptGainJump() {
         val sampleRateHz = 48_000
         val loudFrames = sampleRateHz / 100 // 10 ms attack fixture.
