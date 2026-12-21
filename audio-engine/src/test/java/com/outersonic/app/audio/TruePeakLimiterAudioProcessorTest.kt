@@ -145,6 +145,59 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun belowGuardedCeilingProgrammeRemainsBitExactAcrossChunksAndEndOfStream() {
+        val frameCount = 8_192
+        val sampleRateHz = 48_000
+        val input = ShortArray(frameCount * 2)
+
+        repeat(frameCount) { frame ->
+            val timeSeconds = frame.toDouble() / sampleRateHz
+            val left =
+                0.47 * sin(2.0 * PI * 997.0 * timeSeconds + 0.37) +
+                    0.18 * sin(2.0 * PI * 4_331.0 * timeSeconds + 1.10)
+            val right =
+                0.44 * sin(2.0 * PI * 7_777.0 * timeSeconds + 0.83) +
+                    0.18 * sin(2.0 * PI * 1_331.0 * timeSeconds + 2.00)
+            input[frame * 2] = toPcm16(left)
+            input[frame * 2 + 1] = toPcm16(right)
+        }
+
+        val guardedCeiling =
+            TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING * 0.99f
+        val inputEstimate = measureSixteenTimesWindowedSincPeak(input)
+        assertTrue(
+            "The long stereo fixture must remain below the internal guarded ceiling: " +
+                "estimate=$inputEstimate guardedCeiling=$guardedCeiling",
+            inputEstimate < guardedCeiling
+        )
+
+        val wholeProcessor = configuredLimiter()
+        val wholeOutput = processChunks(
+            wholeProcessor,
+            input,
+            intArrayOf(frameCount)
+        )
+        val fragmentedProcessor = configuredLimiter()
+        val fragmentedOutput = processChunks(
+            fragmentedProcessor,
+            input,
+            intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+        )
+
+        assertEquals("Whole-buffer output must preserve every stereo sample", input.size, wholeOutput.size)
+        assertEquals("Fragmented output must preserve every stereo sample", input.size, fragmentedOutput.size)
+        assertArrayEquals("Below-ceiling whole-buffer audio must remain bit-exact", input, wholeOutput)
+        assertArrayEquals("Below-ceiling fragmented audio must remain bit-exact", input, fragmentedOutput)
+        assertArrayEquals("Below-ceiling PCM must not depend on input chunk layout", wholeOutput, fragmentedOutput)
+        assertEquals("Whole-buffer programme must not trigger gain reduction", 0f, wholeProcessor.maximumGainReductionDb, 0f)
+        assertEquals("Fragmented programme must not trigger gain reduction", 0f, fragmentedProcessor.maximumGainReductionDb, 0f)
+        assertEquals("Whole-buffer EOS must account for every emitted frame", frameCount.toLong(), wholeProcessor.processedFrameCount)
+        assertEquals("Fragmented EOS must account for every emitted frame", frameCount.toLong(), fragmentedProcessor.processedFrameCount)
+        assertTrue("Whole-buffer processing must finish after EOS", wholeProcessor.isEnded)
+        assertTrue("Fragmented processing must finish after EOS", fragmentedProcessor.isEnded)
+    }
+
+    @Test
     fun endOfStreamDrainsShortAndPartialLookAheadStreamsWithoutLosingFrames() {
         intArrayOf(1, 2, 7, 8, 9, 32).forEach { frameCount ->
             val input = ShortArray(frameCount * 2) { index ->
