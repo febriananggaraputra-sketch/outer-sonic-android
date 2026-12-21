@@ -124,3 +124,15 @@ The archived test report artifact was downloaded and independently parsed. Resul
 CI completed Android checks, Debug APK assembly, unsigned Release APK assembly, benchmark APK assembly, API 35 emulator instrumentation, and report upload. Benchmark APK assembly is not a physical-device timing result.
 
 This run validates the documentation-only follow-up. No production DSP, default limiter guard, or Internal Player playback path changed. No physical CPU/allocation/latency/underrun/thermal measurements or level-matched listening results are available.
+
+## CI #410 — long below-ceiling stream transparency
+
+CI #410 completed successfully on commit `813c5b6207cf3108ccca2ee62218fff7bfa490f7`: [run #410](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50770598283).
+
+The test-report ZIP was downloaded and independently parsed. Results: **139 Audio Engine JVM + 115 App JVM + 44 API 35 emulator = 298 passed, 0 failures, 0 errors, 0 skipped**. All **17** `TruePeakLimiterAudioProcessorTest` cases passed, including `belowGuardedCeilingProgrammeRemainsBitExactAcrossChunksAndEndOfStream`.
+
+The new 8,192-frame, 48 kHz stereo fixture is intentionally below the internal guarded ceiling. Its test-only 16x/32-tap windowed-sinc estimate is approximately 0.6913 against a 0.9108 guarded threshold. Both whole-buffer and fragmented processing must preserve the original PCM16 samples bit-for-bit, produce identical output across chunk layouts, report zero gain reduction, account for every output frame, and finish after EOS. This is a deterministic digital regression only; the 16x estimator is a non-standardized research cross-check, not a certified true-peak meter.
+
+CI completed Android checks/lint, Debug APK assembly, unsigned Release APK assembly, benchmark APK assembly, API 35 emulator instrumentation, and report upload. The benchmark APK was assembled but no physical-device benchmark timing was executed. No physical listening, CPU/allocation/latency/underrun/thermal result is available.
+
+The commit changes only `TruePeakLimiterAudioProcessorTest.kt`; the production limiter implementation, default guard, OS ULTRA DSP, and Internal Player playback path remain unchanged.
