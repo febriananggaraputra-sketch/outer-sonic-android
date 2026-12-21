@@ -406,6 +406,42 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun sixteenTimesWindowedSincCrossCheckIncludesBothStreamBoundaries() {
+        val boundaryPattern = doubleArrayOf(
+            1.0, 0.5143, 0.4165, -0.1871, -0.7613, 0.4662, 0.7393, 0.1973,
+            0.0037, 0.4235, -0.5253, 0.1339, 0.2095, -0.3901, -0.0179, -0.5194,
+            -0.0110, 0.5694, 0.3616, -0.0323, 0.3101, -0.4577, -0.7071, 0.1485,
+            -0.4350, -0.2277, 0.4811, -0.9181, 0.1653, -0.8556, 0.5903, -0.4126
+        )
+        val frameCount = 128
+        val startBoundary = ShortArray(frameCount * 2)
+        val endBoundary = ShortArray(frameCount * 2)
+
+        boundaryPattern.forEachIndexed { index, value ->
+            startBoundary[index * 2] = toPcm16(value)
+            val reversedIndex = boundaryPattern.lastIndex - index
+            endBoundary[(frameCount - boundaryPattern.size + index) * 2] =
+                toPcm16(boundaryPattern[reversedIndex])
+        }
+
+        val startSamplePeak = measureTruePeak(startBoundary).samplePeak
+        val endSamplePeak = measureTruePeak(endBoundary).samplePeak
+        val startCrossCheck = measureSixteenTimesWindowedSincPeak(startBoundary)
+        val endCrossCheck = measureSixteenTimesWindowedSincPeak(endBoundary)
+
+        assertTrue(
+            "The 16x cross-check must include the fractional peak immediately after stream start: " +
+                "estimate=$startCrossCheck samplePeak=$startSamplePeak",
+            startCrossCheck > startSamplePeak * 1.02f
+        )
+        assertTrue(
+            "The 16x cross-check must include the fractional peak immediately before stream end: " +
+                "estimate=$endCrossCheck samplePeak=$endSamplePeak",
+            endCrossCheck > endSamplePeak * 1.02f
+        )
+    }
+
+    @Test
     fun streamingFourTimesControlledBroadbandOutputExceedsNominalCeilingInSixteenTimesReference() {
         val frameCount = 8_192
         val amplitude = 23_500
@@ -635,6 +671,9 @@ class TruePeakLimiterAudioProcessorTest {
     /**
      * Test-only 16x/32-tap Blackman-windowed sinc estimate used as a separate
      * post-limiter cross-check. This is not a standardized or certified meter.
+     *
+     * The finite stream is zero-padded outside its frame range, and every
+     * fractional interval is checked, including the intervals at both ends.
      */
     private fun measureSixteenTimesWindowedSincPeak(samples: ShortArray): Float {
         val frameCount = samples.size / 2
@@ -663,14 +702,18 @@ class TruePeakLimiterAudioProcessorTest {
         }
 
         var peak = samples.maxOf { kotlin.math.abs(it.toInt()).toDouble() / 32_768.0 }
-        for (frame in tapCount / 2 - 1 until frameCount - tapCount / 2) {
+        for (frame in -1 until frameCount) {
             for (coefficients in phaseCoefficients) {
                 for (channel in 0 until 2) {
                     var interpolated = 0.0
                     for (tap in 0 until tapCount) {
                         val sampleFrame = frame + firstTapOffset + tap
-                        interpolated += samples[sampleFrame * 2 + channel] / 32_768.0 *
-                            coefficients[tap]
+                        val sample = if (sampleFrame in 0 until frameCount) {
+                            samples[sampleFrame * 2 + channel] / 32_768.0
+                        } else {
+                            0.0
+                        }
+                        interpolated += sample * coefficients[tap]
                     }
                     peak = maxOf(peak, kotlin.math.abs(interpolated))
                 }
@@ -678,6 +721,7 @@ class TruePeakLimiterAudioProcessorTest {
         }
         return peak.toFloat()
     }
+
     private fun measureTruePeak(samples: ShortArray): OversampledTruePeakMeter.Reading {
         val floats = FloatArray(samples.size) { samples[it].toFloat() / 32768f }
         val meter = OversampledTruePeakMeter(channelCount = 2)
