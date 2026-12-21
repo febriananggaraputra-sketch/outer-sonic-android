@@ -136,3 +136,16 @@ The new 8,192-frame, 48 kHz stereo fixture is intentionally below the internal g
 CI completed Android checks/lint, Debug APK assembly, unsigned Release APK assembly, benchmark APK assembly, API 35 emulator instrumentation, and report upload. The benchmark APK was assembled but no physical-device benchmark timing was executed. No physical listening, CPU/allocation/latency/underrun/thermal result is available.
 
 The commit changes only `TruePeakLimiterAudioProcessorTest.kt`; the production limiter implementation, default guard, OS ULTRA DSP, and Internal Player playback path remain unchanged.
+
+
+## CI #414 — multiband transient programme regression
+
+CI #414 completed successfully on commit `4f112c09c99084b32f5814e1a84120a1704dd1fa`: [run #414](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50803703159).
+
+The test-report artifact (ID `17439149226`) was downloaded and its JUnit XML files independently parsed. Results: **140 Audio Engine JVM + 115 App JVM + 44 API 35 emulator = 299 passed, 0 failures, 0 errors, 0 skipped**. All **18** `TruePeakLimiterAudioProcessorTest` cases passed, including `programmeLikeMultibandTransientProgrammeIsChunkInvariant`.
+
+The new deterministic programme-like fixture combines multiple frequency regions, time-varying level/envelope behavior, and transient bursts. It verifies output consistency between whole-buffer and fragmented-buffer processing. This is a synthetic digital regression; it does not establish universal true-peak compliance, audible quality, or physical-device performance. The 16x/32-tap estimator remains a non-standardized, non-certified research cross-check.
+
+CI completed Android checks/lint, Debug APK assembly, unsigned Release APK assembly, benchmark APK assembly, API 35 emulator instrumentation, and report upload. The benchmark APK was assembled only; no physical-device benchmark timing was executed. No physical listening, CPU/allocation/latency/underrun/thermal result is available.
+
+Commit `4f112c0` changes the test fixture only (including the missing `exp` import and hoisting the burst-center array out of the frame loop). The production limiter algorithm/default guard, OS ULTRA DSP, and Internal Player playback path remain unchanged. The limiter remains experimental and disconnected from Internal Player.
