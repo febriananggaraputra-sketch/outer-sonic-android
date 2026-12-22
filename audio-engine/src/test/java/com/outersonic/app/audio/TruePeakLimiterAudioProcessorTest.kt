@@ -1,0 +1,1125 @@
+package com.outersonic.app.audio
+
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@UnstableApi
+class TruePeakLimiterAudioProcessorTest {
+
+    private data class Tone(
+        val frequencyHz: Double,
+        val amplitude: Double,
+        val phaseRadians: Double
+    )
+
+    private data class Fixture(
+        val name: String,
+        val mid: List<Tone>,
+        val side: List<Tone>
+    )
+
+    @Test
+    fun streamingOutputControlsCompositeOsUltraTruePeakAcrossFiveFixtures() {
+        compositeFixtures().forEach { fixture ->
+            val osUltraPcm = renderOsUltra(fixture)
+            val resultProcessor = configuredLimiter()
+            val limited = processChunks(
+                resultProcessor,
+                osUltraPcm,
+                intArrayOf(1, 13, 2, 127, 31, 509)
+            )
+            val reading = measureTruePeak(limited)
+
+            assertEquals("${fixture.name}: streaming output must preserve frame count",
+                osUltraPcm.size, limited.size)
+            assertTrue(
+                "${fixture.name}: the streaming limiter did not apply gain reduction",
+                resultProcessor.maximumGainReductionDb > 0f
+            )
+            assertTrue(
+                "${fixture.name}: output sample peak exceeded the test ceiling: ${reading.samplePeak}",
+                reading.samplePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+            )
+            assertTrue(
+                "${fixture.name}: output true peak exceeded the streaming ceiling: ${reading.truePeak}",
+                reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+            )
+        }
+    }
+
+    @Test
+    fun outputIsBitIdenticalAcrossWholeAndFragmentedInputBuffers() {
+        val source = ShortArray(4_097 * 2) { index ->
+            val frame = index / 2
+            val phase = if (index % 2 == 0) 0.17 else 1.11
+            (29_000.0 * sin(2.0 * PI * 0.231 * frame + phase))
+                .roundToInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+
+        val whole = processChunks(
+            configuredLimiter(),
+            source,
+            intArrayOf(source.size / 2)
+        )
+        val fragmented = processChunks(
+            configuredLimiter(),
+            source,
+            intArrayOf(1, 13, 2, 127, 31, 3, 509, 5, 64)
+        )
+
+        assertArrayEquals(whole, fragmented)
+    }
+
+    @Test
+    fun aPeakInOneChannelAppliesTheSameGainEnvelopeToBothStereoChannels() {
+        val frameCount = 4_096
+        val sampleRateHz = 48_000
+        val input = ShortArray(frameCount * 2)
+
+        repeat(frameCount) { frame ->
+            val timeSeconds = frame.toDouble() / sampleRateHz
+            input[frame * 2] = toPcm16(
+                0.99 * sin(2.0 * PI * 19_700.0 * timeSeconds + PI / 4.0)
+            )
+            input[frame * 2 + 1] = toPcm16(
+                0.62 * sin(2.0 * PI * 997.0 * timeSeconds + 0.31)
+            )
+        }
+
+        val processor = configuredLimiter()
+        val output = processChunks(
+            processor,
+            input,
+            intArrayOf(23, 1, 127, 5, 64)
+        )
+
+        assertEquals("Linked-gain fixture must preserve every stereo frame", input.size, output.size)
+        assertTrue(
+            "The near-full-scale left channel must trigger meaningful linked gain reduction",
+            processor.maximumGainReductionDb > 0.5f
+        )
+
+        var comparedFrames = 0
+        repeat(frameCount) { frame ->
+            val inputLeft = input[frame * 2].toInt()
+            val inputRight = input[frame * 2 + 1].toInt()
+            if (
+                kotlin.math.abs(inputLeft) >= 16_384 &&
+                kotlin.math.abs(inputRight) >= 16_384
+            ) {
+                val outputLeft = output[frame * 2].toDouble()
+                val outputRight = output[frame * 2 + 1].toDouble()
+                val leftGain = outputLeft / inputLeft
+                val rightGain = outputRight / inputRight
+
+                assertEquals(
+                    "A left-channel peak must not create a different right-channel gain at frame $frame",
+                    leftGain,
+                    rightGain,
+                    0.00012
+                )
+                comparedFrames++
+            }
+        }
+
+        assertTrue(
+            "The fixture must compare enough non-zero samples from both channels: $comparedFrames",
+            comparedFrames > frameCount / 32
+        )
+    }
+
+    @Test
+    fun belowGuardedCeilingProgrammeRemainsBitExactAcrossChunksAndEndOfStream() {
+        val frameCount = 8_192
+        val sampleRateHz = 48_000
+        val input = ShortArray(frameCount * 2)
+
+        repeat(frameCount) { frame ->
+            val timeSeconds = frame.toDouble() / sampleRateHz
+            val left =
+                0.47 * sin(2.0 * PI * 997.0 * timeSeconds + 0.37) +
+                    0.18 * sin(2.0 * PI * 4_331.0 * timeSeconds + 1.10)
+            val right =
+                0.44 * sin(2.0 * PI * 7_777.0 * timeSeconds + 0.83) +
+                    0.18 * sin(2.0 * PI * 1_331.0 * timeSeconds + 2.00)
+            input[frame * 2] = toPcm16(left)
+            input[frame * 2 + 1] = toPcm16(right)
+        }
+
+        val guardedCeiling =
+            TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING * 0.99f
+        val inputEstimate = measureSixteenTimesWindowedSincPeak(input)
+        assertTrue(
+            "The long stereo fixture must remain below the internal guarded ceiling: " +
+                "estimate=$inputEstimate guardedCeiling=$guardedCeiling",
+            inputEstimate < guardedCeiling
+        )
+
+        val wholeProcessor = configuredLimiter()
+        val wholeOutput = processChunks(
+            wholeProcessor,
+            input,
+            intArrayOf(frameCount)
+        )
+        val fragmentedProcessor = configuredLimiter()
+        val fragmentedOutput = processChunks(
+            fragmentedProcessor,
+            input,
+            intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+        )
+
+        assertEquals("Whole-buffer output must preserve every stereo sample", input.size, wholeOutput.size)
+        assertEquals("Fragmented output must preserve every stereo sample", input.size, fragmentedOutput.size)
+        assertArrayEquals("Below-ceiling whole-buffer audio must remain bit-exact", input, wholeOutput)
+        assertArrayEquals("Below-ceiling fragmented audio must remain bit-exact", input, fragmentedOutput)
+        assertArrayEquals("Below-ceiling PCM must not depend on input chunk layout", wholeOutput, fragmentedOutput)
+        assertEquals("Whole-buffer programme must not trigger gain reduction", 0f, wholeProcessor.maximumGainReductionDb, 0f)
+        assertEquals("Fragmented programme must not trigger gain reduction", 0f, fragmentedProcessor.maximumGainReductionDb, 0f)
+        assertEquals("Whole-buffer EOS must account for every emitted frame", frameCount.toLong(), wholeProcessor.processedFrameCount)
+        assertEquals("Fragmented EOS must account for every emitted frame", frameCount.toLong(), fragmentedProcessor.processedFrameCount)
+        assertTrue("Whole-buffer processing must finish after EOS", wholeProcessor.isEnded)
+        assertTrue("Fragmented processing must finish after EOS", fragmentedProcessor.isEnded)
+    }
+
+    @Test
+    fun endOfStreamDrainsShortAndPartialLookAheadStreamsWithoutLosingFrames() {
+        intArrayOf(1, 2, 7, 8, 9, 32).forEach { frameCount ->
+            val input = ShortArray(frameCount * 2) { index ->
+                (index * 173 - 900).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+            val processor = configuredLimiter()
+            val output = processChunks(processor, input, intArrayOf(1, 2, 3))
+
+            assertEquals("Frame count changed for $frameCount input frames",
+                input.size, output.size)
+            assertArrayEquals("Quiet stream must remain bit-exact for $frameCount frames",
+                input, output)
+            assertTrue("End of stream must drain all queued look-ahead frames", processor.isEnded)
+        }
+    }
+
+    @Test
+    fun endOfStreamPreservesOutputAlreadyQueuedButNotYetRead() {
+        val input = ShortArray(64 * 2) { index ->
+            val frame = index / 2
+            (30_000.0 * sin(
+                2.0 * PI * 0.237 * frame +
+                    if (index % 2 == 0) 0.21 else 0.93
+            )).roundToInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+
+        val reference = processChunks(
+            configuredLimiter(),
+            input,
+            intArrayOf(64)
+        )
+
+        val processor = configuredLimiter()
+        // Deliberately do not call getOutput() between queueInput() and EOS.
+        processor.queueInput(directBuffer(input))
+        processor.queueEndOfStream()
+        val actual = readShorts(processor.getOutput()).toShortArray()
+
+        assertArrayEquals("EOS must preserve pre-existing output plus the delayed tail", reference, actual)
+        assertTrue(processor.isEnded)
+    }
+
+    @Test
+    fun disablingLimiterDrainsPendingOriginalFramesBeforeBitExactPassthrough() {
+        val processor = configuredLimiter()
+        val original = shortArrayOf(
+            1_000, -1_000, 2_000, -2_000, 3_000, -3_000, 4_000, -4_000
+        )
+        processor.queueInput(directBuffer(original.copyOfRange(0, 8)))
+        val initialOutput = processor.getOutput()
+        assertFalse(initialOutput.hasRemaining())
+
+        processor.setEnabled(false)
+        val following = shortArrayOf(5_000, -5_000, 6_000, -6_000)
+        processor.queueInput(directBuffer(following))
+        val drained = readShorts(processor.getOutput())
+
+        assertArrayEquals(original + following, drained.toShortArray())
+        processor.queueEndOfStream()
+        assertTrue(processor.isEnded)
+    }
+
+    @Test
+    fun unsupportedFormatsAreNotAdvertisedForProcessing() {
+        val unsupported = listOf(
+            AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT),
+            AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT),
+            AudioProcessor.AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT),
+            AudioProcessor.AudioFormat(48_000, 6, C.ENCODING_PCM_16BIT)
+        )
+
+        unsupported.forEach { format ->
+            val processor = TruePeakLimiterAudioProcessor()
+            assertEquals(AudioProcessor.AudioFormat.NOT_SET, processor.configure(format))
+            assertFalse(processor.supportsCurrentPcmFormat)
+        }
+    }
+
+    @Test
+    fun isolatedTransientsAcrossBufferAndStreamBoundariesStayBelowTruePeakCeiling() {
+        val totalFrames = 2_048
+        val transientFrames = intArrayOf(0, 1, 7, 8, 9, 127, 1_024, 2_038, 2_047)
+        val input = ShortArray(totalFrames * 2)
+
+        transientFrames.forEachIndexed { index, frame ->
+            val amplitude = if (index % 2 == 0) 32_700 else 32_500
+            input[frame * 2] = (if (index % 2 == 0) amplitude else -amplitude).toShort()
+            input[frame * 2 + 1] = (if (index % 3 == 0) -amplitude else amplitude).toShort()
+        }
+
+        val chunkPatterns = listOf(
+            intArrayOf(1),
+            intArrayOf(3),
+            intArrayOf(8),
+            intArrayOf(17),
+            intArrayOf(64)
+        )
+        var referenceOutput: ShortArray? = null
+
+        chunkPatterns.forEach { pattern ->
+            val processor = configuredLimiter()
+            val output = processChunks(processor, input, pattern)
+            val reading = measureTruePeak(output)
+
+            assertEquals("Transient fixture frame count changed", input.size, output.size)
+            assertTrue(
+                "Transient fixture must trigger actual gain reduction",
+                processor.maximumGainReductionDb > 0f
+            )
+            assertTrue(
+                "Transient fixture sample peak exceeded the limiter ceiling: ${reading.samplePeak}",
+                reading.samplePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+            )
+            assertTrue(
+                "Transient fixture true peak exceeded the limiter ceiling: ${reading.truePeak}",
+                reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+            )
+
+            referenceOutput?.let { reference ->
+                assertArrayEquals("Transient output changed with chunk size", reference, output)
+            } ?: run {
+                referenceOutput = output
+            }
+        }
+    }
+
+    @Test
+    fun nearNyquistStereoMultitoneAtStreamTailStaysBelowTruePeakCeiling() {
+        val frameCount = 8_192
+        val sampleRateHz = 48_000
+        val baseFrequencyHz = 22_184.935150620466
+        val signalScale = 0.8472980774538462
+        val input = ShortArray(frameCount * 2)
+
+        repeat(frameCount) { frame ->
+            val timeSeconds = frame.toDouble() / sampleRateHz
+            val left = signalScale * (
+                0.65 * sin(
+                    2.0 * PI * baseFrequencyHz * timeSeconds + 6.198906168726214
+                ) +
+                    0.55 * sin(
+                        2.0 * PI * (baseFrequencyHz + 200.0) * timeSeconds +
+                            4.3730414295070394
+                    )
+                )
+            val right = signalScale * (
+                0.60 * sin(
+                    2.0 * PI * baseFrequencyHz * timeSeconds + 5.963703640924377
+                ) +
+                    0.58 * sin(
+                        2.0 * PI * (baseFrequencyHz - 200.0) * timeSeconds +
+                            0.033195735871435254
+                    )
+                )
+            input[frame * 2] = toPcm16(left)
+            input[frame * 2 + 1] = toPcm16(right)
+        }
+
+        val processor = configuredLimiter()
+        val output = processChunks(
+            processor,
+            input,
+            intArrayOf(17, 5, 97, 3, 257, 1, 64)
+        )
+        val reading = measureTruePeak(output)
+
+        assertEquals("Near-Nyquist tail fixture must preserve frame count", input.size, output.size)
+        assertTrue(
+            "Near-Nyquist tail fixture must trigger gain reduction",
+            processor.maximumGainReductionDb > 0f
+        )
+        assertTrue(
+            "Near-Nyquist tail sample peak exceeded the limiter ceiling: ${reading.samplePeak}",
+            reading.samplePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+        )
+        assertTrue(
+            "Near-Nyquist tail true peak exceeded the limiter ceiling: ${reading.truePeak}",
+            reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+        )
+    }
+
+    @Test
+    fun nearNyquistMultitonePhaseSweepStaysBelowCeilingAcrossChunkPatterns() {
+        val sampleRateHz = 48_000
+        val frameCount = 8_192
+        val phaseSeeds = intArrayOf(0, 1, 5, 9, 13, 17, 23, 31, 39, 47)
+        val amplitudes = doubleArrayOf(0.38, 0.33, 0.24, 0.16)
+
+        phaseSeeds.forEach { seed ->
+            val baseFrequencyHz = 16_600.0 + (seed * 137 % 7_000)
+            val frequencies = doubleArrayOf(
+                baseFrequencyHz,
+                minOf(23_900.0, baseFrequencyHz + 80 + (seed * 37 % 260)),
+                maxOf(15_000.0, baseFrequencyHz - 100 - (seed * 29 % 180)),
+                minOf(23_800.0, baseFrequencyHz + 300 + (seed * 11 % 220))
+            )
+            val phases = DoubleArray(frequencies.size) { toneIndex ->
+                (seed * 0.719 + toneIndex * 1.337) % (2.0 * PI)
+            }
+            val input = ShortArray(frameCount * 2)
+
+            repeat(frameCount) { frame ->
+                val timeSeconds = frame.toDouble() / sampleRateHz
+                val left = frequencies.indices.sumOf { toneIndex ->
+                    amplitudes[toneIndex] * sin(
+                        2.0 * PI * frequencies[toneIndex] * timeSeconds + phases[toneIndex]
+                    )
+                }
+                val right = frequencies.indices.sumOf { toneIndex ->
+                    amplitudes[toneIndex] * sin(
+                        2.0 * PI * frequencies[toneIndex] * timeSeconds +
+                            phases[toneIndex] + 0.17 * (toneIndex + 1)
+                    )
+                }
+                input[frame * 2] = toPcm16(left)
+                input[frame * 2 + 1] = toPcm16(right)
+            }
+
+            val chunkPatterns = listOf(
+                intArrayOf(frameCount),
+                intArrayOf(17, 5, 97, 3, 257, 1, 64),
+                intArrayOf(127, 31, 8, 3, 64, 5, 1)
+            )
+            var referenceOutput: ShortArray? = null
+
+            chunkPatterns.forEachIndexed { patternIndex, chunkPattern ->
+                val processor = configuredLimiter()
+                val output = processChunks(processor, input, chunkPattern)
+                val reading = measureTruePeak(output)
+
+                assertEquals(
+                    "Phase seed $seed changed the stream frame count for chunk pattern $patternIndex",
+                    input.size,
+                    output.size
+                )
+                assertTrue(
+                    "Phase seed $seed did not exercise limiter gain reduction for chunk pattern $patternIndex",
+                    processor.maximumGainReductionDb > 0f
+                )
+                assertTrue(
+                    "Phase seed $seed sample peak exceeded the limiter ceiling for chunk pattern $patternIndex: ${reading.samplePeak}",
+                    reading.samplePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+                )
+                assertTrue(
+                    "Phase seed $seed true peak exceeded the limiter ceiling for chunk pattern $patternIndex: ${reading.truePeak}",
+                    reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+                )
+
+                referenceOutput?.let { reference ->
+                    assertArrayEquals(
+                        "Phase seed $seed output changed with chunk pattern $patternIndex",
+                        reference,
+                        output
+                    )
+                } ?: run {
+                    referenceOutput = output
+                }
+            }
+        }
+    }
+
+    @Test
+    fun broadbandStereoNoiseStressRemainsBoundedAcrossChunkPatterns() {
+        val frameCount = 8_192
+        val amplitude = 23_500
+        val seeds = intArrayOf(1, 17, 20_261_221)
+
+        seeds.forEach { seed ->
+            // java.util.Random has a stable specified sequence for deterministic CI fixtures.
+            val random = java.util.Random(seed.toLong())
+            val input = ShortArray(frameCount * 2) {
+                (random.nextInt(amplitude * 2 + 1) - amplitude).toShort()
+            }
+            val chunkPatterns = listOf(
+                intArrayOf(frameCount),
+                intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+            )
+            var referenceOutput: ShortArray? = null
+
+            chunkPatterns.forEachIndexed { patternIndex, chunkPattern ->
+                val processor = configuredLimiter()
+                val output = processChunks(processor, input, chunkPattern)
+                val reading = measureTruePeak(output)
+
+                assertEquals(
+                    "Broadband seed $seed changed the stream frame count for chunk pattern $patternIndex",
+                    input.size,
+                    output.size
+                )
+                assertTrue(
+                    "Broadband seed $seed did not exercise meaningful gain reduction: " +
+                        processor.maximumGainReductionDb,
+                    processor.maximumGainReductionDb > 1f
+                )
+                assertTrue(
+                    "Broadband seed $seed sample peak exceeded the limiter ceiling: " + reading.samplePeak,
+                    reading.samplePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+                )
+                assertTrue(
+                    "Broadband seed $seed true peak exceeded the limiter ceiling: " + reading.truePeak,
+                    reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+                )
+
+                referenceOutput?.let { reference ->
+                    assertArrayEquals(
+                        "Broadband seed $seed output changed with chunk pattern $patternIndex",
+                        reference,
+                        output
+                    )
+                } ?: run {
+                    referenceOutput = output
+                }
+            }
+        }
+    }
+
+    @Test
+    fun sixteenTimesWindowedSincCrossCheckIncludesBothStreamBoundaries() {
+        val boundaryPattern = doubleArrayOf(
+            1.0, 0.5143, 0.4165, -0.1871, -0.7613, 0.4662, 0.7393, 0.1973,
+            0.0037, 0.4235, -0.5253, 0.1339, 0.2095, -0.3901, -0.0179, -0.5194,
+            -0.0110, 0.5694, 0.3616, -0.0323, 0.3101, -0.4577, -0.7071, 0.1485,
+            -0.4350, -0.2277, 0.4811, -0.9181, 0.1653, -0.8556, 0.5903, -0.4126
+        )
+        val frameCount = 128
+        val startBoundary = ShortArray(frameCount * 2)
+        val endBoundary = ShortArray(frameCount * 2)
+
+        boundaryPattern.forEachIndexed { index, value ->
+            startBoundary[index * 2] = toPcm16(value)
+            val reversedIndex = boundaryPattern.lastIndex - index
+            endBoundary[(frameCount - boundaryPattern.size + index) * 2] =
+                toPcm16(boundaryPattern[reversedIndex])
+        }
+
+        val startSamplePeak = measureTruePeak(startBoundary).samplePeak
+        val endSamplePeak = measureTruePeak(endBoundary).samplePeak
+        val startCrossCheck = measureSixteenTimesWindowedSincPeak(startBoundary)
+        val endCrossCheck = measureSixteenTimesWindowedSincPeak(endBoundary)
+
+        assertTrue(
+            "The 16x cross-check must include the fractional peak immediately after stream start: " +
+                "estimate=$startCrossCheck samplePeak=$startSamplePeak",
+            startCrossCheck > startSamplePeak * 1.02f
+        )
+        assertTrue(
+            "The 16x cross-check must include the fractional peak immediately before stream end: " +
+                "estimate=$endCrossCheck samplePeak=$endSamplePeak",
+            endCrossCheck > endSamplePeak * 1.02f
+        )
+    }
+
+    @Test
+    fun testOnlyGuardSweepFindsFirstCandidateWithinSixteenTimesEstimateCeiling() {
+        val frameCount = 8_192
+        val amplitude = 23_500
+        val seeds = intArrayOf(1, 17, 20_261_221)
+        // Relative to the nominal 0.92 ceiling. The current effective production guard is 0.99.
+        // Candidate factors are test-only characterization, not proposed release settings.
+        val guardFactors = floatArrayOf(
+            0.99f, 0.975f, 0.965f, 0.95f, 0.93f, 0.92f,
+            0.91f, 0.90875f, 0.9075f, 0.905f, 0.90f, 0.895f, 0.89f, 0.88f
+        )
+        val chunkPatterns = listOf(
+            intArrayOf(frameCount),
+            intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+        )
+        val nominalCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        val ceilingTolerance = 0.0015f
+        val worstPeakByGuard = FloatArray(guardFactors.size)
+
+        seeds.forEach { seed ->
+            val random = java.util.Random(seed.toLong())
+            val input = ShortArray(frameCount * 2) {
+                (random.nextInt(amplitude * 2 + 1) - amplitude).toShort()
+            }
+            var previousPeak = Float.POSITIVE_INFINITY
+            var firstPassingFactor: Float? = null
+            var firstPassingPeak = Float.NaN
+
+            guardFactors.forEachIndexed { guardIndex, guardFactor ->
+                // The processor applies its fixed 0.99 internal factor. Lower the
+                // constructor ceiling so the effective target equals nominal*guardFactor.
+                val configuredCeiling = nominalCeiling * guardFactor / 0.99f
+                val wholeProcessor = configuredLimiter(configuredCeiling)
+                val fragmentedProcessor = configuredLimiter(configuredCeiling)
+                val wholeOutput = processChunks(wholeProcessor, input, chunkPatterns[0])
+                val fragmentedOutput = processChunks(fragmentedProcessor, input, chunkPatterns[1])
+                assertArrayEquals(
+                    "Seed $seed output changed with chunk layout at guard factor $guardFactor",
+                    wholeOutput,
+                    fragmentedOutput
+                )
+                assertEquals(
+                    "Seed $seed frame count changed at guard factor $guardFactor",
+                    input.size,
+                    wholeOutput.size
+                )
+                assertTrue(
+                    "Seed $seed whole-buffer processing did not exercise gain reduction at $guardFactor",
+                    wholeProcessor.maximumGainReductionDb > 1f
+                )
+                assertTrue(
+                    "Seed $seed fragmented processing did not exercise gain reduction at $guardFactor",
+                    fragmentedProcessor.maximumGainReductionDb > 1f
+                )
+
+                val wholeEstimate = measureSixteenTimesWindowedSincPeak(wholeOutput)
+                val fragmentedEstimate = measureSixteenTimesWindowedSincPeak(fragmentedOutput)
+                val independentEstimate = maxOf(wholeEstimate, fragmentedEstimate)
+
+                assertTrue(
+                    "A more conservative 4x target should not raise the 16x estimate: " +
+                        "seed=$seed guard=$guardFactor estimate=$independentEstimate previous=$previousPeak",
+                    independentEstimate <= previousPeak + 0.002f
+                )
+
+                previousPeak = independentEstimate
+                worstPeakByGuard[guardIndex] =
+                    maxOf(worstPeakByGuard[guardIndex], independentEstimate)
+
+                if (firstPassingFactor == null &&
+                    independentEstimate <= nominalCeiling + ceilingTolerance
+                ) {
+                    firstPassingFactor = guardFactor
+                    firstPassingPeak = independentEstimate
+                }
+
+                System.out.println(
+                    "OS_ULTRA_GUARD_SWEEP seed=$seed factor=$guardFactor " +
+                        "target=${nominalCeiling * guardFactor} " +
+                        "whole16x=$wholeEstimate fragmented16x=$fragmentedEstimate " +
+                        "worst16x=$independentEstimate " +
+                        "gainReductionDb=${maxOf(wholeProcessor.maximumGainReductionDb, fragmentedProcessor.maximumGainReductionDb)}"
+                )
+            }
+
+            assertTrue(
+                "No tested guard factor reached the nominal 16x estimate ceiling for seed $seed; " +
+                    "strictest=${guardFactors.last()} finalPeak=$previousPeak ceiling=$nominalCeiling",
+                firstPassingFactor != null
+            )
+            System.out.println(
+                "OS_ULTRA_GUARD_SWEEP_FIRST_PASS seed=$seed " +
+                    "factor=$firstPassingFactor peak=$firstPassingPeak"
+            )
+        }
+
+        System.out.println(
+            "OS_ULTRA_GUARD_SWEEP_WORST " +
+                guardFactors.indices.joinToString { index ->
+                    "${guardFactors[index]}:${worstPeakByGuard[index]}"
+                }
+        )
+    }
+
+    @Test
+    fun streamingFourTimesControlledBroadbandOutputExceedsNominalCeilingInSixteenTimesReference() {
+        val frameCount = 8_192
+        val amplitude = 23_500
+        val seeds = intArrayOf(1, 17, 20_261_221)
+        val chunkPatterns = listOf(
+            intArrayOf(frameCount),
+            intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+        )
+        val ceiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+
+        seeds.forEach { seed ->
+            val random = java.util.Random(seed.toLong())
+            val input = ShortArray(frameCount * 2) {
+                (random.nextInt(amplitude * 2 + 1) - amplitude).toShort()
+            }
+            var wholeBufferReference: ShortArray? = null
+
+            chunkPatterns.forEachIndexed { patternIndex, chunkPattern ->
+                val processor = configuredLimiter()
+                val output = processChunks(processor, input, chunkPattern)
+                val internalFourTimes = measureTruePeak(output)
+                val crossCheckSixteenTimes = measureSixteenTimesWindowedSincPeak(output)
+
+                assertEquals(
+                    "Seed $seed changed frame count for chunk pattern $patternIndex",
+                    input.size,
+                    output.size
+                )
+                assertTrue(
+                    "Seed $seed must exercise limiter gain reduction for chunk pattern $patternIndex",
+                    processor.maximumGainReductionDb > 1f
+                )
+                assertTrue(
+                    "Seed $seed 4x sample peak exceeded the nominal ceiling: ${internalFourTimes.samplePeak}",
+                    internalFourTimes.samplePeak <= ceiling + 0.0015f
+                )
+                assertTrue(
+                    "Seed $seed 4x FIR true peak exceeded its own nominal ceiling: ${internalFourTimes.truePeak}",
+                    internalFourTimes.truePeak <= ceiling + 0.0015f
+                )
+                assertTrue(
+                    "Seed $seed test-only 16x/32-tap windowed-sinc estimate did not expose " +
+                        "the difference from the 4x reading: $crossCheckSixteenTimes",
+                    crossCheckSixteenTimes > ceiling * 1.01f
+                )
+
+                wholeBufferReference?.let { reference ->
+                    assertArrayEquals(
+                        "Seed $seed limited PCM changed with chunk pattern $patternIndex",
+                        reference,
+                        output
+                    )
+                } ?: run {
+                    wholeBufferReference = output
+                }
+            }
+        }
+    }
+    @Test
+    fun releaseRecoversSmoothlyAfterLoudProgrammeWithoutAbruptGainJump() {
+        val sampleRateHz = 48_000
+        val loudFrames = sampleRateHz / 100 // 10 ms attack fixture.
+        val quietFrames = sampleRateHz / 4 // 250 ms release observation.
+        val frameCount = loudFrames + quietFrames
+        val input = ShortArray(frameCount * 2)
+
+        repeat(frameCount) { frame ->
+            val amplitude = if (frame < loudFrames) 0.999 else 0.12
+            val phase = 2.0 * PI * 1_000.0 * frame / sampleRateHz
+            input[frame * 2] = toPcm16(amplitude * sin(phase + 0.2))
+            input[frame * 2 + 1] = toPcm16(amplitude * sin(phase + 0.8))
+        }
+
+        val processor = configuredLimiter()
+        val output = processChunks(
+            processor,
+            input,
+            intArrayOf(137, 1, 43, 509, 11, 2, 1_024)
+        )
+
+        assertEquals("Release fixture must preserve the complete stream", input.size, output.size)
+        assertTrue(
+            "The loud opening must trigger measurable limiting",
+            processor.maximumGainReductionDb > 0.5f
+        )
+
+        fun windowRms(startFrame: Int, windowFrames: Int): Double {
+            var sumSquares = 0.0
+            for (frame in startFrame until startFrame + windowFrames) {
+                val left = output[frame * 2].toDouble() / 32_768.0
+                val right = output[frame * 2 + 1].toDouble() / 32_768.0
+                sumSquares += left * left + right * right
+            }
+            return sqrt(sumSquares / (windowFrames * 2))
+        }
+
+        // Each 960-frame window contains exactly 20 cycles of the 1 kHz tail.
+        val windowFrames = 960
+        val earlyRms = windowRms(loudFrames + 480, windowFrames)
+        val middleRms = windowRms(loudFrames + 4_800, windowFrames)
+        val lateRms = windowRms(loudFrames + 9_600, windowFrames)
+        val unprocessedTailRms = 0.12 / sqrt(2.0)
+
+        assertTrue(
+            "Release should recover gradually after the loud section: early=$earlyRms middle=$middleRms",
+            middleRms > earlyRms * 1.02
+        )
+        assertTrue(
+            "Release should continue recovering without a hard gain jump: middle=$middleRms late=$lateRms",
+            lateRms > middleRms * 1.01
+        )
+        assertTrue(
+            "The 200 ms release window should be close to the original quiet-tail level: late=$lateRms",
+            lateRms > unprocessedTailRms * 0.97
+        )
+        assertTrue(
+            "Release must not overshoot the quiet-tail level: late=$lateRms",
+            lateRms <= unprocessedTailRms * 1.005
+        )
+    }
+
+    @Test
+    fun programmeLikeMultibandTransientProgrammeIsChunkInvariant() {
+        val frameCount = 16_384
+        val seeds = intArrayOf(3, 11, 29)
+        val chunkPatterns = listOf(
+            intArrayOf(frameCount),
+            intArrayOf(1, 7, 31, 3, 127, 8, 257, 5)
+        )
+        val nominalCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        val ceilingTolerance = 0.0015f
+
+        seeds.forEach { seed ->
+            val input = programmeLikeStressFixture(frameCount, seed)
+            val inputReading = measureTruePeak(input)
+            assertTrue(
+                "Programme-like seed $seed must contain near-full-scale content: ${inputReading.samplePeak}",
+                inputReading.samplePeak >= 0.97f
+            )
+
+            var referenceOutput: ShortArray? = null
+            chunkPatterns.forEachIndexed { patternIndex, chunkPattern ->
+                val processor = configuredLimiter()
+                val output = processChunks(processor, input, chunkPattern)
+                val internalFourTimes = measureTruePeak(output)
+                val crossCheckSixteenTimes = measureSixteenTimesWindowedSincPeak(output)
+
+                assertEquals(
+                    "Programme-like seed $seed changed frame count for chunk pattern $patternIndex",
+                    input.size,
+                    output.size
+                )
+                assertEquals(
+                    "Programme-like seed $seed processor frame accounting changed",
+                    frameCount.toLong(),
+                    processor.processedFrameCount
+                )
+                assertTrue(
+                    "Programme-like seed $seed must exercise limiter gain reduction",
+                    processor.maximumGainReductionDb > 0f
+                )
+                assertTrue(
+                    "Programme-like seed $seed 4x sample peak exceeded the nominal ceiling: " +
+                        internalFourTimes.samplePeak,
+                    internalFourTimes.samplePeak <= nominalCeiling + ceilingTolerance
+                )
+                assertTrue(
+                    "Programme-like seed $seed 16x cross-check must remain finite and positive",
+                    crossCheckSixteenTimes.isFinite() && crossCheckSixteenTimes > 0f
+                )
+                assertTrue(
+                    "Programme-like seed $seed 16x estimate must include at least the sample peak",
+                    crossCheckSixteenTimes + 0.0001f >= internalFourTimes.samplePeak
+                )
+
+                System.out.println(
+                    "OS_ULTRA_PROGRAMME_STRESS seed=$seed chunks=$patternIndex " +
+                        "input4x=${inputReading.truePeak} output4x=${internalFourTimes.truePeak} " +
+                        "output16xTestOnly=$crossCheckSixteenTimes " +
+                        "estimateGap=${crossCheckSixteenTimes - internalFourTimes.truePeak} " +
+                        "gainReductionDb=${processor.maximumGainReductionDb}"
+                )
+
+                referenceOutput?.let { reference ->
+                    assertArrayEquals(
+                        "Programme-like seed $seed output changed with chunk pattern $patternIndex",
+                        reference,
+                        output
+                    )
+                } ?: run {
+                    referenceOutput = output
+                }
+            }
+        }
+    }
+
+    @Test
+    fun flushResetsDetectorGainAndBufferedFramesForTheNextStream() {
+        val source = ShortArray(257 * 2) { index ->
+            val frame = index / 2
+            (30_000.0 * sin(2.0 * PI * 0.243 * frame + if (index % 2 == 0) 0.2 else 0.8))
+                .roundToInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+
+        val processor = configuredLimiter()
+        processChunks(processor, source, intArrayOf(3, 17, 1))
+        processor.flush()
+        assertEquals(0f, processor.maximumGainReductionDb, 0f)
+        assertEquals(0L, processor.processedFrameCount)
+
+        val afterFlush = processChunks(processor, source, intArrayOf(1, 7, 19))
+        val fresh = processChunks(configuredLimiter(), source, intArrayOf(257))
+        assertArrayEquals(fresh, afterFlush)
+    }
+
+    /**
+     * Deterministic programme-like stress material: multi-band content, slow
+     * level modulation, asymmetric stereo phases/frequencies and short HF bursts.
+     * This is synthetic test material, not a music sample or a perceptual reference.
+     */
+    private fun programmeLikeStressFixture(frameCount: Int, seed: Int): ShortArray {
+        val sampleRateHz = 48_000.0
+        val unscaled = DoubleArray(frameCount * 2)
+        var maximumSample = 0.0
+        val seedPhase = seed * 0.137
+        val burstCenters = intArrayOf(2_048, 6_144, 10_240, 14_336)
+
+        repeat(frameCount) { frame ->
+            val timeSeconds = frame / sampleRateHz
+            val envelope = 0.76 +
+                0.13 * sin(2.0 * PI * 1.7 * timeSeconds + seedPhase) +
+                0.04 * sin(2.0 * PI * 0.37 * timeSeconds + seedPhase * 0.5)
+
+            val leftBed = envelope * (
+                0.10 * sin(2.0 * PI * 73.0 * timeSeconds + seedPhase) +
+                    0.12 * sin(2.0 * PI * 261.0 * timeSeconds + 0.31 + seedPhase) +
+                    0.11 * sin(2.0 * PI * 997.0 * timeSeconds + 1.13) +
+                    0.10 * sin(2.0 * PI * 3_700.0 * timeSeconds + 0.77 + seedPhase) +
+                    0.13 * sin(2.0 * PI * 8_100.0 * timeSeconds + 2.07) +
+                    0.14 * sin(2.0 * PI * 15_600.0 * timeSeconds + 1.71 + seedPhase) +
+                    0.12 * sin(2.0 * PI * (20_300.0 + seed * 7.0) * timeSeconds + 0.49)
+                )
+            val rightBed = (envelope * 0.97) * (
+                0.11 * sin(2.0 * PI * 79.0 * timeSeconds + 0.43 + seedPhase) +
+                    0.10 * sin(2.0 * PI * 277.0 * timeSeconds + 1.29) +
+                    0.13 * sin(2.0 * PI * 1_103.0 * timeSeconds + 0.62 + seedPhase) +
+                    0.09 * sin(2.0 * PI * 3_900.0 * timeSeconds + 2.11) +
+                    0.12 * sin(2.0 * PI * 8_500.0 * timeSeconds + 0.27 + seedPhase) +
+                    0.13 * sin(2.0 * PI * 15_200.0 * timeSeconds + 2.41) +
+                    0.13 * sin(2.0 * PI * (20_700.0 - seed * 5.0) * timeSeconds + 1.03)
+                )
+
+            var transientLeft = 0.0
+            var transientRight = 0.0
+            burstCenters.forEachIndexed { burstIndex, center ->
+                val distance = (frame - center).toDouble() / 11.0
+                val burstEnvelope = exp(-0.5 * distance * distance)
+                transientLeft += 0.27 * burstEnvelope * sin(
+                    2.0 * PI * (21_100.0 + burstIndex * 173.0) * timeSeconds + seedPhase
+                )
+                transientRight += 0.25 * burstEnvelope * sin(
+                    2.0 * PI * (21_700.0 - burstIndex * 137.0) * timeSeconds + 0.7 + seedPhase
+                )
+            }
+
+            val left = leftBed + transientLeft
+            val right = rightBed + transientRight
+            unscaled[frame * 2] = left
+            unscaled[frame * 2 + 1] = right
+            maximumSample = maxOf(maximumSample, kotlin.math.abs(left), kotlin.math.abs(right))
+        }
+
+        val normalization = if (maximumSample > 0.0) 0.985 / maximumSample else 1.0
+        return ShortArray(unscaled.size) { index ->
+            toPcm16(unscaled[index] * normalization)
+        }
+    }
+
+    private fun configuredLimiter(
+        truePeakCeiling: Float = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+    ): TruePeakLimiterAudioProcessor {
+        val processor = TruePeakLimiterAudioProcessor(truePeakCeiling = truePeakCeiling)
+        assertEquals(
+            AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT),
+            processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        )
+        processor.flush()
+        return processor
+    }
+
+    private fun processChunks(
+        processor: TruePeakLimiterAudioProcessor,
+        samples: ShortArray,
+        chunkPattern: IntArray
+    ): ShortArray {
+        val result = ArrayList<Short>(samples.size)
+        var frameOffset = 0
+        var patternOffset = 0
+        val totalFrames = samples.size / 2
+
+        while (frameOffset < totalFrames) {
+            val frameCount = minOf(
+                chunkPattern[patternOffset % chunkPattern.size],
+                totalFrames - frameOffset
+            )
+            val start = frameOffset * 2
+            val end = start + frameCount * 2
+            processor.queueInput(directBuffer(samples.copyOfRange(start, end)))
+            result.addAll(readShorts(processor.getOutput()))
+            frameOffset += frameCount
+            patternOffset++
+        }
+
+        processor.queueEndOfStream()
+        result.addAll(readShorts(processor.getOutput()))
+        assertTrue("All final look-ahead output must be drained", processor.isEnded)
+        return result.toShortArray()
+    }
+
+    private fun directBuffer(samples: ShortArray): ByteBuffer {
+        val buffer = ByteBuffer.allocateDirect(samples.size * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        samples.forEach(buffer::putShort)
+        buffer.flip()
+        return buffer
+    }
+
+    private fun readShorts(buffer: ByteBuffer): List<Short> {
+        val input = buffer.order(ByteOrder.nativeOrder())
+        val result = ArrayList<Short>(input.remaining() / Short.SIZE_BYTES)
+        while (input.remaining() >= Short.SIZE_BYTES) {
+            result.add(input.short)
+        }
+        return result
+    }
+
+    private fun renderOsUltra(fixture: Fixture): ShortArray {
+        val sampleRate = 48_000
+        val frameCount = sampleRate
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+
+        repeat(frameCount) { frame ->
+            val time = frame.toDouble() / sampleRate
+            val mid = fixture.mid.sumOf { tone ->
+                tone.amplitude * sin(2.0 * PI * tone.frequencyHz * time + tone.phaseRadians)
+            }
+            val side = fixture.side.sumOf { tone ->
+                tone.amplitude * sin(2.0 * PI * tone.frequencyHz * time + tone.phaseRadians)
+            }
+            input.putShort(toPcm16(mid + side))
+            input.putShort(toPcm16(mid - side))
+        }
+        input.flip()
+
+        val processor = OsVirtualSurroundProcessor()
+        processor.setEnabled(true)
+        processor.setIntensityPercent(100f)
+        processor.configure(AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.queueInput(input)
+        return readShorts(processor.getOutput()).toShortArray()
+    }
+
+    /**
+     * Test-only 16x/32-tap Blackman-windowed sinc estimate used as a separate
+     * post-limiter cross-check. This is not a standardized or certified meter.
+     *
+     * The finite stream is zero-padded outside its frame range, and every
+     * fractional interval is checked, including the intervals at both ends.
+     */
+    private fun measureSixteenTimesWindowedSincPeak(samples: ShortArray): Float {
+        val frameCount = samples.size / 2
+        val tapCount = 32
+        val oversamplingFactor = 16
+        val firstTapOffset = -(tapCount / 2 - 1)
+        val phaseCoefficients = Array(oversamplingFactor) { phase ->
+            val fractionalOffset = (phase + 0.5) / oversamplingFactor
+            val center = (tapCount - 1) / 2.0 + fractionalOffset - 0.5
+            val coefficients = DoubleArray(tapCount) { tap ->
+                val distance = tap - center
+                val sinc = if (kotlin.math.abs(distance) < 1.0e-12) {
+                    1.0
+                } else {
+                    kotlin.math.sin(PI * distance) / (PI * distance)
+                }
+                val windowPosition = tap.toDouble() / (tapCount - 1)
+                val window = 0.42 -
+                    0.5 * cos(2.0 * PI * windowPosition) +
+                    0.08 * cos(4.0 * PI * windowPosition)
+                sinc * window
+            }
+            val normalization = coefficients.sum()
+            for (tap in coefficients.indices) coefficients[tap] /= normalization
+            coefficients
+        }
+
+        var peak = samples.maxOf { kotlin.math.abs(it.toInt()).toDouble() / 32_768.0 }
+        for (frame in -1 until frameCount) {
+            for (coefficients in phaseCoefficients) {
+                for (channel in 0 until 2) {
+                    var interpolated = 0.0
+                    for (tap in 0 until tapCount) {
+                        val sampleFrame = frame + firstTapOffset + tap
+                        val sample = if (sampleFrame in 0 until frameCount) {
+                            samples[sampleFrame * 2 + channel] / 32_768.0
+                        } else {
+                            0.0
+                        }
+                        interpolated += sample * coefficients[tap]
+                    }
+                    peak = maxOf(peak, kotlin.math.abs(interpolated))
+                }
+            }
+        }
+        return peak.toFloat()
+    }
+
+    private fun measureTruePeak(samples: ShortArray): OversampledTruePeakMeter.Reading {
+        val floats = FloatArray(samples.size) { samples[it].toFloat() / 32768f }
+        val meter = OversampledTruePeakMeter(channelCount = 2)
+        val block = meter.processInterleavedPcm(floats)
+        val tail = meter.finish()
+        return OversampledTruePeakMeter.Reading(
+            samplePeak = block.samplePeak,
+            truePeak = max(block.truePeak, tail.truePeak)
+        )
+    }
+
+    private fun compositeFixtures(): List<Fixture> = listOf(
+        Fixture(
+            "mid low + side multitone",
+            listOf(Tone(440.0, 0.18, 0.1), Tone(1_200.0, 0.10, 1.3)),
+            listOf(Tone(997.0, 0.55, 0.4), Tone(5_000.0, 0.20, 2.0), Tone(11_000.0, 0.08, 0.9))
+        ),
+        Fixture(
+            "wide high-frequency",
+            listOf(Tone(300.0, 0.12, 0.8), Tone(2_500.0, 0.18, 0.4)),
+            listOf(Tone(3_500.0, 0.42, 0.9), Tone(9_000.0, 0.28, 2.1), Tone(15_000.0, 0.08, 1.7))
+        ),
+        Fixture(
+            "mid-heavy near headroom",
+            listOf(Tone(120.0, 0.38, 0.2), Tone(1_600.0, 0.25, 1.2)),
+            listOf(Tone(700.0, 0.30, 0.7), Tone(5_000.0, 0.20, 1.0))
+        ),
+        Fixture(
+            "high side near headroom",
+            listOf(Tone(1_000.0, 0.10, 0.6)),
+            listOf(Tone(440.0, 0.55, 0.1), Tone(5_000.0, 0.22, 1.7), Tone(12_000.0, 0.08, 2.3))
+        ),
+        Fixture(
+            "dense mixed",
+            listOf(Tone(260.0, 0.17, 0.1), Tone(900.0, 0.14, 2.4), Tone(4_000.0, 0.08, 0.7)),
+            listOf(Tone(600.0, 0.28, 1.8), Tone(3_200.0, 0.27, 0.3), Tone(8_100.0, 0.18, 2.0), Tone(14_500.0, 0.07, 0.8))
+        )
+    )
+
+    private fun toPcm16(value: Double): Short =
+        (value * 32768.0)
+            .roundToInt()
+            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            .toShort()
+}

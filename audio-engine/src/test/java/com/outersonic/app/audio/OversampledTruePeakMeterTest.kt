@@ -93,6 +93,102 @@ class OversampledTruePeakMeterTest {
     }
 
     @Test
+    fun perFrameTruePeakOutputIsChunkInvariantAndMatchesBlockPeak() {
+        val frameCount = 1_024
+        val channelCount = 2
+        val samples = FloatArray(frameCount * channelCount) { index ->
+            val frame = index / channelCount
+            val channelPhase = if (index % channelCount == 0) 0.2 else 0.8
+            (0.73 * sin(2.0 * PI * 0.217 * frame + channelPhase)).toFloat()
+        }
+
+        val wholeFramePeaks = FloatArray(frameCount)
+        val wholeMeter = OversampledTruePeakMeter(channelCount)
+        val wholeReading = wholeMeter.processInterleavedPcm(
+            samples = samples,
+            frameTruePeakOutput = wholeFramePeaks
+        )
+        wholeMeter.finish()
+
+        val chunkedFramePeaks = FloatArray(frameCount + 4) { -1f }
+        val chunkedMeter = OversampledTruePeakMeter(channelCount)
+        val chunkPattern = intArrayOf(1, 13, 2, 127, 31)
+        var frameOffset = 0
+        var patternIndex = 0
+        var chunkedPeak = 0f
+        while (frameOffset < frameCount) {
+            val frames = minOf(
+                chunkPattern[patternIndex % chunkPattern.size],
+                frameCount - frameOffset
+            )
+            val reading = chunkedMeter.processInterleavedPcm(
+                samples = samples,
+                offset = frameOffset * channelCount,
+                length = frames * channelCount,
+                frameTruePeakOutput = chunkedFramePeaks,
+                frameTruePeakOffset = frameOffset + 2
+            )
+            chunkedPeak = max(chunkedPeak, reading.truePeak)
+            frameOffset += frames
+            patternIndex++
+        }
+        chunkedMeter.finish()
+
+        assertEquals(wholeReading.truePeak, chunkedPeak, 0.000001f)
+        repeat(frameCount) { frame ->
+            assertEquals(
+                "Frame detector output changed at chunk boundary $frame",
+                wholeFramePeaks[frame],
+                chunkedFramePeaks[frame + 2],
+                0.000001f
+            )
+        }
+        assertEquals(-1f, chunkedFramePeaks[0], 0f)
+        assertEquals(-1f, chunkedFramePeaks[1], 0f)
+        assertEquals(-1f, chunkedFramePeaks[frameCount + 2], 0f)
+        assertEquals(-1f, chunkedFramePeaks[frameCount + 3], 0f)
+    }
+
+    @Test
+    fun singleStereoFramePathMatchesBlockPerFramePeakOutput() {
+        val frameCount = 4_096
+        val samples = FloatArray(frameCount * 2) { index ->
+            val frame = index / 2
+            val channelPhase = if (index % 2 == 0) 0.19 else 0.73
+            val base = 0.61 * sin(2.0 * PI * 0.213 * frame + channelPhase)
+            val upper = 0.17 * sin(2.0 * PI * 0.391 * frame + channelPhase * 0.7)
+            (base + upper).toFloat()
+        }
+
+        val expectedFramePeaks = FloatArray(frameCount)
+        val blockMeter = OversampledTruePeakMeter(channelCount = 2)
+        blockMeter.processInterleavedPcm(
+            samples = samples,
+            frameTruePeakOutput = expectedFramePeaks
+        )
+        blockMeter.finish()
+
+        val streamingMeter = OversampledTruePeakMeter(channelCount = 2)
+        repeat(frameCount) { frame ->
+            val actual = streamingMeter.processStereoFrame(
+                samples[frame * 2],
+                samples[frame * 2 + 1]
+            )
+            assertEquals(
+                "Single-frame meter result changed at frame $frame",
+                expectedFramePeaks[frame],
+                actual,
+                0f
+            )
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun singleStereoFramePathRejectsNonStereoMeters() {
+        OversampledTruePeakMeter(channelCount = 1).processStereoFrame(0.2f, -0.2f)
+    }
+
+    @Test
     fun channelsAreMeasuredIndependentlyAndHighestChannelWins() {
         val sampleRate = 48_000
         val frames = sampleRate / 10
