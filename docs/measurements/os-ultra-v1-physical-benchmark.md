@@ -56,3 +56,16 @@ Do not use emulator timing as a physical-device performance result. Keep the dev
 - Keep physical listening level-matched and separate from processor timing results.
 
 OS ULTRA v1 remains bounded stereo widening plus a low-level delayed-side reflection. This benchmark does not change that DSP design and does not validate HRTF, binaural rendering, Dolby Atmos, or multichannel decoding.
+
+
+## CI #425 — benchmark compilation and automated validation
+
+CI #425 completed successfully on commit `4fb7416085315de332c2ebf36f18f91bd21aa6ea`: [run #425](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50997525777).
+
+The test-report artifact (ID `17522430678`) was downloaded and all JUnit XML reports were independently parsed. Results: **142 Audio Engine JVM + 115 App JVM + 44 API 35 emulator = 301 passed, 0 failures, 0 errors, 0 skipped**. The Audio Engine suites include **18** `TruePeakLimiterAudioProcessorTest` cases and **18** `OversampledTruePeakMeterTest` cases.
+
+CI compiled the new paired `OversampledTruePeakMeterAllocationMicrobenchmark` cases, along with the existing OS ULTRA and streaming limiter benchmark targets, and assembled the Debug APK, unsigned Release APK, and benchmark instrumentation APK. This proves compilation and packaging only. Neither the allocation comparison nor the other AndroidX microbenchmark scenarios were run on a physical device.
+
+Artifacts: [test reports](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50997525777/artifacts/17522430678), [Debug APK](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50997525777/artifacts/17521283734), [unsigned Release APK](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50997525777/artifacts/17521244008), and [benchmark instrumentation APK](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50997525777/artifacts/17520608918).
+
+No physical allocation, CPU, latency, underrun, thermal, acoustic or level-matched listening result is available. No benchmark result or performance improvement is claimed.
