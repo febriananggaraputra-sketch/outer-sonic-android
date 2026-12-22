@@ -25,6 +25,17 @@ Each iteration processes one 10 ms block (480 frames). The active scenario prime
 
 These scenarios are intended for physical Android devices. The CI workflow assembles the benchmark APK but does not execute AndroidX microbenchmark timing. No numeric result is recorded until the instrumentation suite is run on a physical device. Emulator timing is not a substitute.
 
+## Per-frame true-peak meter allocation comparison
+
+The benchmark suite also includes two paired microbenchmarks for the experimental meter's detector hot path:
+
+1. `legacySingleFrameBlockPath` models the previous implementation: reusable two-sample and one-peak scratch arrays, with one `processInterleavedPcm()` call for each stereo frame.
+2. `scalarStereoFramePath` calls `processStereoFrame(left, right)` once per frame and returns a primitive peak.
+
+Both tests process the same pre-generated 480-frame (10 ms), 48 kHz stereo fixture. Meter creation, fixture generation, and scratch-array creation happen outside the measured loop. The accumulated peak is consumed once per block to prevent dead-code elimination without making the per-frame result object escape solely for the benchmark.
+
+AndroidX Microbenchmark reports timing and allocation counts by default. The measurements must be run on physical Android hardware; CI assembly only verifies that the benchmark APK builds. These paired measurements are intended to establish whether the source-level allocation avoidance survives ART optimization on the target device. No allocation reduction or timing improvement is claimed until the physical results are collected.
+
 ## Run procedure
 
 Run on a physical Android device with USB debugging / Android Studio test deployment available to the developer. This is a development instruction only; the Outer Sonic app itself does not require ADB, root, or Shizuku.
