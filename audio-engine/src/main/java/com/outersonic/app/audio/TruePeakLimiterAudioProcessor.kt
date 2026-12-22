@@ -67,8 +67,6 @@ class TruePeakLimiterAudioProcessor(
 
     private var sampleRing = FloatArray(0)
     private var peakRing = FloatArray(0)
-    private var meterFrameSamples = FloatArray(0)
-    private var meterFramePeak = FloatArray(0)
     private var truePeakMeter: OversampledTruePeakMeter? = null
 
     private var sampleWriteSlot = 0
@@ -107,8 +105,6 @@ class TruePeakLimiterAudioProcessor(
         if (!supportsCurrentPcmFormat) {
             sampleRing = FloatArray(0)
             peakRing = FloatArray(0)
-            meterFrameSamples = FloatArray(0)
-            meterFramePeak = FloatArray(0)
             truePeakMeter = null
             return AudioProcessor.AudioFormat.NOT_SET
         }
@@ -116,8 +112,6 @@ class TruePeakLimiterAudioProcessor(
         // All scratch and ring storage is prepared off the realtime queueInput path.
         sampleRing = FloatArray(SAMPLE_RING_FRAMES * CHANNEL_COUNT)
         peakRing = FloatArray(PEAK_RING_FRAMES)
-        meterFrameSamples = FloatArray(CHANNEL_COUNT)
-        meterFramePeak = FloatArray(1)
         truePeakMeter = OversampledTruePeakMeter(CHANNEL_COUNT)
         releaseCoefficient = exp(
             -1.0 / (releaseMs.toDouble() / 1_000.0 * SAMPLE_RATE_HZ)
@@ -231,8 +225,6 @@ class TruePeakLimiterAudioProcessor(
         maximumGainReductionDb = 0f
         sampleRing = FloatArray(0)
         peakRing = FloatArray(0)
-        meterFrameSamples = FloatArray(0)
-        meterFramePeak = FloatArray(0)
         truePeakMeter = null
         releaseCoefficient = 0f
         resetStreamState(resetMetrics = true)
@@ -245,23 +237,15 @@ class TruePeakLimiterAudioProcessor(
         sampleWriteSlot = (sampleWriteSlot + 1) % SAMPLE_RING_FRAMES
         bufferedSampleFrames++
 
-        meterFrameSamples[0] = left
-        meterFrameSamples[1] = right
-        queueDetectorFrame()
+        queueDetectorFrame(left, right)
     }
 
     private fun queueDetectorSilence() {
-        meterFrameSamples[0] = 0f
-        meterFrameSamples[1] = 0f
-        queueDetectorFrame()
+        queueDetectorFrame(0f, 0f)
     }
 
-    private fun queueDetectorFrame() {
-        truePeakMeter?.processInterleavedPcm(
-            samples = meterFrameSamples,
-            frameTruePeakOutput = meterFramePeak
-        )
-        peakRing[peakWriteSlot] = meterFramePeak[0]
+    private fun queueDetectorFrame(left: Float, right: Float) {
+        peakRing[peakWriteSlot] = truePeakMeter?.processStereoFrame(left, right) ?: 0f
         peakWriteSlot = (peakWriteSlot + 1) % PEAK_RING_FRAMES
         framesSeen++
     }
@@ -324,8 +308,6 @@ class TruePeakLimiterAudioProcessor(
     private fun resetStreamState(resetMetrics: Boolean) {
         sampleRing.fill(0f)
         peakRing.fill(0f)
-        meterFrameSamples.fill(0f)
-        meterFramePeak.fill(0f)
         truePeakMeter?.reset()
         sampleWriteSlot = 0
         sampleReadSlot = 0
