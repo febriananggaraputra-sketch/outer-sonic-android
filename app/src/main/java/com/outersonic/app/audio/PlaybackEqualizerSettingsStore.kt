@@ -136,7 +136,8 @@ class PlaybackEqualizerSettingsStore(context: Context) {
         val encoded = preferences.getString(KEY_OS_ULTRA_SETTINGS, null) ?: return null
         return runCatching {
             val json = JSONObject(encoded)
-            require(json.getInt("schemaVersion") == OS_ULTRA_SCHEMA_VERSION)
+            val schemaVersion = json.getInt("schemaVersion")
+            require(schemaVersion in 1..OS_ULTRA_SCHEMA_VERSION)
             val intensity = json.optDouble(
                 "intensityPercent",
                 OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT.toDouble()
@@ -150,6 +151,13 @@ class PlaybackEqualizerSettingsStore(context: Context) {
                     )
                 } else {
                     OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT
+                },
+                outputProfile = if (schemaVersion >= 2) {
+                    runCatching {
+                        OsUltraOutputProfile.valueOf(json.optString("outputProfile"))
+                    }.getOrDefault(OsUltraOutputProfile.GENERAL_STEREO)
+                } else {
+                    OsUltraOutputProfile.GENERAL_STEREO
                 }
             )
         }.getOrNull()
@@ -165,6 +173,7 @@ class PlaybackEqualizerSettingsStore(context: Context) {
             put("schemaVersion", OS_ULTRA_SCHEMA_VERSION)
             put("enabled", settings.enabled)
             put("intensityPercent", intensity)
+            put("outputProfile", settings.outputProfile.name)
         }.toString()
         preferences.edit().putString(KEY_OS_ULTRA_SETTINGS, encoded).apply()
     }
@@ -185,7 +194,7 @@ class PlaybackEqualizerSettingsStore(context: Context) {
         private const val KEY_SETTINGS = "internal_player_equalizer_v1"
         private const val KEY_SELECTED_PRESET_ID = "internal_player_selected_preset_id"
         private const val KEY_OS_ULTRA_SETTINGS = "os_ultra_settings_v1"
-        private const val OS_ULTRA_SCHEMA_VERSION = 1
+        private const val OS_ULTRA_SCHEMA_VERSION = 2
         private const val SCHEMA_VERSION = 1
     }
 }

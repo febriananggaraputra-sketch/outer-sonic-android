@@ -1,5 +1,6 @@
 package com.outersonic.app.audio
 
+import android.content.Context
 import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -46,7 +47,8 @@ class PlaybackEqualizerSettingsStoreInstrumentedTest {
             store.saveOsUltraSettings(
                 OsVirtualSurroundProcessor.Settings(
                     enabled = true,
-                    intensityPercent = 62f
+                    intensityPercent = 62f,
+                    outputProfile = OsUltraOutputProfile.HEADPHONES_TWS
                 )
             )
 
@@ -59,6 +61,7 @@ class PlaybackEqualizerSettingsStoreInstrumentedTest {
             assertEquals("balanced-daily", reopenedStore.loadSelectedPresetId())
             assertEquals(true, restoredOsUltra.enabled)
             assertEquals(62f, restoredOsUltra.intensityPercent, 0.0001f)
+            assertEquals(OsUltraOutputProfile.HEADPHONES_TWS, restoredOsUltra.outputProfile)
             assertEquals(expected.enabled, restored.enabled)
             assertEquals(expected.gainsDb, restored.gainsDb)
             assertEquals(expected.bassDb, restored.bassDb, 0.0001f)
@@ -67,6 +70,31 @@ class PlaybackEqualizerSettingsStoreInstrumentedTest {
             assertEquals(expected.preampDb, restored.preampDb, 0.0001f)
             assertEquals(expected.autoHeadroomEnabled, restored.autoHeadroomEnabled)
             assertEquals(expected.parametricFilters, restored.parametricFilters)
+        } finally {
+            store.clear()
+        }
+    }
+
+    @Test
+    fun schemaV1OsUltraSettingsMigrateToGeneralStereoProfile() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val preferences = context.getSharedPreferences(
+            "outer_sonic_playback_settings",
+            Context.MODE_PRIVATE
+        )
+        val store = PlaybackEqualizerSettingsStore(context)
+        try {
+            preferences.edit()
+                .putString(
+                    "os_ultra_settings_v1",
+                    """{"schemaVersion":1,"enabled":true,"intensityPercent":62}"""
+                )
+                .commit()
+
+            val restored = assertNotNullAndReturnOsUltra(store.loadOsUltraSettings())
+            assertEquals(true, restored.enabled)
+            assertEquals(62f, restored.intensityPercent, 0.0001f)
+            assertEquals(OsUltraOutputProfile.GENERAL_STEREO, restored.outputProfile)
         } finally {
             store.clear()
         }

@@ -61,6 +61,7 @@ class DeviceAudioProfileStore(context: Context) {
             put("enabled", profile.enabled)
             put("surroundEnabled", profile.surroundEnabled)
             put("surroundIntensityPercent", profile.surroundIntensityPercent.coerceIn(0f, 100f))
+            put("surroundOutputProfile", profile.surroundOutputProfile.name)
             put("id", profile.id)
             put("name", profile.name)
             put("description", profile.description)
@@ -140,13 +141,25 @@ class DeviceAudioProfileStore(context: Context) {
                 "surroundIntensityPercent",
                 OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT.toDouble()
             ).toFloat().coerceIn(0f, 100f),
-            parametricFilters = parametricFilters
+            parametricFilters = parametricFilters,
+            surroundOutputProfile = if (version >= 5) {
+                runCatching {
+                    OsUltraOutputProfile.valueOf(
+                        json.optString(
+                            "surroundOutputProfile",
+                            OsUltraOutputProfile.GENERAL_STEREO.name
+                        )
+                    )
+                }.getOrDefault(OsUltraOutputProfile.GENERAL_STEREO)
+            } else {
+                OsUltraOutputProfile.GENERAL_STEREO
+            }
         )
     }.getOrNull()
 
     companion object {
         private const val PREFERENCES_NAME = "outer_sonic_device_audio_profiles"
-        private const val SCHEMA_VERSION = 4
+        private const val SCHEMA_VERSION = 5
         private const val EQUALIZER_BAND_COUNT = 10
     }
 }

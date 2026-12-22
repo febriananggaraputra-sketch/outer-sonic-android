@@ -101,6 +101,7 @@ import com.outersonic.app.audio.PresetAvailability
 import com.outersonic.app.audio.PresetTier
 import com.outersonic.app.audio.OuterSonicAudioEngine
 import com.outersonic.app.audio.OsVirtualSurroundProcessor
+import com.outersonic.app.audio.OsUltraOutputProfile
 import com.outersonic.app.audio.ParametricEqBand
 import com.outersonic.app.audio.ParametricEqDefaults
 import com.outersonic.app.audio.ParametricFilterType
@@ -186,6 +187,9 @@ fun InternalPlayerScreen(
     var surroundIntensityPercent by remember {
         mutableFloatStateOf(OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT)
     }
+    var surroundOutputProfile by remember {
+        mutableStateOf(OsUltraOutputProfile.GENERAL_STEREO)
+    }
     var surroundHasReceivedPcmAudio by remember { mutableStateOf(false) }
     var surroundHasAppliedEffect by remember { mutableStateOf(false) }
     var surroundSupportsStereoPcm by remember { mutableStateOf(false) }
@@ -259,6 +263,7 @@ fun InternalPlayerScreen(
                     virtualSurroundProcessor?.snapshot()?.let { settings ->
                         surroundEnabled = settings.enabled
                         surroundIntensityPercent = settings.intensityPercent
+                        surroundOutputProfile = settings.outputProfile
                     }
                     equalizerProcessor?.snapshot()?.let { settings ->
                         equalizerEnabled = settings.enabled
@@ -822,6 +827,7 @@ fun InternalPlayerScreen(
                         isPlaying = isPlaying,
                         enabled = surroundEnabled,
                         intensityPercent = surroundIntensityPercent,
+                        outputProfile = surroundOutputProfile,
                         hasReceivedPcmAudio = surroundHasReceivedPcmAudio,
                         hasAppliedEffect = surroundHasAppliedEffect,
                         supportsStereoPcm = surroundSupportsStereoPcm,
@@ -836,6 +842,12 @@ fun InternalPlayerScreen(
                             virtualSurroundProcessor?.setIntensityPercent(value)
                             surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent
                                 ?: surroundIntensityPercent
+                            surroundHasAppliedEffect = false
+                        },
+                        onOutputProfileChange = { profile ->
+                            virtualSurroundProcessor?.setOutputProfile(profile)
+                            surroundOutputProfile = virtualSurroundProcessor?.snapshot()?.outputProfile
+                                ?: surroundOutputProfile
                             surroundHasAppliedEffect = false
                         }
                     )
@@ -900,6 +912,7 @@ fun InternalPlayerScreen(
                         virtualSurroundProcessor?.snapshot()?.let { settings ->
                             surroundEnabled = settings.enabled
                             surroundIntensityPercent = settings.intensityPercent
+                            surroundOutputProfile = settings.outputProfile
                         }
                         surroundHasAppliedEffect = false
                         lastAppliedProfileName = profile.name
@@ -925,6 +938,7 @@ fun InternalPlayerScreen(
                         virtualSurroundProcessor?.snapshot()?.let { settings ->
                             surroundEnabled = settings.enabled
                             surroundIntensityPercent = settings.intensityPercent
+                            surroundOutputProfile = settings.outputProfile
                         }
                         surroundHasAppliedEffect = false
                         lastAppliedProfileName = profile.name
@@ -935,6 +949,7 @@ fun InternalPlayerScreen(
                     val processor = equalizerProcessor
                     if (output != null && processor != null) {
                         val settings = processor.snapshot()
+                        val spatialSettings = virtualSurroundProcessor?.snapshot()
                         val customProfile = DeviceAudioProfile(
                             id = "custom-" + DeviceAudioProfileKey.forOutput(output),
                             name = "My Profile — " + output.name,
@@ -948,8 +963,10 @@ fun InternalPlayerScreen(
                             autoHeadroomEnabled = settings.autoHeadroomEnabled,
                             parametricFilters = settings.parametricFilters,
                             enabled = settings.enabled,
-                            surroundEnabled = virtualSurroundProcessor?.snapshot()?.enabled ?: false,
-                            surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent ?: 40f
+                            surroundEnabled = spatialSettings?.enabled ?: false,
+                            surroundIntensityPercent = spatialSettings?.intensityPercent ?: 40f,
+                            surroundOutputProfile = spatialSettings?.outputProfile
+                                ?: OsUltraOutputProfile.GENERAL_STEREO
                         )
                         profileStore.save(output, customProfile)
                         savedDeviceProfile = customProfile
@@ -1454,11 +1471,13 @@ private fun OsUltraCard(
     isPlaying: Boolean,
     enabled: Boolean,
     intensityPercent: Float,
+    outputProfile: OsUltraOutputProfile,
     hasReceivedPcmAudio: Boolean,
     hasAppliedEffect: Boolean,
     supportsStereoPcm: Boolean,
     onEnabledChange: (Boolean) -> Unit,
-    onIntensityChange: (Float) -> Unit
+    onIntensityChange: (Float) -> Unit,
+    onOutputProfileChange: (OsUltraOutputProfile) -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1519,6 +1538,46 @@ private fun OsUltraCard(
                 valueRange = 0f..100f,
                 steps = 9,
                 enabled = processorAvailable
+            )
+
+            Text(
+                "OUTPUT TUNING PROFILE · CANDIDATE",
+                color = SonicColors.textPrimary,
+                style = MaterialTheme.typography.labelMedium
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                OsUltraOutputProfile.values().forEach { profile ->
+                    OutlinedButton(
+                        onClick = { onOutputProfileChange(profile) },
+                        enabled = processorAvailable,
+                        border = BorderStroke(
+                            1.dp,
+                            if (profile == outputProfile) SonicColors.electricCyan else SonicColors.border
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (profile == outputProfile) {
+                                SonicColors.electricCyan.copy(alpha = 0.12f)
+                            } else {
+                                Color.Transparent
+                            },
+                            contentColor = if (profile == outputProfile) {
+                                SonicColors.electricCyan
+                            } else {
+                                SonicColors.textSecondary
+                            }
+                        )
+                    ) {
+                        Text(profile.label, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+            Text(
+                outputProfile.description + " Values are provisional; physical route testing is still required.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
             )
 
             Text(

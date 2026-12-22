@@ -23,7 +23,8 @@ data class DeviceAudioProfile(
     val enabled: Boolean = true,
     val surroundEnabled: Boolean = false,
     val surroundIntensityPercent: Float = 40f,
-    val parametricFilters: List<ParametricEqBand> = ParametricEqDefaults.create()
+    val parametricFilters: List<ParametricEqBand> = ParametricEqDefaults.create(),
+    val surroundOutputProfile: OsUltraOutputProfile = OsUltraOutputProfile.GENERAL_STEREO
 )
 
 object DeviceAudioProfileRecommender {

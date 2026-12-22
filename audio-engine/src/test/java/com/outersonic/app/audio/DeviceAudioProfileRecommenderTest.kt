@@ -116,6 +116,29 @@ class DeviceAudioProfileRecommenderTest {
     }
 
     @Test
+    fun applyingSavedDeviceProfileRestoresOsUltraOutputTuning() {
+        val output = output(OutputDeviceKind.BLUETOOTH, "AirPods Pro")
+        val profile = DeviceAudioProfileRecommender.recommend(output).copy(
+            surroundEnabled = true,
+            surroundIntensityPercent = 68f,
+            surroundOutputProfile = OsUltraOutputProfile.HEADPHONES_TWS
+        )
+        val processor = OsVirtualSurroundProcessor()
+        var settingsObserverCalls = 0
+        processor.onSettingsChanged = { settingsObserverCalls++ }
+
+        processor.applyDeviceProfile(profile)
+
+        assertTrue(processor.snapshot().enabled)
+        assertEquals(68f, processor.snapshot().intensityPercent, 0.0001f)
+        assertEquals(
+            OsUltraOutputProfile.HEADPHONES_TWS,
+            processor.snapshot().outputProfile
+        )
+        assertEquals("Applying one device profile emits one complete snapshot", 1, settingsObserverCalls)
+    }
+
+    @Test
     fun profileKeyIgnoresTransientAndroidDeviceId() {
         val first = output(OutputDeviceKind.BLUETOOTH, "AirPods Pro", id = 11)
         val second = output(OutputDeviceKind.BLUETOOTH, "AirPods Pro", id = 73)

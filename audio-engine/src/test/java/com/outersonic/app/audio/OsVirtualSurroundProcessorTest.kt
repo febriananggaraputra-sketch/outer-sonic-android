@@ -881,6 +881,133 @@ class OsVirtualSurroundProcessorTest {
     }
 
     @Test
+    fun outputProfilesProduceDistinctBoundedSideResponses() {
+        val sampleRate = 48_000
+        val frameCount = sampleRate / 2
+        val frequencyHz = 1_000.0
+        val measuredGains = OsUltraOutputProfile.values().associateWith { profile ->
+            val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+            processor.setOutputProfile(profile)
+            val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+                .order(ByteOrder.nativeOrder())
+            repeat(frameCount) { frame ->
+                val sample = (4_000.0 * sin(
+                    2.0 * PI * frequencyHz * frame / sampleRate
+                )).roundToInt().toShort()
+                input.putShort(sample)
+                input.putShort((-sample.toInt()).toShort())
+            }
+            input.flip()
+            processor.queueInput(input)
+            val output = processor.getOutput().order(ByteOrder.nativeOrder())
+            val outputLeft = ShortArray(frameCount) {
+                val left = output.short
+                output.short
+                left
+            }
+            val inputLeft = ShortArray(frameCount) { frame ->
+                (4_000.0 * sin(2.0 * PI * frequencyHz * frame / sampleRate))
+                    .roundToInt().toShort()
+            }
+            val startFrame = sampleRate / 5
+            estimatePeakAmplitude(outputLeft, sampleRate, frequencyHz, startFrame) /
+                estimatePeakAmplitude(inputLeft, sampleRate, frequencyHz, startFrame)
+        }
+
+        OsUltraOutputProfile.values().forEach { profile ->
+            val expected = 1.0 + profile.maxStereoWidthAddition + profile.maxEarlyReflection
+            assertEquals(
+                "${profile.label} must use its documented bounded side-response candidate",
+                expected,
+                measuredGains.getValue(profile),
+                0.003
+            )
+        }
+        assertTrue(
+            "The original General Stereo response must remain the widest candidate",
+            measuredGains.getValue(OsUltraOutputProfile.GENERAL_STEREO) >
+                measuredGains.getValue(OsUltraOutputProfile.HEADPHONES_TWS)
+        )
+        assertTrue(
+            "The Headphones / TWS response must remain wider than Stereo Speakers",
+            measuredGains.getValue(OsUltraOutputProfile.HEADPHONES_TWS) >
+                measuredGains.getValue(OsUltraOutputProfile.STEREO_SPEAKERS)
+        )
+    }
+
+    @Test
+    fun outputProfileChangesAreSmoothedAcrossAudioFrames() {
+        val sampleRate = 48_000
+        val warmupFrames = sampleRate / 10
+        val measuredFrames = sampleRate / 5
+        val frequencyHz = 997.0
+        val processor = configuredProcessor(enabled = true, intensityPercent = 100f)
+
+        fun toneBlock(startFrame: Int, frameCount: Int): ByteBuffer {
+            val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+                .order(ByteOrder.nativeOrder())
+            repeat(frameCount) { frame ->
+                val sample = (4_000.0 * sin(
+                    2.0 * PI * frequencyHz * (startFrame + frame) / sampleRate
+                )).roundToInt().toShort()
+                input.putShort(sample)
+                input.putShort((-sample.toInt()).toShort())
+            }
+            input.flip()
+            return input
+        }
+
+        processor.queueInput(toneBlock(0, warmupFrames))
+        processor.getOutput()
+        processor.setOutputProfile(OsUltraOutputProfile.STEREO_SPEAKERS)
+        processor.queueInput(toneBlock(warmupFrames, measuredFrames))
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val outputLeft = ShortArray(measuredFrames) {
+            val left = output.short
+            output.short
+            left
+        }
+        val inputLeft = ShortArray(measuredFrames) { frame ->
+            (4_000.0 * sin(
+                2.0 * PI * frequencyHz * (warmupFrames + frame) / sampleRate
+            )).roundToInt().toShort()
+        }
+
+        val windowFrames = sampleRate / 100
+        fun projectedAmplitude(samples: ShortArray, startFrame: Int): Double {
+            var sineProjection = 0.0
+            var cosineProjection = 0.0
+            for (frame in startFrame until startFrame + windowFrames) {
+                val absoluteFrame = warmupFrames + frame
+                val phase = 2.0 * PI * frequencyHz * absoluteFrame / sampleRate
+                val sample = samples[frame].toDouble()
+                sineProjection += sample * sin(phase)
+                cosineProjection += sample * cos(phase)
+            }
+            return 2.0 / windowFrames * sqrt(
+                sineProjection * sineProjection + cosineProjection * cosineProjection
+            )
+        }
+
+        val gainByWindow = (0 until measuredFrames / windowFrames).map { window ->
+            val start = window * windowFrames
+            projectedAmplitude(outputLeft, start) / projectedAmplitude(inputLeft, start)
+        }
+        assertTrue(
+            "Changing the output profile must ramp down without a hard stereo-width step: $gainByWindow",
+            gainByWindow.zipWithNext().all { (previous, next) -> next <= previous + 0.015 }
+        )
+        assertTrue(
+            "The first 10 ms window must retain part of the previous wider profile: $gainByWindow",
+            gainByWindow.first() > 1.38
+        )
+        assertTrue(
+            "Later windows must approach the stereo-speaker candidate: $gainByWindow",
+            gainByWindow.last() < 1.36
+        )
+    }
+
+    @Test
     fun enablingOsUltraDoesNotChangeTheSelectedEqualizerPreset() {
         val equalizer = TenBandEqualizerProcessor()
         equalizer.applyPreset(EqualizerPreset.BALANCED_DAILY)
