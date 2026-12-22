@@ -949,6 +949,7 @@ fun InternalPlayerScreen(
                     val processor = equalizerProcessor
                     if (output != null && processor != null) {
                         val settings = processor.snapshot()
+                        val spatialSettings = virtualSurroundProcessor?.snapshot()
                         val customProfile = DeviceAudioProfile(
                             id = "custom-" + DeviceAudioProfileKey.forOutput(output),
                             name = "My Profile — " + output.name,
@@ -962,8 +963,10 @@ fun InternalPlayerScreen(
                             autoHeadroomEnabled = settings.autoHeadroomEnabled,
                             parametricFilters = settings.parametricFilters,
                             enabled = settings.enabled,
-                            surroundEnabled = virtualSurroundProcessor?.snapshot()?.enabled ?: false,
-                            surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent ?: 40f
+                            surroundEnabled = spatialSettings?.enabled ?: false,
+                            surroundIntensityPercent = spatialSettings?.intensityPercent ?: 40f,
+                            surroundOutputProfile = spatialSettings?.outputProfile
+                                ?: OsUltraOutputProfile.GENERAL_STEREO
                         )
                         profileStore.save(output, customProfile)
                         savedDeviceProfile = customProfile

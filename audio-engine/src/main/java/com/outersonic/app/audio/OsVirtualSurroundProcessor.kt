@@ -144,8 +144,18 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
     }
 
     fun applyDeviceProfile(profile: DeviceAudioProfile) {
-        setEnabled(profile.surroundEnabled)
-        setIntensityPercent(profile.surroundIntensityPercent)
+        val safeIntensity = profile.surroundIntensityPercent.takeIf(Float::isFinite)
+            ?.coerceIn(MIN_INTENSITY_PERCENT, MAX_INTENSITY_PERCENT)
+            ?: DEFAULT_INTENSITY_PERCENT
+        val updated = settings.updateAndGet {
+            it.copy(
+                enabled = profile.surroundEnabled,
+                intensityPercent = safeIntensity,
+                outputProfile = profile.surroundOutputProfile
+            )
+        }
+        hasAppliedEffect = false
+        onSettingsChanged?.invoke(updated)
     }
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {

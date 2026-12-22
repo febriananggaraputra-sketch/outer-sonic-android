@@ -51,3 +51,8 @@ These values are bounded engineering starting points, not measurements. They are
 The selected profile is persisted in OS ULTRA settings schema v2. Schema v1 settings migrate to General Stereo, preserving the previous v1 response. Digital regression tests verify distinct side-response targets, smoothed profile switching, persistence, and schema-v1 migration.
 
 **Physical acceptance remains pending:** compare all three profiles using level-matched material on the built-in speaker path, AirPods Pro/TWS, a known stereo Bluetooth speaker, and car/active-speaker stereo output where available. Record a mono phone-speaker path as mono/downmixed behavior, not as stereo-speaker validation. Profile names and coefficients may change after those measurements and listening results.
+
+
+### Per-output profile persistence
+
+The selected OS ULTRA output-tuning candidate is also included in a locally saved Device Audio Profile. Applying a saved profile restores the OS ULTRA enabled flag, intensity, and output tuning as one settings snapshot. Device-profile storage schema v5 records the selected enum ID; schema v4 and older profiles safely migrate to General Stereo so their historical behavior remains unchanged. Android-reported product names do not automatically select an acoustic tuning profile.
