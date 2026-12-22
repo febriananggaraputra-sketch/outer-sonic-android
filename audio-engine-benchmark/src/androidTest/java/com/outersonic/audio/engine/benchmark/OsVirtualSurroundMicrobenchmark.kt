@@ -6,6 +6,7 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import com.outersonic.app.audio.OsVirtualSurroundProcessor
+import com.outersonic.app.audio.OsUltraOutputProfile
 import com.outersonic.app.audio.TenBandEqualizerProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -44,6 +45,16 @@ class OsVirtualSurroundMicrobenchmark {
     }
 
     @Test
+    fun osUltraHeadphonesTwsOutputProfileAtFortyPercent() {
+        runSpatialScenario(true, 40f, OsUltraOutputProfile.HEADPHONES_TWS)
+    }
+
+    @Test
+    fun osUltraStereoSpeakersOutputProfileAtFortyPercent() {
+        runSpatialScenario(true, 40f, OsUltraOutputProfile.STEREO_SPEAKERS)
+    }
+
+    @Test
     fun equalizerAndOsUltraFortyPercentCombinedProcessing() {
         val equalizer = TenBandEqualizerProcessor().apply {
             setAutoHeadroomEnabled(true)
@@ -72,8 +83,12 @@ class OsVirtualSurroundMicrobenchmark {
         assertTrue("The OS ULTRA stage must report an applied effect", spatial.hasAppliedEffect)
     }
 
-    private fun runSpatialScenario(enabled: Boolean, intensityPercent: Float) {
-        val processor = configuredSpatialProcessor(enabled, intensityPercent)
+    private fun runSpatialScenario(
+        enabled: Boolean,
+        intensityPercent: Float,
+        outputProfile: OsUltraOutputProfile = OsUltraOutputProfile.GENERAL_STEREO
+    ) {
+        val processor = configuredSpatialProcessor(enabled, intensityPercent, outputProfile)
         val input = createInputBlock()
         var outputBytes = 0
 
@@ -92,11 +107,13 @@ class OsVirtualSurroundMicrobenchmark {
 
     private fun configuredSpatialProcessor(
         enabled: Boolean,
-        intensityPercent: Float
+        intensityPercent: Float,
+        outputProfile: OsUltraOutputProfile = OsUltraOutputProfile.GENERAL_STEREO
     ): OsVirtualSurroundProcessor {
         val processor = OsVirtualSurroundProcessor().apply {
             setEnabled(enabled)
             setIntensityPercent(intensityPercent)
+            setOutputProfile(outputProfile)
         }
         val configured = processor.configure(
             AudioProcessor.AudioFormat(SAMPLE_RATE_HZ, CHANNEL_COUNT, C.ENCODING_PCM_16BIT)

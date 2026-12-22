@@ -377,6 +377,7 @@ fun InternalPlayerScreen(
 
     fun applyBuiltInPreset(preset: EqualizerPreset) {
         if (!PremiumAccessPolicy.canApply(preset, membershipStatus, isDevelopmentBuild)) return
+        if (preset.osUltraIntensityPercent != null && virtualSurroundProcessor == null) return
 
         // Persist and forward the selected recipe independently of Internal Player readiness.
         // External streaming EQ must still receive the selection when no internal processor exists.
@@ -388,6 +389,14 @@ fun InternalPlayerScreen(
             preset = preset,
             hasOsUltraAccess = canAccessOsUltra
         )
+        if (preset.osUltraIntensityPercent != null && virtualSurroundProcessor?.applyPresetScene(preset) == true) {
+            virtualSurroundProcessor?.snapshot()?.let { settings ->
+                surroundEnabled = settings.enabled
+                surroundIntensityPercent = settings.intensityPercent
+                surroundOutputProfile = settings.outputProfile
+                surroundHasAppliedEffect = false
+            }
+        }
         processor.snapshot().let { settings ->
             equalizerEnabled = settings.enabled
             equalizerGainsDb = settings.gainsDb
@@ -864,6 +873,7 @@ fun InternalPlayerScreen(
                 PresetLibraryCard(
                     tier = PresetTier.PREMIUM,
                     processorAvailable = equalizerProcessor != null,
+                    osUltraProcessorAvailable = virtualSurroundProcessor != null,
                     selectedPresetId = selectedPresetId,
                     membershipStatus = membershipStatus,
                     isDevelopmentBuild = isDevelopmentBuild,
@@ -1679,13 +1689,15 @@ internal fun StudioSectionNavigation(
 private fun PresetLibraryCard(
     tier: PresetTier,
     processorAvailable: Boolean,
+    osUltraProcessorAvailable: Boolean = false,
     selectedPresetId: String?,
     membershipStatus: PremiumMembershipStatus,
     isDevelopmentBuild: Boolean,
     onPresetSelected: (EqualizerPreset) -> Unit
 ) {
     val canApplyPreset: (EqualizerPreset) -> Boolean = { preset ->
-        PremiumAccessPolicy.canApply(preset, membershipStatus, isDevelopmentBuild)
+        PremiumAccessPolicy.canApply(preset, membershipStatus, isDevelopmentBuild) &&
+            (preset.osUltraIntensityPercent == null || osUltraProcessorAvailable)
     }
     val selectedPreset = EqualizerPreset.entries.firstOrNull {
         it.tier == tier && it.id == selectedPresetId && canApplyPreset(it)
@@ -1716,6 +1728,7 @@ private fun PresetLibraryCard(
             },
             presets = presets,
             processorAvailable = processorAvailable,
+            osUltraProcessorAvailable = osUltraProcessorAvailable,
             selectedPreset = selectedPreset,
             canApplyPreset = canApplyPreset,
             onPresetSelected = onPresetSelected
@@ -1746,6 +1759,7 @@ private fun PresetSection(
     title: String,
     presets: List<EqualizerPreset>,
     processorAvailable: Boolean,
+    osUltraProcessorAvailable: Boolean,
     selectedPreset: EqualizerPreset?,
     canApplyPreset: (EqualizerPreset) -> Boolean,
     onPresetSelected: (EqualizerPreset) -> Unit
@@ -1761,6 +1775,7 @@ private fun PresetSection(
                         preset = preset,
                         selected = selectedPreset == preset,
                         processorAvailable = processorAvailable,
+                        osUltraProcessorAvailable = osUltraProcessorAvailable,
                         isApplicable = canApplyPreset(preset),
                         onClick = { onPresetSelected(preset) }
                     )
@@ -1777,6 +1792,7 @@ private fun PresetTile(
     preset: EqualizerPreset,
     selected: Boolean,
     processorAvailable: Boolean,
+    osUltraProcessorAvailable: Boolean,
     isApplicable: Boolean,
     onClick: () -> Unit
 ) {
@@ -1785,6 +1801,7 @@ private fun PresetTile(
         selected -> "SELECTED"
         preset.availability == PresetAvailability.PLANNED -> "PLANNED"
         preset.availability == PresetAvailability.PERSONAL_ONLY -> "PERSONAL"
+        preset.osUltraIntensityPercent != null && !osUltraProcessorAvailable -> "OS ULTRA DSP UNAVAILABLE"
         canApply && preset.tier == PresetTier.PREMIUM -> "OS ULTRA · MEMBER"
         preset.tier == PresetTier.PREMIUM -> "OS ULTRA · LOCKED"
         else -> "FREE"
@@ -1823,7 +1840,10 @@ private fun PresetTile(
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
-                "${preset.category.label} · ${preset.description}",
+                "${preset.category.label} · ${preset.description}" +
+                    (preset.osUltraIntensityPercent?.let {
+                        " · Internal Player OS ULTRA v1 starts at ${it.toInt()}%"
+                    } ?: ""),
                 color = SonicColors.textSecondary,
                 fontSize = 10.sp,
                 maxLines = 2,

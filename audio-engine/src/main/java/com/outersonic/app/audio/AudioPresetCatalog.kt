@@ -57,7 +57,9 @@ enum class EqualizerPreset(
     val requiredModules: Set<String> = setOf("graphic-eq"),
     val version: Int = 1,
     val validationStatus: PresetValidationStatus = PresetValidationStatus.CANDIDATE_NOT_MEASURED,
-    val parametricFilters: List<ParametricEqBand> = ParametricEqDefaults.create()
+    val parametricFilters: List<ParametricEqBand> = ParametricEqDefaults.create(),
+    /** Conservative OS ULTRA v1 starting level for this Premium stereo scene. */
+    val osUltraIntensityPercent: Float? = null
 ) {
     FLAT_REFERENCE(
         "flat-reference", "Flat Reference", "Exact neutral reset",
@@ -154,6 +156,7 @@ enum class EqualizerPreset(
         "Fuller sub weight, cleaner low mids, and refined vocal/snare detail",
         listOf(2.5f, 3f, 1.7f, -1.4f, -0.8f, 0.2f, 1.1f, 1.5f, 0.7f, 0.2f),
         PresetTier.PREMIUM, PresetCategory.HIP_HOP,
+        requiredModules = setOf("graphic-eq", "parametric-eq", "os-ultra-v1-stereo"),
         parametricFilters = listOf(
             ParametricEqBand(
                 enabled = true, type = ParametricFilterType.LOW_SHELF,
@@ -175,13 +178,15 @@ enum class EqualizerPreset(
                 enabled = true, type = ParametricFilterType.HIGH_SHELF,
                 frequencyHz = 10_000f, q = 0.7f, gainDb = -0.3f
             )
-        )
+        ),
+        osUltraIntensityPercent = 24f
     ),
     KARAOKE_STUDIO_PRO(
         "karaoke-studio-pro", "Karaoke Studio Pro",
         "Refined backing-track playback with advanced presence shaping; no microphone processing or vocal removal",
         listOf(-2.5f, -1.4f, -0.2f, -1.8f, -1f, 0.9f, 1.8f, 1.4f, 0.3f, -0.4f),
         PresetTier.PREMIUM, PresetCategory.KARAOKE,
+        requiredModules = setOf("graphic-eq", "parametric-eq", "os-ultra-v1-stereo"),
         parametricFilters = listOf(
             ParametricEqBand(
                 enabled = true, type = ParametricFilterType.LOW_SHELF,
@@ -203,13 +208,15 @@ enum class EqualizerPreset(
                 enabled = true, type = ParametricFilterType.HIGH_SHELF,
                 frequencyHz = 9_500f, q = 0.7f, gainDb = -0.3f
             )
-        )
+        ),
+        osUltraIntensityPercent = 12f
     ),
     REMIX_PULSE_PRO(
         "remix-pulse-pro", "Remix Pulse Pro",
         "Refined low-end definition, cleaner low mids, and smooth lead/percussion detail for DJ and dance remixes",
         listOf(2.6f, 3.2f, 2f, -1.5f, -0.9f, 0.3f, 1.2f, 1.5f, 0.8f, 0.2f),
         PresetTier.PREMIUM, PresetCategory.REMIX,
+        requiredModules = setOf("graphic-eq", "parametric-eq", "os-ultra-v1-stereo"),
         parametricFilters = listOf(
             ParametricEqBand(
                 enabled = true, type = ParametricFilterType.LOW_SHELF,
@@ -231,32 +238,43 @@ enum class EqualizerPreset(
                 enabled = true, type = ParametricFilterType.HIGH_SHELF,
                 frequencyHz = 9_500f, q = 0.7f, gainDb = -0.3f
             )
-        )
+        ),
+        osUltraIntensityPercent = 24f
     ),
     ELECTRONIC_IMPACT(
         "electronic-impact", "Electronic Impact", "Rhythm and transient presence",
         listOf(3f, 3f, 1f, -1f, -2f, -1f, 1f, 2f, 2f, 1f),
-        PresetTier.PREMIUM, PresetCategory.ELECTRONIC
+        PresetTier.PREMIUM, PresetCategory.ELECTRONIC,
+        requiredModules = setOf("graphic-eq", "os-ultra-v1-stereo"),
+        osUltraIntensityPercent = 20f
     ),
     CINEMATIC_DIALOGUE(
-        "cinematic-dialogue", "Cinematic Dialogue", "Dialogue-first film playback",
+        "cinematic-dialogue", "Cinematic Dialogue", "Dialogue-first stereo film playback; no 5.1 decoding",
         listOf(-2f, -1f, -1f, 0f, 1f, 2f, 3f, 2f, 0f, -1f),
-        PresetTier.PREMIUM, PresetCategory.CINEMA
+        PresetTier.PREMIUM, PresetCategory.CINEMA,
+        requiredModules = setOf("graphic-eq", "os-ultra-v1-stereo"),
+        osUltraIntensityPercent = 28f
     ),
     ORCHESTRAL_DEPTH(
         "orchestral-depth", "Orchestral Depth", "Orchestral separation and air",
         listOf(2f, 1f, 0f, -1f, 0f, -1f, 1f, 2f, 1f, 2f),
-        PresetTier.PREMIUM, PresetCategory.ORCHESTRAL
+        PresetTier.PREMIUM, PresetCategory.ORCHESTRAL,
+        requiredModules = setOf("graphic-eq", "os-ultra-v1-stereo"),
+        osUltraIntensityPercent = 22f
     ),
     ACOUSTIC_DETAIL_PRO(
         "acoustic-detail-pro", "Acoustic Detail Pro", "Fine acoustic detail",
         listOf(0f, -1f, -1f, 0f, 1f, 2f, 2f, 1f, 0f, 0f),
-        PresetTier.PREMIUM, PresetCategory.ACOUSTIC
+        PresetTier.PREMIUM, PresetCategory.ACOUSTIC,
+        requiredModules = setOf("graphic-eq", "os-ultra-v1-stereo"),
+        osUltraIntensityPercent = 18f
     ),
     VOCAL_PRESENCE_PRO(
         "vocal-presence-pro", "Vocal Presence Pro", "Lead vocal focus",
         listOf(-1f, -1f, 0f, 1f, 2f, 3f, 3f, 1f, 0f, -1f),
-        PresetTier.PREMIUM, PresetCategory.VOICE
+        PresetTier.PREMIUM, PresetCategory.VOICE,
+        requiredModules = setOf("graphic-eq", "os-ultra-v1-stereo"),
+        osUltraIntensityPercent = 12f
     ),
     NIGHT_LISTENING(
         "night-listening", "Night Listening", "Volume-aware equal-loudness recipe · not yet available",
@@ -265,9 +283,11 @@ enum class EqualizerPreset(
         setOf("graphic-eq", "volume-aware-equal-loudness")
     ),
     GAMING_CLARITY(
-        "gaming-clarity", "Gaming Clarity", "Mid/high detail; does not create positional audio",
+        "gaming-clarity", "Gaming Clarity", "Mid/high stereo detail; no HRTF or positional-accuracy claim",
         listOf(0f, -1f, -2f, -1f, 0f, 1f, 3f, 3f, 2f, 0f),
-        PresetTier.PREMIUM, PresetCategory.GAMING
+        PresetTier.PREMIUM, PresetCategory.GAMING,
+        requiredModules = setOf("graphic-eq", "os-ultra-v1-stereo"),
+        osUltraIntensityPercent = 16f
     ),
     LIVE_STAGE(
         "live-stage", "Live Stage", "EQ component only · requires a validated spatial renderer",

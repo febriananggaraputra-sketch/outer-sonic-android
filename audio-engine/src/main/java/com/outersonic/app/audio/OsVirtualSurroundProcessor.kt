@@ -158,6 +158,29 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         onSettingsChanged?.invoke(updated)
     }
 
+    /**
+     * Applies an available Premium stereo scene atomically while preserving the manual output profile.
+     * The selected catalogue intensity is only a conservative starting point, not device calibration.
+     */
+    fun applyPresetScene(preset: EqualizerPreset): Boolean {
+        val intensity = preset.osUltraIntensityPercent ?: return false
+        if (
+            preset.tier != PresetTier.PREMIUM ||
+            preset.availability != PresetAvailability.AVAILABLE ||
+            "os-ultra-v1-stereo" !in preset.requiredModules ||
+            !intensity.isFinite()
+        ) {
+            return false
+        }
+        val safeIntensity = intensity.coerceIn(MIN_INTENSITY_PERCENT, MAX_INTENSITY_PERCENT)
+        val updated = settings.updateAndGet {
+            it.copy(enabled = true, intensityPercent = safeIntensity)
+        }
+        hasAppliedEffect = false
+        onSettingsChanged?.invoke(updated)
+        return true
+    }
+
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         sampleRate = inputAudioFormat.sampleRate
         hasReceivedPcmAudio = false

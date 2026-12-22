@@ -83,6 +83,26 @@ The Remix pair is designed for bass-forward DJ/dance edits, dugem playback, and 
 - Premium remains a locked production preview until a real Billing/entitlement path exists. The explicit Debug-only QA path may audition the available Premium candidate; this is not a paid entitlement.
 - Both are **candidate · not measured**. "Lampung-style remix" describes a listening target, not a claim that every regional remix mix has the same master. Final tuning needs level-matched listening on the phone speaker, AirPods Pro, Bluetooth speaker and a suitable PA/car route, while watching clipping/headroom and listening fatigue.
 
+## Premium OS ULTRA v1 stereo scene starting levels
+
+Nine existing Premium recipes now include conservative OS ULTRA v1 scene metadata. Selecting an available scene in the OS ULTRA collection applies its EQ recipe and enables the Internal Player stereo renderer at the starting intensity below. The manually selected output-tuning profile is preserved.
+
+| Premium scene | Starting intensity | Scope |
+|---|---:|---|
+| Hip Hop Studio Pro | 24% | Bass-focused stereo playback |
+| Karaoke Studio Pro | 12% | Backing-track playback only; no microphone processing or vocal removal |
+| Remix Pulse Pro | 24% | DJ/dance remix stereo playback |
+| Electronic Impact | 20% | Rhythm/transient stereo presentation |
+| Cinematic Dialogue | 28% | Stereo film playback; no 5.1 decoding |
+| Orchestral Depth | 22% | Stereo orchestral presentation |
+| Acoustic Detail Pro | 18% | Stereo acoustic playback |
+| Vocal Presence Pro | 12% | Stereo lead-vocal presentation |
+| Gaming Clarity | 16% | Stereo detail only; no HRTF or positional-accuracy claim |
+
+Percentages are adjustable candidate starting points, not measured device tuning or acoustic calibration. The scene changes only the renderer's enabled state and intensity; the manually selected General Stereo, Headphones / TWS, or Stereo Speakers output profile is preserved. OS ULTRA v1 remains bounded stereo mid/side widening plus a subtle 5 ms delayed-side reflection; it is not HRTF/binaural, Dolby Atmos, discrete 5.1, or object-based rendering.
+
+The mapping applies only to supported stereo PCM16 playback in Outer Sonic's Internal Player. The tonal EQ may still be forwarded to an available native external-EQ bridge, but this change does not provide spatial processing to third-party apps. Production Premium recipes remain gated by verified membership/Owner permissions; Debug-only access is a QA path, not billing.
+
 ## Hybrid signature design — planned, not yet wired into the app catalogue
 
 The live Kotlin catalogue now contains 15 Free and 15 Premium entries, including the Hip Hop, Karaoke and Remix pairs. The hybrid recipes below remain design candidates only until source code, bounds tests, DSP response measurements and physical listening validation are complete.

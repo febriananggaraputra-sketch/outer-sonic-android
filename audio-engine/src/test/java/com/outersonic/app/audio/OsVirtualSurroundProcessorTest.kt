@@ -1140,6 +1140,44 @@ class OsVirtualSurroundProcessorTest {
         }
     }
 
+    @Test
+    fun premiumPresetSceneAppliesItsIntensityAndPreservesTheSelectedOutputProfile() {
+        val processor = configuredProcessor(enabled = false, intensityPercent = 62f)
+        processor.setOutputProfile(OsUltraOutputProfile.HEADPHONES_TWS)
+        var observerCalls = 0
+        var observed: OsVirtualSurroundProcessor.Settings? = null
+        processor.onSettingsChanged = { settings ->
+            observerCalls += 1
+            observed = settings
+        }
+
+        assertTrue(processor.applyPresetScene(EqualizerPreset.REMIX_PULSE_PRO))
+
+        val updated = processor.snapshot()
+        assertTrue(updated.enabled)
+        assertEquals(24f, updated.intensityPercent, 0.0001f)
+        assertEquals(OsUltraOutputProfile.HEADPHONES_TWS, updated.outputProfile)
+        assertEquals(1, observerCalls)
+        assertEquals(updated, observed)
+        assertFalse(processor.hasAppliedEffect)
+    }
+
+    @Test
+    fun presetsWithoutAnAvailableOsUltraSceneLeaveSettingsAndObserversUntouched() {
+        val processor = configuredProcessor(enabled = false, intensityPercent = 33f)
+        processor.setOutputProfile(OsUltraOutputProfile.STEREO_SPEAKERS)
+        val before = processor.snapshot()
+        var observerCalls = 0
+        processor.onSettingsChanged = { observerCalls += 1 }
+
+        assertFalse(processor.applyPresetScene(EqualizerPreset.BALANCED_DAILY))
+        assertFalse(processor.applyPresetScene(EqualizerPreset.CINEMA_SPATIAL))
+        assertFalse(processor.applyPresetScene(EqualizerPreset.LIVE_STAGE))
+
+        assertEquals(before, processor.snapshot())
+        assertEquals(0, observerCalls)
+    }
+
     private fun configuredProcessor(
         enabled: Boolean,
         intensityPercent: Float = OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT

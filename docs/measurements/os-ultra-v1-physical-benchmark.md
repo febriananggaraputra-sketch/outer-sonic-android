@@ -11,8 +11,10 @@ The AndroidX Benchmark suite in `audio-engine-benchmark` measures:
 2. OS ULTRA enabled at 40% intensity.
 3. OS ULTRA enabled at 100% intensity.
 4. Ten-band EQ with adaptive headroom followed by OS ULTRA at 40%.
+5. OS ULTRA at 40% using the Headphones / TWS output-tuning candidate.
+6. OS ULTRA at 40% using the Stereo Speakers output-tuning candidate.
 
-Each scenario processes a reusable 10 ms PCM16 stereo block (480 frames at 48 kHz). Per-iteration input-buffer rewind uses AndroidX Benchmark `runWithMeasurementDisabled`, so fixture setup is excluded from the measured interval. The timed region includes processor input, DSP processing, and output handoff. The benchmark asserts that the processor consumes frames and preserves the expected output byte count. The active scenarios also assert that OS ULTRA reports an applied effect.
+Each scenario processes a reusable 10 ms PCM16 stereo block (480 frames at 48 kHz). The profile-specific cases compare the same fixture and intensity with different bounded coefficient candidates; they do not represent measured headphone or speaker calibration. Per-iteration input-buffer rewind uses AndroidX Benchmark `runWithMeasurementDisabled`, so fixture setup is excluded from the measured interval. The timed region includes processor input, DSP processing, and output handoff. The benchmark asserts that the processor consumes frames and preserves the expected output byte count. The active scenarios also assert that OS ULTRA reports an applied effect.
 
 ## Streaming true-peak limiter prototype scenarios
 

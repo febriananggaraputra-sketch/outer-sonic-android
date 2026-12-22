@@ -1050,6 +1050,34 @@ class TenBandEqualizerProcessorTest {
     }
 
     @Test
+    fun osUltraSceneMetadataIsLimitedToAvailablePremiumStereoCandidates() {
+        val expectedSceneNames = setOf(
+            "HIP_HOP_STUDIO_PRO",
+            "KARAOKE_STUDIO_PRO",
+            "REMIX_PULSE_PRO",
+            "ELECTRONIC_IMPACT",
+            "CINEMATIC_DIALOGUE",
+            "ORCHESTRAL_DEPTH",
+            "ACOUSTIC_DETAIL_PRO",
+            "VOCAL_PRESENCE_PRO",
+            "GAMING_CLARITY"
+        )
+        val scenes = EqualizerPreset.entries.filter { it.osUltraIntensityPercent != null }
+        assertEquals(expectedSceneNames, scenes.map { it.name }.toSet())
+        assertEquals(9, scenes.size)
+        scenes.forEach { preset ->
+            val intensity = preset.osUltraIntensityPercent
+            assertEquals(PresetTier.PREMIUM, preset.tier)
+            assertEquals(PresetAvailability.AVAILABLE, preset.availability)
+            assertTrue(intensity != null && intensity.isFinite() && intensity in 0f..35f)
+            assertTrue("OS ULTRA v1 module missing for ${preset.name}",
+                "os-ultra-v1-stereo" in preset.requiredModules)
+        }
+        assertEquals(null, EqualizerPreset.LIVE_STAGE.osUltraIntensityPercent)
+        assertEquals(null, EqualizerPreset.CINEMA_SPATIAL.osUltraIntensityPercent)
+    }
+
+    @Test
     fun verifiedPremiumEntitlementAppliesAvailableMemberPresetImmediately() {
         val processor = TenBandEqualizerProcessor()
 
