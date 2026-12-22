@@ -150,6 +150,45 @@ class OversampledTruePeakMeterTest {
     }
 
     @Test
+    fun singleStereoFramePathMatchesBlockPerFramePeakOutput() {
+        val frameCount = 4_096
+        val samples = FloatArray(frameCount * 2) { index ->
+            val frame = index / 2
+            val channelPhase = if (index % 2 == 0) 0.19 else 0.73
+            val base = 0.61 * sin(2.0 * PI * 0.213 * frame + channelPhase)
+            val upper = 0.17 * sin(2.0 * PI * 0.391 * frame + channelPhase * 0.7)
+            (base + upper).toFloat()
+        }
+
+        val expectedFramePeaks = FloatArray(frameCount)
+        val blockMeter = OversampledTruePeakMeter(channelCount = 2)
+        blockMeter.processInterleavedPcm(
+            samples = samples,
+            frameTruePeakOutput = expectedFramePeaks
+        )
+        blockMeter.finish()
+
+        val streamingMeter = OversampledTruePeakMeter(channelCount = 2)
+        repeat(frameCount) { frame ->
+            val actual = streamingMeter.processStereoFrame(
+                samples[frame * 2],
+                samples[frame * 2 + 1]
+            )
+            assertEquals(
+                "Single-frame meter result changed at frame $frame",
+                expectedFramePeaks[frame],
+                actual,
+                0f
+            )
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun singleStereoFramePathRejectsNonStereoMeters() {
+        OversampledTruePeakMeter(channelCount = 1).processStereoFrame(0.2f, -0.2f)
+    }
+
+    @Test
     fun channelsAreMeasuredIndependentlyAndHighestChannelWins() {
         val sampleRate = 48_000
         val frames = sampleRate / 10
