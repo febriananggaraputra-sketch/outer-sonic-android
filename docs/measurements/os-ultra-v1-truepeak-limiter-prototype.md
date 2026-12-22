@@ -149,3 +149,14 @@ The new deterministic programme-like fixture combines multiple frequency regions
 CI completed Android checks/lint, Debug APK assembly, unsigned Release APK assembly, benchmark APK assembly, API 35 emulator instrumentation, and report upload. The benchmark APK was assembled only; no physical-device benchmark timing was executed. No physical listening, CPU/allocation/latency/underrun/thermal result is available.
 
 Commit `4f112c0` changes the test fixture only (including the missing `exp` import and hoisting the burst-center array out of the frame loop). The production limiter algorithm/default guard, OS ULTRA DSP, and Internal Player playback path remain unchanged. The limiter remains experimental and disconnected from Internal Player.
+
+
+## CI #417 — documentation follow-up validation
+
+CI #417 completed successfully on README documentation commit `1dd00090ef920cac0b8f563b3bef268b24975fbe`: [run #417](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50851347771).
+
+The test-report artifact (ID `17460556282`) was downloaded and all JUnit XML files were independently parsed. Results: **140 Audio Engine JVM + 115 App JVM + 44 API 35 emulator = 299 passed, 0 failures, 0 errors, 0 skipped**. All **18** `TruePeakLimiterAudioProcessorTest` cases passed.
+
+CI #417 validates the README-only status follow-up and repeats the existing digital regression suite; it does not add new signal fixtures or strengthen the true-peak reference qualification. Debug and unsigned Release APKs plus the AndroidX benchmark APK were assembled. The benchmark APK was not run for physical-device timing. No physical CPU/allocation/latency/underrun/thermal measurement, output-route validation, or level-matched physical listening result is available.
+
+No production DSP, default limiter guard, OS ULTRA processing, or Internal Player playback path changed. The linked-stereo limiter remains experimental and disconnected from Internal Player. The test-only 16x/32-tap windowed-sinc estimate remains a non-standardized, non-certified research cross-check and cannot support a universal true-peak safety claim.
