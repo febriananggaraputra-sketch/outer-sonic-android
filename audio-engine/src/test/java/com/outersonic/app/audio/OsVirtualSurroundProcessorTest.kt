@@ -1141,6 +1141,60 @@ class OsVirtualSurroundProcessorTest {
     }
 
     @Test
+    fun premiumPresetSceneDrivesItsConfiguredIntensityIntoPcmOutput() {
+        val processor = OsVirtualSurroundProcessor().apply {
+            setOutputProfile(OsUltraOutputProfile.HEADPHONES_TWS)
+            setEnabled(false)
+            setIntensityPercent(0f)
+        }
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+
+        assertTrue(processor.applyPresetScene(EqualizerPreset.REMIX_PULSE_PRO))
+
+        val frameCount = 4_800
+        val inputLeft = ShortArray(frameCount)
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(frameCount) { frame ->
+            val sample = (8_000.0 * sin(2.0 * PI * 1_000.0 * frame / 48_000.0))
+                .roundToInt()
+                .toShort()
+            inputLeft[frame] = sample
+            input.putShort(sample)
+            input.putShort((-sample.toInt()).toShort())
+        }
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val outputLeft = ShortArray(frameCount) {
+            val left = output.short
+            output.short // Consume the paired right-channel sample.
+            left
+        }
+
+        assertTrue("The applied Premium scene must process active PCM frames", processor.hasAppliedEffect)
+
+        val analysisStartFrame = frameCount - 960
+        var inputEnergy = 0.0
+        var outputEnergy = 0.0
+        for (frame in analysisStartFrame until frameCount) {
+            val source = inputLeft[frame].toDouble()
+            val processed = outputLeft[frame].toDouble()
+            inputEnergy += source * source
+            outputEnergy += processed * processed
+        }
+        val leftChannelRmsRatio = sqrt(outputEnergy / inputEnergy)
+
+        assertTrue(
+            "The 24% Remix Pulse scene on the Headphones / TWS profile must produce its bounded " +
+                "stereo-side gain (measured RMS ratio=$leftChannelRmsRatio)",
+            leftChannelRmsRatio in 1.07..1.12
+        )
+    }
+
+    @Test
     fun premiumPresetSceneAppliesItsIntensityAndPreservesTheSelectedOutputProfile() {
         val processor = configuredProcessor(enabled = false, intensityPercent = 62f)
         processor.setOutputProfile(OsUltraOutputProfile.HEADPHONES_TWS)
