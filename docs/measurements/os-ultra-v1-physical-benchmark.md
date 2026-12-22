@@ -36,6 +36,18 @@ Both tests process the same pre-generated 480-frame (10 ms), 48 kHz stereo fixtu
 
 AndroidX Microbenchmark reports timing and allocation counts by default. The measurements must be run on physical Android hardware; CI assembly only verifies that the benchmark APK builds. These paired measurements are intended to establish whether the source-level allocation avoidance survives ART optimization on the target device. No allocation reduction or timing improvement is claimed until the physical results are collected.
 
+## True-peak detector candidate cost comparison
+
+A separate AndroidX microbenchmark compares three frame-by-frame detector paths on the same pre-generated 480-frame (10 ms), 48 kHz stereo fixture:
+
+1. The current 4x Annex 2 meter using `processStereoFrame()`.
+2. The research-only 8x, 32-tap Blackman-windowed-sinc candidate.
+3. The research-only 16x, 32-tap Blackman-windowed-sinc candidate.
+
+Candidate coefficients, history arrays, and the input fixture are prepared outside the measured loop. The timed section processes the same number of stereo frames and consumes the accumulated peak once per block. The benchmark-local candidate implementation mirrors the coefficient and causal-history convention in `OversampledTruePeakAccuracySweepTest`; it is a computational comparison, not a second validated meter implementation.
+
+AndroidX timing and allocation reports must be collected on physical hardware. CI assembly only proves that the instrumentation code compiles. A faster/slower result does not establish accuracy, standards compliance, output-ceiling safety, or suitability for production. Keep the 8x/16x filters test-only until their numerical behavior is independently qualified and their physical cost is measured.
+
 ## Run procedure
 
 Run on a physical Android device with USB debugging / Android Studio test deployment available to the developer. This is a development instruction only; the Outer Sonic app itself does not require ADB, root, or Shizuku.
