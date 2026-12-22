@@ -331,6 +331,18 @@ class TruePeakLimiterAudioProcessorTest {
                 referenceOutput = output
             }
         }
+
+        val crossCheckSixteenTimes = measureSixteenTimesWindowedSincPeak(
+            requireNotNull(referenceOutput) { "Transient fixture did not produce output." }
+        )
+        assertTrue(
+            "Transient fixture 16x/32-tap estimate must remain finite and positive: $crossCheckSixteenTimes",
+            crossCheckSixteenTimes.isFinite() && crossCheckSixteenTimes > 0f
+        )
+        assertTrue(
+            "Transient fixture test-only 16x/32-tap estimate exceeded the nominal ceiling: $crossCheckSixteenTimes",
+            crossCheckSixteenTimes <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+        )
     }
 
     @Test
@@ -372,6 +384,7 @@ class TruePeakLimiterAudioProcessorTest {
             intArrayOf(17, 5, 97, 3, 257, 1, 64)
         )
         val reading = measureTruePeak(output)
+        val crossCheckSixteenTimes = measureSixteenTimesWindowedSincPeak(output)
 
         assertEquals("Near-Nyquist tail fixture must preserve frame count", input.size, output.size)
         assertTrue(
@@ -386,6 +399,14 @@ class TruePeakLimiterAudioProcessorTest {
             "Near-Nyquist tail true peak exceeded the limiter ceiling: ${reading.truePeak}",
             reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
         )
+        assertTrue(
+            "Near-Nyquist tail test-only 16x/32-tap estimate must remain finite and positive: $crossCheckSixteenTimes",
+            crossCheckSixteenTimes.isFinite() && crossCheckSixteenTimes > 0f
+        )
+        assertTrue(
+            "Near-Nyquist tail test-only 16x/32-tap estimate exceeded the nominal ceiling: $crossCheckSixteenTimes",
+            crossCheckSixteenTimes <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+        )
     }
 
     @Test
@@ -394,6 +415,7 @@ class TruePeakLimiterAudioProcessorTest {
         val frameCount = 8_192
         val phaseSeeds = intArrayOf(0, 1, 5, 9, 13, 17, 23, 31, 39, 47)
         val amplitudes = doubleArrayOf(0.38, 0.33, 0.24, 0.16)
+        var worstSixteenTimesPeak = 0f
 
         phaseSeeds.forEach { seed ->
             val baseFrequencyHz = 16_600.0 + (seed * 137 % 7_000)
@@ -465,7 +487,23 @@ class TruePeakLimiterAudioProcessorTest {
                     referenceOutput = output
                 }
             }
+
+            // The output is asserted bit-identical across the three chunk layouts;
+            // measure its independent 16x estimate once per deterministic phase seed.
+            val crossCheckSixteenTimes = measureSixteenTimesWindowedSincPeak(
+                requireNotNull(referenceOutput) { "Phase seed $seed did not produce output." }
+            )
+            worstSixteenTimesPeak = maxOf(worstSixteenTimesPeak, crossCheckSixteenTimes)
+            assertTrue(
+                "Phase seed $seed test-only 16x/32-tap estimate must remain finite and positive: $crossCheckSixteenTimes",
+                crossCheckSixteenTimes.isFinite() && crossCheckSixteenTimes > 0f
+            )
+            assertTrue(
+                "Phase seed $seed test-only 16x/32-tap estimate exceeded the nominal ceiling: $crossCheckSixteenTimes",
+                crossCheckSixteenTimes <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+            )
         }
+        System.out.println("NEAR_NYQUIST_PHASE_SWEEP_WORST_16X=$worstSixteenTimesPeak")
     }
 
     @Test
