@@ -34,3 +34,20 @@ These are synthetic model results only. They are not Kotlin unit-test results, A
 ## Product boundaries
 
 OS ULTRA v1 remains stereo widening plus a short delayed-side reflection. It is not HRTF, binaural rendering, Dolby Atmos, or discrete multichannel surround. Unsupported PCM formats continue through Media3 without OS ULTRA processing.
+
+
+## Output-tuning profiles — engineering candidates
+
+OS ULTRA v1 now exposes three manually selected output-tuning candidates. Each profile changes the actual mid/side renderer coefficients; profile changes are smoothed on the audio thread using the existing 20 ms control-smoothing interval.
+
+| Profile | Maximum side-width addition | Delayed-side reflection | Intended route |
+|---|---:|---:|---|
+| General Stereo | 0.45 | 0.025 | Unknown / general stereo route; preserves the original v1 response |
+| Headphones / TWS | 0.38 | 0.012 | Headphones and generic TWS; not model-specific calibration |
+| Stereo Speakers | 0.32 | 0.010 | Known stereo speakers; not a mono phone-speaker mode |
+
+These values are bounded engineering starting points, not measurements. They are user-selected rather than automatically inferred from an Android route name. A Bluetooth product name, AirPods Pro label, or connected endpoint does not reveal the transducer frequency response, listening-position channel layout, or room acoustics.
+
+The selected profile is persisted in OS ULTRA settings schema v2. Schema v1 settings migrate to General Stereo, preserving the previous v1 response. Digital regression tests verify distinct side-response targets, smoothed profile switching, persistence, and schema-v1 migration.
+
+**Physical acceptance remains pending:** compare all three profiles using level-matched material on the built-in speaker path, AirPods Pro/TWS, a known stereo Bluetooth speaker, and car/active-speaker stereo output where available. Record a mono phone-speaker path as mono/downmixed behavior, not as stereo-speaker validation. Profile names and coefficients may change after those measurements and listening results.

@@ -14,6 +14,38 @@ import kotlin.math.roundToInt
 import kotlin.math.tanh
 
 /**
+ * Candidate output-tuning profiles for OS ULTRA v1.
+ *
+ * These bounded starting points are not measured acoustic calibration.
+ * General Stereo preserves the original v1 renderer response.
+ */
+enum class OsUltraOutputProfile(
+    val label: String,
+    val description: String,
+    val maxStereoWidthAddition: Float,
+    val maxEarlyReflection: Float
+) {
+    GENERAL_STEREO(
+        label = "General Stereo",
+        description = "Original v1 response; neutral starting point for an unknown stereo route.",
+        maxStereoWidthAddition = 0.45f,
+        maxEarlyReflection = 0.025f
+    ),
+    HEADPHONES_TWS(
+        label = "Headphones / TWS",
+        description = "Restrained widening and reduced delayed-side reflection. Generic starting point, not AirPods-specific calibration.",
+        maxStereoWidthAddition = 0.38f,
+        maxEarlyReflection = 0.012f
+    ),
+    STEREO_SPEAKERS(
+        label = "Stereo Speakers",
+        description = "Moderate widening and low reflection for a known stereo-speaker path; not a mono phone-speaker mode.",
+        maxStereoWidthAddition = 0.32f,
+        maxEarlyReflection = 0.010f
+    )
+}
+
+/**
  * Conservative stereo virtualization for the Internal Player's PCM16 path.
  *
  * This processor widens only the stereo side signal and adds a very quiet,
@@ -26,7 +58,8 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
 
     data class Settings(
         val enabled: Boolean = false,
-        val intensityPercent: Float = DEFAULT_INTENSITY_PERCENT
+        val intensityPercent: Float = DEFAULT_INTENSITY_PERCENT,
+        val outputProfile: OsUltraOutputProfile = OsUltraOutputProfile.GENERAL_STEREO
     )
 
     companion object {
@@ -36,8 +69,6 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
 
         private const val REQUIRED_CHANNEL_COUNT = 2
         private const val EARLY_REFLECTION_DELAY_MS = 5f
-        private const val MAX_STEREO_WIDTH_ADDITION = 0.45f
-        private const val MAX_EARLY_REFLECTION = 0.025f
         private const val INTENSITY_SMOOTHING_MS = 20f
         private const val SIDE_LIMITER_CEILING = 0.95f
         private const val SIDE_LIMITER_HOLD_MS = 200f
@@ -54,6 +85,8 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
 
     // Audio-thread-owned smoothing and adaptive side-only headroom state.
     private var smoothedIntensity = 0f
+    private var smoothedStereoWidthAddition = OsUltraOutputProfile.GENERAL_STEREO.maxStereoWidthAddition
+    private var smoothedEarlyReflection = OsUltraOutputProfile.GENERAL_STEREO.maxEarlyReflection
     private var intensitySmoothingAlpha = 0f
     private var sideLimiterGain = 1f
     private var sideLimiterReleaseCoefficient = 0f
@@ -103,6 +136,13 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         onSettingsChanged?.invoke(updated)
     }
 
+    /** Selects a bounded output-tuning candidate; coefficient changes are smoothed on the audio thread. */
+    fun setOutputProfile(outputProfile: OsUltraOutputProfile) {
+        val updated = settings.updateAndGet { it.copy(outputProfile = outputProfile) }
+        hasAppliedEffect = false
+        onSettingsChanged?.invoke(updated)
+    }
+
     fun applyDeviceProfile(profile: DeviceAudioProfile) {
         setEnabled(profile.surroundEnabled)
         setIntensityPercent(profile.surroundIntensityPercent)
@@ -141,6 +181,8 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         } else {
             0f
         }
+        smoothedStereoWidthAddition = initialSettings.outputProfile.maxStereoWidthAddition
+        smoothedEarlyReflection = initialSettings.outputProfile.maxEarlyReflection
         intensitySmoothingAlpha = (
             1.0 - exp(
                 -1.0 / (INTENSITY_SMOOTHING_MS / 1_000.0 * sampleRate)
@@ -175,6 +217,8 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         } else {
             0f
         }
+        val targetStereoWidthAddition = current.outputProfile.maxStereoWidthAddition
+        val targetEarlyReflection = current.outputProfile.maxEarlyReflection
 
         val frameBytes = REQUIRED_CHANNEL_COUNT * Short.SIZE_BYTES
         var framesProcessed = 0L
@@ -200,12 +244,16 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
             } else {
                 nextIntensity
             }
+            smoothedStereoWidthAddition +=
+                (targetStereoWidthAddition - smoothedStereoWidthAddition) * intensitySmoothingAlpha
+            smoothedEarlyReflection +=
+                (targetEarlyReflection - smoothedEarlyReflection) * intensitySmoothingAlpha
             val intensity = smoothedIntensity.coerceIn(0f, 1f)
 
             if (intensity > MIN_ACTIVE_INTENSITY) {
                 effectFramesProcessed = true
-                val stereoWidth = 1f + MAX_STEREO_WIDTH_ADDITION * intensity
-                val reflection = MAX_EARLY_REFLECTION * intensity
+                val stereoWidth = 1f + smoothedStereoWidthAddition * intensity
+                val reflection = smoothedEarlyReflection * intensity
                 val mid = (left + right) * 0.5f
                 val side = (left - right) * 0.5f
                 val delayedSide = (delayedLeft - delayedRight) * 0.5f
@@ -299,6 +347,8 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         } else {
             0f
         }
+        smoothedStereoWidthAddition = current.outputProfile.maxStereoWidthAddition
+        smoothedEarlyReflection = current.outputProfile.maxEarlyReflection
         resetSideLimiter()
         hasReceivedPcmAudio = false
         hasAppliedEffect = false
@@ -310,6 +360,8 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
         delayRight = FloatArray(0)
         delayCursor = 0
         smoothedIntensity = 0f
+        smoothedStereoWidthAddition = OsUltraOutputProfile.GENERAL_STEREO.maxStereoWidthAddition
+        smoothedEarlyReflection = OsUltraOutputProfile.GENERAL_STEREO.maxEarlyReflection
         intensitySmoothingAlpha = 0f
         sideLimiterReleaseCoefficient = 0f
         sideLimiterHoldFrames = 0
