@@ -164,7 +164,7 @@ No production DSP, default limiter guard, OS ULTRA processing, or Internal Playe
 
 CI #419 completed successfully on commit `6a59999edee3505a4ffef171683337c8347715b0`: [run #419](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50988387067).
 
-The test-report artifact (ID `17518351005`) was downloaded and all JUnit XML reports were independently parsed. Results: **142 Audio Engine JVM + 115 App JVM + 44 API 35 emulator = 301 passed, 0 failures, 0 errors, 0 skipped**. All **20** `TruePeakLimiterAudioProcessorTest` cases passed.
+The test-report artifact (ID `17518351005`) was downloaded and all JUnit XML reports were independently parsed. Results: **142 Audio Engine JVM + 115 App JVM + 44 API 35 emulator = 301 passed, 0 failures, 0 errors, 0 skipped**. All **18** `TruePeakLimiterAudioProcessorTest` cases and all **18** `OversampledTruePeakMeterTest` cases passed. The latter includes the two new scalar-frame regressions.
 
 The meter now exposes `processStereoFrame(left, right)`, which updates the same stereo history and true-peak calculation as the block path and returns the frame peak as a primitive `Float`. The streaming limiter calls this scalar path directly and no longer passes a one-frame scratch sample array or receives a per-frame `Reading` object. Its `meterFrameSamples` and `meterFramePeak` scratch arrays were removed. This avoids the source-level per-frame result-object creation associated with calling the block API once per frame; it is not a measured heap-allocation reduction.
 
@@ -173,3 +173,12 @@ Two new meter regressions passed: `singleStereoFramePathMatchesBlockPerFramePeak
 CI completed Android checks/lint, Debug APK assembly, unsigned Release APK assembly, benchmark APK assembly, API 35 emulator instrumentation, and test-report upload. Artifacts: [test reports](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50988387067/artifacts/17518351005), [Debug APK](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50988387067/artifacts/17517846945), [unsigned Release APK](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50988387067/artifacts/17518560748), and [benchmark APK](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50988387067/artifacts/17517613992).
 
 The change is limited to the experimental meter/limiter prototype and its tests. The 4-phase/12-tap coefficients, 48 kHz restriction, nominal 0.92 ceiling, internal 1% margin, ten-frame streaming look-ahead, and 100 ms release remain unchanged. Neither limiter prototype is connected to the Internal Player playback graph. The benchmark APK was assembled but no physical-device benchmark was executed; no heap-allocation, CPU, latency, underrun, thermal, acoustic, or level-matched listening result is available.
+
+
+## CI #420 — documentation validation
+
+CI #420 completed successfully on documentation commit `71b9cba3adba1ac0cc3df720401fda04c2551839`: [run #420](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/50990377520).
+
+The test-report artifact (ID `17518278540`) was downloaded and all JUnit XML files were independently parsed. Results: **142 Audio Engine JVM + 115 App JVM + 44 API 35 emulator = 301 passed, 0 failures, 0 errors, 0 skipped**. The per-suite counts include **18** `TruePeakLimiterAudioProcessorTest` cases and **18** `OversampledTruePeakMeterTest` cases; the latter includes the two scalar-frame meter regressions.
+
+CI completed Android checks/lint, Debug APK assembly, unsigned Release APK assembly, benchmark APK assembly, API 35 emulator instrumentation, and test-report upload. This was a documentation-validation run; it does not add DSP or playback changes. The benchmark APK was assembled but not executed for physical-device timing. No physical allocation, CPU, latency, underrun, thermal, acoustic or level-matched listening result is available.
