@@ -44,6 +44,7 @@ class TruePeakLimiterAudioProcessorTest {
                 intArrayOf(1, 13, 2, 127, 31, 509)
             )
             val reading = measureTruePeak(limited)
+            val crossCheckSixteenTimes = measureSixteenTimesWindowedSincPeak(limited)
 
             assertEquals("${fixture.name}: streaming output must preserve frame count",
                 osUltraPcm.size, limited.size)
@@ -58,6 +59,10 @@ class TruePeakLimiterAudioProcessorTest {
             assertTrue(
                 "${fixture.name}: output true peak exceeded the streaming ceiling: ${reading.truePeak}",
                 reading.truePeak <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
+            )
+            assertTrue(
+                "${fixture.name}: test-only 16x/32-tap estimate exceeded the nominal ceiling: " + crossCheckSixteenTimes,
+                crossCheckSixteenTimes <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
             )
         }
     }
@@ -164,7 +169,8 @@ class TruePeakLimiterAudioProcessorTest {
         }
 
         val guardedCeiling =
-            TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING * 0.99f
+            TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING *
+                TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_GUARD_FACTOR
         val inputEstimate = measureSixteenTimesWindowedSincPeak(input)
         assertTrue(
             "The long stereo fixture must remain below the internal guarded ceiling: " +
@@ -558,7 +564,7 @@ class TruePeakLimiterAudioProcessorTest {
         val frameCount = 8_192
         val amplitude = 23_500
         val seeds = intArrayOf(1, 17, 20_261_221)
-        // Relative to the nominal 0.92 ceiling. The current effective production guard is 0.99.
+        // Relative to the nominal 0.92 ceiling. The current experimental default is 0.89.
         // Candidate factors are test-only characterization, not proposed release settings.
         val guardFactors = floatArrayOf(
             0.99f, 0.975f, 0.965f, 0.95f, 0.93f, 0.92f,
@@ -582,11 +588,8 @@ class TruePeakLimiterAudioProcessorTest {
             var firstPassingPeak = Float.NaN
 
             guardFactors.forEachIndexed { guardIndex, guardFactor ->
-                // The processor applies its fixed 0.99 internal factor. Lower the
-                // constructor ceiling so the effective target equals nominal*guardFactor.
-                val configuredCeiling = nominalCeiling * guardFactor / 0.99f
-                val wholeProcessor = configuredLimiter(configuredCeiling)
-                val fragmentedProcessor = configuredLimiter(configuredCeiling)
+                val wholeProcessor = configuredLimiter(guardFactor = guardFactor)
+                val fragmentedProcessor = configuredLimiter(guardFactor = guardFactor)
                 val wholeOutput = processChunks(wholeProcessor, input, chunkPatterns[0])
                 val fragmentedOutput = processChunks(fragmentedProcessor, input, chunkPatterns[1])
                 assertArrayEquals(
@@ -658,64 +661,65 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
-    fun streamingFourTimesControlledBroadbandOutputExceedsNominalCeilingInSixteenTimesReference() {
+    fun defaultGuardKeepsBroadbandStressBelowNominalCeilingInSixteenTimesReference() {
         val frameCount = 8_192
         val amplitude = 23_500
         val seeds = intArrayOf(1, 17, 20_261_221)
-        val chunkPatterns = listOf(
-            intArrayOf(frameCount),
-            intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
-        )
+        val chunkPatterns = listOf(intArrayOf(frameCount), intArrayOf(1, 7, 13, 29, 3, 64, 5, 127))
         val ceiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
-
+        var worstObservedPeak = 0f
         seeds.forEach { seed ->
             val random = java.util.Random(seed.toLong())
-            val input = ShortArray(frameCount * 2) {
-                (random.nextInt(amplitude * 2 + 1) - amplitude).toShort()
-            }
-            var wholeBufferReference: ShortArray? = null
-
+            val input = ShortArray(frameCount * 2) { (random.nextInt(amplitude * 2 + 1) - amplitude).toShort() }
+            var referenceOutput: ShortArray? = null
             chunkPatterns.forEachIndexed { patternIndex, chunkPattern ->
                 val processor = configuredLimiter()
                 val output = processChunks(processor, input, chunkPattern)
                 val internalFourTimes = measureTruePeak(output)
                 val crossCheckSixteenTimes = measureSixteenTimesWindowedSincPeak(output)
-
-                assertEquals(
-                    "Seed $seed changed frame count for chunk pattern $patternIndex",
-                    input.size,
-                    output.size
-                )
-                assertTrue(
-                    "Seed $seed must exercise limiter gain reduction for chunk pattern $patternIndex",
-                    processor.maximumGainReductionDb > 1f
-                )
-                assertTrue(
-                    "Seed $seed 4x sample peak exceeded the nominal ceiling: ${internalFourTimes.samplePeak}",
-                    internalFourTimes.samplePeak <= ceiling + 0.0015f
-                )
-                assertTrue(
-                    "Seed $seed 4x FIR true peak exceeded its own nominal ceiling: ${internalFourTimes.truePeak}",
-                    internalFourTimes.truePeak <= ceiling + 0.0015f
-                )
-                assertTrue(
-                    "Seed $seed test-only 16x/32-tap windowed-sinc estimate did not expose " +
-                        "the difference from the 4x reading: $crossCheckSixteenTimes",
-                    crossCheckSixteenTimes > ceiling * 1.01f
-                )
-
-                wholeBufferReference?.let { reference ->
-                    assertArrayEquals(
-                        "Seed $seed limited PCM changed with chunk pattern $patternIndex",
-                        reference,
-                        output
-                    )
-                } ?: run {
-                    wholeBufferReference = output
-                }
+                worstObservedPeak = maxOf(worstObservedPeak, crossCheckSixteenTimes)
+                assertEquals("Seed $seed changed frame count for chunk pattern $patternIndex", input.size, output.size)
+                assertTrue("Seed $seed must exercise limiter gain reduction", processor.maximumGainReductionDb > 1f)
+                assertTrue("Seed $seed 4x sample peak exceeded the nominal ceiling: ${internalFourTimes.samplePeak}",
+                    internalFourTimes.samplePeak <= ceiling + 0.0015f)
+                assertTrue("Seed $seed 4x FIR true peak exceeded the nominal ceiling: ${internalFourTimes.truePeak}",
+                    internalFourTimes.truePeak <= ceiling + 0.0015f)
+                assertTrue("Seed $seed test-only 16x/32-tap estimate exceeded the nominal ceiling: $crossCheckSixteenTimes",
+                    crossCheckSixteenTimes <= ceiling + 0.0015f)
+                referenceOutput?.let { assertArrayEquals("Seed $seed output changed with chunk pattern $patternIndex", it, output) }
+                    ?: run { referenceOutput = output }
             }
         }
+        System.out.println("TRUE_PEAK_GUARD_089_BROADBAND_WORST_16X=$worstObservedPeak ceiling=$ceiling")
     }
+
+    @Test
+    fun legacyOnePercentGuardCanExceedNominalCeilingInSixteenTimesReference() {
+        val frameCount = 8_192
+        val amplitude = 23_500
+        val seeds = intArrayOf(1, 17, 20_261_221)
+        val legacyGuardFactor = 0.99f
+        val chunkPatterns = listOf(intArrayOf(frameCount), intArrayOf(1, 7, 13, 29, 3, 64, 5, 127))
+        val ceiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        var observedOvershoot = false
+        seeds.forEach { seed ->
+            val random = java.util.Random(seed.toLong())
+            val input = ShortArray(frameCount * 2) { (random.nextInt(amplitude * 2 + 1) - amplitude).toShort() }
+            chunkPatterns.forEachIndexed { patternIndex, chunkPattern ->
+                val processor = configuredLimiter(guardFactor = legacyGuardFactor)
+                val output = processChunks(processor, input, chunkPattern)
+                val internalFourTimes = measureTruePeak(output)
+                val crossCheckSixteenTimes = measureSixteenTimesWindowedSincPeak(output)
+                assertEquals("Legacy guard seed $seed changed frame count for pattern $patternIndex", input.size, output.size)
+                assertTrue("Legacy guard seed $seed must exercise gain reduction", processor.maximumGainReductionDb > 1f)
+                assertTrue("Legacy 4x detector sample peak exceeded its ceiling", internalFourTimes.samplePeak <= ceiling + 0.0015f)
+                assertTrue("Legacy 4x detector reading exceeded its ceiling", internalFourTimes.truePeak <= ceiling + 0.0015f)
+                if (crossCheckSixteenTimes > ceiling * 1.01f) observedOvershoot = true
+            }
+        }
+        assertTrue("The legacy 1% reserve must remain covered by a regression showing its known under-read", observedOvershoot)
+    }
+
     @Test
     fun releaseRecoversSmoothlyAfterLoudProgrammeWithoutAbruptGainJump() {
         val sampleRateHz = 48_000
@@ -832,6 +836,10 @@ class TruePeakLimiterAudioProcessorTest {
                     "Programme-like seed $seed 16x estimate must include at least the sample peak",
                     crossCheckSixteenTimes + 0.0001f >= internalFourTimes.samplePeak
                 )
+                assertTrue(
+                    "Programme-like seed $seed test-only 16x/32-tap estimate exceeded the nominal ceiling: $crossCheckSixteenTimes",
+                    crossCheckSixteenTimes <= nominalCeiling + ceilingTolerance
+                )
 
                 System.out.println(
                     "OS_ULTRA_PROGRAMME_STRESS seed=$seed chunks=$patternIndex " +
@@ -939,9 +947,13 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     private fun configuredLimiter(
-        truePeakCeiling: Float = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        truePeakCeiling: Float = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING,
+        guardFactor: Float = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_GUARD_FACTOR
     ): TruePeakLimiterAudioProcessor {
-        val processor = TruePeakLimiterAudioProcessor(truePeakCeiling = truePeakCeiling)
+        val processor = TruePeakLimiterAudioProcessor(
+            truePeakCeiling = truePeakCeiling,
+            truePeakGuardFactor = guardFactor
+        )
         assertEquals(
             AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT),
             processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))

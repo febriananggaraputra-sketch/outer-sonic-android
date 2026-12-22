@@ -21,7 +21,7 @@ Each scenario processes a reusable 10 ms PCM16 stereo block (480 frames at 48 kH
 The AndroidX Benchmark suite also includes two separate scenarios for the experimental `TruePeakLimiterAudioProcessor`:
 
 1. Streaming limiter bypass, 48 kHz stereo PCM16.
-2. Streaming limiter active, 48 kHz stereo PCM16 with a deterministic high-level periodic multitone fixture that must exercise gain reduction. The streaming prototype uses a 1% internal detector safety margin below its nominal ceiling.
+2. Streaming limiter active, 48 kHz stereo PCM16 with a deterministic high-level periodic multitone fixture that must exercise gain reduction. The experimental prototype now uses a 0.89 internal guard factor (an 11% reserve below its configured ceiling), selected from deterministic broadband and programme-like 16x/32-tap test-only stress checks. This remains a provisional fixture-based guard, not a universal true-peak guarantee or release setting.
 
 Each iteration processes one 10 ms block (480 frames). The active scenario primes the ten-frame look-ahead before measurement using the first ten frames of the periodic fixture. The measured block begins at fixture frame 10 and continues the same sequence without a discontinuity; subsequent 480-frame blocks repeat the exact 10 ms periodic fixture. Priming, format configuration, fixture generation, and end-of-stream drain are outside the measured interval. The timed region includes per-iteration input-buffer rewind exclusion, `queueInput()`, DSP processing, and output handoff. It asserts the expected 1,920-byte output block, confirms gain reduction in the active case, and drains the ten-frame EOS tail after measurement.
 
