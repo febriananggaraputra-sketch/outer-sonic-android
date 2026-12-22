@@ -41,10 +41,9 @@ class OversampledTruePeakAccuracySweepTest {
         // platform-independent Float arithmetic while still catching drift.
         assertTrue("4x lower error bound was " + fourTimes.minErrorDb, fourTimes.minErrorDb >= -0.31)
         assertTrue("4x upper error bound was " + fourTimes.maxErrorDb, fourTimes.maxErrorDb <= 0.23)
-        // The streaming prototype currently uses a 1% amplitude reserve (~0.087 dB).
-        // Keep the known 4x under-read versus the analytic sine peak visible: this
-        // sweep demonstrates that the reserve is narrower than the characterized
-        // 4x meter under-read envelope and must not be treated as a qualification.
+        // The former 1% amplitude reserve (~0.087 dB) was narrower than the
+        // characterized 4x under-read envelope. Keep that historical mismatch visible;
+        // the newer 0.89 stress-fixture guard is still provisional, not a qualification.
         val onePercentGuardDb = 20.0 * log10(0.99)
         assertTrue(
             "The 1% guard ($onePercentGuardDb dB) is narrower than the characterized " +

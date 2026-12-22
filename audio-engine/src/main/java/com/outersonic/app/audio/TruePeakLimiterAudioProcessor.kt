@@ -25,7 +25,9 @@ import kotlin.math.roundToInt
 class TruePeakLimiterAudioProcessor(
     val truePeakCeiling: Float = DEFAULT_TRUE_PEAK_CEILING,
     val releaseMs: Float = DEFAULT_RELEASE_MS,
-    initiallyEnabled: Boolean = true
+    initiallyEnabled: Boolean = true,
+    /** Provisional reserve characterized against deterministic 16x test-only stress fixtures. */
+    val truePeakGuardFactor: Float = DEFAULT_TRUE_PEAK_GUARD_FACTOR
 ) : BaseAudioProcessor() {
 
     companion object {
@@ -33,6 +35,7 @@ class TruePeakLimiterAudioProcessor(
         const val CHANNEL_COUNT = 2
         const val DEFAULT_TRUE_PEAK_CEILING = 0.92f
         const val DEFAULT_RELEASE_MS = 100f
+        const val DEFAULT_TRUE_PEAK_GUARD_FACTOR = 0.89f
         const val LOOK_AHEAD_FRAMES = 10
 
         private const val BYTES_PER_FRAME = CHANNEL_COUNT * Short.SIZE_BYTES
@@ -86,6 +89,9 @@ class TruePeakLimiterAudioProcessor(
         }
         require(releaseMs.isFinite() && releaseMs > 0f) {
             "Release time must be finite and greater than zero."
+        }
+        require(truePeakGuardFactor.isFinite() && truePeakGuardFactor > 0f && truePeakGuardFactor <= 1f) {
+            "True-peak guard factor must be finite and in the range (0, 1]."
         }
     }
 
@@ -262,7 +268,7 @@ class TruePeakLimiterAudioProcessor(
 
         // Keep a small reserve for detector quantization, linked gain movement and PCM16 output.
         // This is an experimental margin, not a universal reconstruction guarantee.
-        val guardedCeiling = truePeakCeiling * TRUE_PEAK_SAFETY_MARGIN
+        val guardedCeiling = truePeakCeiling * truePeakGuardFactor
         val targetGain = if (localTruePeak > guardedCeiling && localTruePeak > 0f) {
             guardedCeiling / localTruePeak
         } else {
