@@ -127,7 +127,6 @@ class OversampledTruePeakMeter(
         var outputFrameIndex = frameTruePeakOffset
 
         while (inputIndex < end) {
-            var frameTruePeak = 0f
             for (channel in 0 until channelCount) {
                 val raw = samples[inputIndex + channel]
                 val sample = if (raw.isFinite()) raw else 0f
@@ -135,26 +134,8 @@ class OversampledTruePeakMeter(
                 blockSamplePeak = maxOf(blockSamplePeak, abs(sample))
             }
 
-            // The next write position is also the oldest history position.
-            writeIndex++
-            if (writeIndex == TAP_COUNT) writeIndex = 0
-
-            for (channel in 0 until channelCount) {
-                val channelHistory = history[channel]
-                val delayedSample = channelHistory[(writeIndex + INTEGER_DELAY) % TAP_COUNT]
-                frameTruePeak = maxOf(frameTruePeak, abs(delayedSample))
-
-                for (phase in 0 until PHASE_COUNT) {
-                    val coefficients = PHASE_COEFFICIENTS[phase]
-                    var interpolated = 0f
-                    for (tap in 0 until TAP_COUNT) {
-                        interpolated += channelHistory[(writeIndex + tap) % TAP_COUNT] *
-                            coefficients[tap]
-                    }
-                    frameTruePeak = maxOf(frameTruePeak, abs(interpolated))
-                }
-            }
-
+            advanceWriteIndex()
+            val frameTruePeak = currentFrameTruePeak()
             blockTruePeak = maxOf(blockTruePeak, frameTruePeak)
             frameTruePeakOutput?.set(outputFrameIndex, frameTruePeak)
             outputFrameIndex++
@@ -162,6 +143,49 @@ class OversampledTruePeakMeter(
         }
 
         return Reading(blockSamplePeak, blockTruePeak)
+    }
+
+    /**
+     * Processes one stereo frame without constructing a Reading object or
+     * requiring caller-owned scratch/output arrays.
+     *
+     * The returned primitive peak matches the corresponding per-frame value
+     * written by [processInterleavedPcm] when frameTruePeakOutput is supplied.
+     */
+    fun processStereoFrame(left: Float, right: Float): Float {
+        require(channelCount == 2) {
+            "Single-frame processing requires a stereo meter."
+        }
+
+        history[0][writeIndex] = if (left.isFinite()) left else 0f
+        history[1][writeIndex] = if (right.isFinite()) right else 0f
+        advanceWriteIndex()
+        return currentFrameTruePeak()
+    }
+
+    private fun advanceWriteIndex() {
+        writeIndex++
+        if (writeIndex == TAP_COUNT) writeIndex = 0
+    }
+
+    private fun currentFrameTruePeak(): Float {
+        var frameTruePeak = 0f
+        for (channel in 0 until channelCount) {
+            val channelHistory = history[channel]
+            val delayedSample = channelHistory[(writeIndex + INTEGER_DELAY) % TAP_COUNT]
+            frameTruePeak = maxOf(frameTruePeak, abs(delayedSample))
+
+            for (phase in 0 until PHASE_COUNT) {
+                val coefficients = PHASE_COEFFICIENTS[phase]
+                var interpolated = 0f
+                for (tap in 0 until TAP_COUNT) {
+                    interpolated += channelHistory[(writeIndex + tap) % TAP_COUNT] *
+                        coefficients[tap]
+                }
+                frameTruePeak = maxOf(frameTruePeak, abs(interpolated))
+            }
+        }
+        return frameTruePeak
     }
 
     /**
