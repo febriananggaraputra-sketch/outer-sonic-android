@@ -120,7 +120,7 @@ The follow-up constructor-visibility refactor keeps detector sweep controls inte
 
 The pure-sinusoid frequency/phase study compares the production 4x/12-tap FIR meter with test-only 8x/32-tap, 16x/32-tap, 32x/64-tap, and 64x/96-tap Blackman-windowed-sinc candidates. The candidates are checked against the known continuous-time sinusoid amplitude over the deterministic frequency grid and eight start phases.
 
-GitHub Actions [run #465](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51299794466) succeeded on source commit `3d0998a63a001fab835194c1a00a414cebe17f65` (PR #44). Its JUnit artifacts were independently parsed:
+GitHub Actions [run #465](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51293757440) succeeded on source commit `3d0998a63a001fab835194c1a00a414cebe17f65` (PR #44). Its JUnit artifacts were independently parsed:
 - Audio Engine JVM: **159 passed, 0 failed, 0 errors, 0 skipped**.
 - App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
 - Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
@@ -190,3 +190,5 @@ The 64x estimate is close to the 32x estimate on this synthetic corpus: the larg
 - Physical playback, CPU/allocations, end-to-end latency, transient integrity, audible pumping, thermal behavior, and level-matched listening remain outstanding.
 
 CI #468's successful workflow establishes automated JVM and emulator/build validation only. It is not a physical-device benchmark or listening result.
+
+The documentation-only PR head `abd0d78043d0a438e8b82099028e1fa955c23e51` was separately validated by GitHub Actions [run #469](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51308868614), which also succeeded. Its independently parsed JUnit artifact confirms **160 Audio Engine JVM + 115 App JVM + 47 Android API 35 emulator = 322 passed, 0 failed, 0 errors, 0 skipped**. The test-source file was unchanged from the #468 source commit; #469 validates the documentation-only PR head.
