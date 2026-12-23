@@ -153,6 +153,28 @@ class OsVirtualSurroundProcessorTest {
     }
 
     @Test
+    fun applySettingsSnapshotRestoresOutputProfileWithOtherSettingsAtomically() {
+        val processor = OsVirtualSurroundProcessor()
+        var observerCalls = 0
+        var observed: OsVirtualSurroundProcessor.Settings? = null
+        processor.onSettingsChanged = { updated ->
+            observerCalls++
+            observed = updated
+        }
+        val saved = OsVirtualSurroundProcessor.Settings(
+            enabled = true,
+            intensityPercent = 62f,
+            outputProfile = OsUltraOutputProfile.HEADPHONES_TWS
+        )
+
+        processor.applySettingsSnapshot(saved)
+
+        assertEquals(saved, processor.snapshot())
+        assertEquals(saved, observed)
+        assertEquals(1, observerCalls)
+    }
+
+    @Test
     fun intensityIsClampedToSupportedRange() {
         val processor = OsVirtualSurroundProcessor()
         processor.setIntensityPercent(150f)
