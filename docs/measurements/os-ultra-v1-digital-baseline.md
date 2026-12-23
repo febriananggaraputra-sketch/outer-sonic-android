@@ -54,6 +54,18 @@ At 100% intensity, the analytical side-channel magnitude targets are:
 
 The regression uses sinusoidal projection after the initial delay-buffer fill and compares the measured values with the bounded v1 response model.
 
+### Dense side-response sweep across output profiles
+
+The JVM regression suite now includes a deterministic low-level anti-phase sine sweep at 48 kHz. It evaluates 24 frequencies from 20 Hz through 20 kHz for all three output-tuning profiles (General Stereo, Headphones / TWS, and Stereo Speakers) at 40% and 100% intensity.
+
+For each point, the processor output is compared with the analytical magnitude of the implemented side-channel transfer function:
+
+`G(f) = sqrt((1 + a + r cos(2πfτ))² + (r sin(2πfτ))²)`
+
+where `a` is the profile's maximum stereo-width addition multiplied by intensity, `r` is its delayed-side reflection gain multiplied by intensity, and `τ` is the 240-frame (5 ms) delay at 48 kHz. The 250 ms fixture excludes its first 100 ms from projection analysis. The low-level input keeps the side-headroom controller inactive so this test isolates the linear widening/reflection response rather than conflating it with adaptive sample-peak limiting. Measured amplitude ratio must match the model within 0.003 linear gain.
+
+This is a digital transfer-function regression over selected sinusoidal points, not a measured acoustic frequency response, a perceptual quality score, or evidence of headphone/speaker calibration. It does not evaluate room response, HRTF, true-peak safety, device output, or level-matched listening. The test is added in PR #40; its result remains pending until CI runs on the exact head commit.
+
 ## Other regression gates
 
 - Mid-channel preservation during mono fold-down: maximum error no greater than 2 PCM counts in the composite test fixture.
