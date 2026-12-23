@@ -27,7 +27,11 @@ class TruePeakLimiterAudioProcessor(
     val releaseMs: Float = DEFAULT_RELEASE_MS,
     initiallyEnabled: Boolean = true,
     /** Provisional reserve characterized against deterministic 16x test-only stress fixtures. */
-    val truePeakGuardFactor: Float = DEFAULT_TRUE_PEAK_GUARD_FACTOR
+    val truePeakGuardFactor: Float = DEFAULT_TRUE_PEAK_GUARD_FACTOR,
+    /** Internal test hook for characterizing how far ahead of the emitted frame the detector scans. */
+    internal val detectorWindowFirstOffset: Int = DEFAULT_DETECTOR_WINDOW_FIRST_OFFSET,
+    /** Internal test hook; the look-ahead horizon itself remains fixed at [LOOK_AHEAD_FRAMES]. */
+    internal val detectorWindowLastOffset: Int = DEFAULT_DETECTOR_WINDOW_LAST_OFFSET
 ) : BaseAudioProcessor() {
 
     companion object {
@@ -37,14 +41,12 @@ class TruePeakLimiterAudioProcessor(
         const val DEFAULT_RELEASE_MS = 100f
         const val DEFAULT_TRUE_PEAK_GUARD_FACTOR = 0.89f
         const val LOOK_AHEAD_FRAMES = 10
+        const val DEFAULT_DETECTOR_WINDOW_FIRST_OFFSET = 3
+        const val DEFAULT_DETECTOR_WINDOW_LAST_OFFSET = LOOK_AHEAD_FRAMES
 
         private const val BYTES_PER_FRAME = CHANNEL_COUNT * Short.SIZE_BYTES
         private const val SAMPLE_RING_FRAMES = LOOK_AHEAD_FRAMES + 1
         private const val PEAK_RING_FRAMES = 16
-        private const val DETECTOR_WINDOW_FIRST_OFFSET = 3
-        private const val DETECTOR_WINDOW_LAST_OFFSET = LOOK_AHEAD_FRAMES
-        private const val DETECTOR_WINDOW_FRAMES =
-            DETECTOR_WINDOW_LAST_OFFSET - DETECTOR_WINDOW_FIRST_OFFSET + 1
         private const val TRUE_PEAK_SAFETY_MARGIN = 0.99f
     }
 
@@ -92,6 +94,12 @@ class TruePeakLimiterAudioProcessor(
         }
         require(truePeakGuardFactor.isFinite() && truePeakGuardFactor > 0f && truePeakGuardFactor <= 1f) {
             "True-peak guard factor must be finite and in the range (0, 1]."
+        }
+        require(detectorWindowFirstOffset in 0..LOOK_AHEAD_FRAMES) {
+            "Detector window first offset must be within the look-ahead horizon."
+        }
+        require(detectorWindowLastOffset in detectorWindowFirstOffset..LOOK_AHEAD_FRAMES) {
+            "Detector window last offset must be at or after the first offset and within look-ahead."
         }
     }
 
@@ -258,9 +266,13 @@ class TruePeakLimiterAudioProcessor(
 
     private fun emitLimitedFrame(output: ByteBuffer) {
         var localTruePeak = 0f
-        var peakSlot = peakWriteSlot - DETECTOR_WINDOW_FRAMES
-        if (peakSlot < 0) peakSlot += PEAK_RING_FRAMES
-        repeat(DETECTOR_WINDOW_FRAMES) {
+        val detectorWindowFrames = detectorWindowLastOffset - detectorWindowFirstOffset + 1
+        val detectorWindowTrailingFrames = LOOK_AHEAD_FRAMES - detectorWindowLastOffset
+        // The pending sample is the oldest frame in the look-ahead queue. Select
+        // detector outputs for its configured [first, last] future-frame offsets.
+        var peakSlot = peakWriteSlot - detectorWindowTrailingFrames - detectorWindowFrames
+        while (peakSlot < 0) peakSlot += PEAK_RING_FRAMES
+        repeat(detectorWindowFrames) {
             localTruePeak = maxOf(localTruePeak, peakRing[peakSlot])
             peakSlot++
             if (peakSlot == PEAK_RING_FRAMES) peakSlot = 0
