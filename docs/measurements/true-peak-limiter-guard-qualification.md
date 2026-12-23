@@ -289,3 +289,38 @@ GitHub Actions [run #479](https://github.com/febriananggaraputra-sketch/outer-so
 - All 18 workflow steps succeeded, including Debug APK, unsigned Release APK, Audio Engine benchmark APK packaging, and Compose UI emulator tests.
 
 This is CI/JVM/emulator validation. The benchmark APK was packaged but not executed as a physical benchmark. The input is synthetic 48 kHz stereo PCM16; the interpolators remain local test-only references, not certified true-peak meters. The experimental limiter remains disconnected from the Internal Player. No production DSP coefficients, detector defaults, or playback wiring changed. Physical playback, device CPU/allocations, end-to-end latency, transient integrity, audible pumping, thermal behavior, and level-matched listening remain outstanding.
+
+## Four-burst programme transient coverage — CI #481 verified
+
+The previous 4,096-frame transient fixtures included only the first of the generator's four defined burst centres. The test now renders **16,384 frames** for both deterministic programme-like transient seeds, covering the complete burst-centre set at frames 2,048, 6,144, 10,240, and 14,336. This corrects corpus coverage; it does not change production DSP.
+
+### Full-chain transient estimates
+
+| Synthetic fixture | Profile | 16x/32-tap | 32x/64-tap | 64x/96-tap | 32x-to-64x delta |
+|---|---|---:|---:|---:|---:|
+| Four-burst transient seed 3 | General Stereo | 0.84824854 | 0.85172740 | 0.85243416 | 0.007204 dB |
+| Four-burst transient seed 3 | Headphones TWS | 0.84747875 | 0.84981720 | 0.85053444 | 0.007328 dB |
+| Four-burst transient seed 3 | Stereo Speakers | 0.84738420 | 0.84938680 | 0.85010487 | 0.007340 dB |
+| Four-burst transient seed 11 | General Stereo | 0.84257630 | 0.84379536 | 0.84374446 | 0.000524 dB |
+| Four-burst transient seed 11 | Headphones TWS | 0.84241660 | 0.84363824 | 0.84357750 | 0.000625 dB |
+| Four-burst transient seed 11 | Stereo Speakers | 0.84239805 | 0.84391785 | 0.84398210 | 0.000661 dB |
+
+For the six updated transient scenarios:
+- Maximum 16x/32-tap estimate: **0.84824854**.
+- Maximum 32x/64-tap estimate: **0.85172740**.
+- Maximum 64x/96-tap estimate: **0.85243416**.
+- Maximum 32x-to-64x difference: **0.00733980 dB**.
+
+The full 12-scenario stress matrix continues to report **12/12** below the nominal 0.92 ceiling under the test's 0.0015 linear tolerance and **0/12** below the internal 0.8188 guard target. The maximum 64x/96-tap estimate in that matrix remains **0.9051744** (near-Nyquist seed 23); the six interior-only 128x/256x near-Nyquist diagnostics remain unchanged. These results are limited to deterministic synthetic 48 kHz stereo PCM16 fixtures and do not establish a certified true-peak bound for arbitrary audio.
+
+### CI #481 verification — 23 December 2026
+
+GitHub Actions [run #481](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51360429863) completed successfully on exact PR #46 head `4e3bf39880c26fcaed2956aec00710f3a4384953`. Its JUnit XML artifact was downloaded and independently parsed:
+- Audio Engine JVM: **161 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **323 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **28 methods passed** (suite time **15.145 s**); the expanded full-chain near-Nyquist/four-burst transient test completed in **8.271 s**.
+- All 18 workflow steps succeeded, including Debug APK, unsigned Release APK, Audio Engine benchmark APK packaging, and Compose UI Android API 35 emulator tests.
+
+This is CI/JVM/emulator validation. The benchmark APK was packaged but not executed as a physical benchmark. The longer synthetic burst fixtures do not establish results on recorded music, arbitrary programme material, DAC reconstruction, acoustics, or physical-device cost. The experimental limiter remains disconnected from the Internal Player. No production DSP coefficients, detector defaults, or playback wiring changed.
