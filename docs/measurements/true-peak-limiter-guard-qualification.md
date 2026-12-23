@@ -130,3 +130,14 @@ The higher-resolution candidates are checked against the known sinusoid amplitud
 For every case the test verifies frame preservation and finite readings, records the 4x, 16x, and 32x readings, compares the 16x and 32x estimate in dB, and counts 32x outputs below both the nominal 0.92 ceiling and the internal 0.8188 target. This study is intended to distinguish a low-resolution measurement discrepancy from limiter behavior; it does not apply detector compensation or change any DSP coefficients.
 
 The 32x/64-tap and 64x/96-tap windowed-sinc estimates remain test-only numerical candidates. Even if they converge closely on this synthetic corpus, they are not standards-certified meters and do not replace a validated true-peak implementation or physical output qualification. The limiter remains disconnected from the Internal Player. CI/JUnit and exact numerical outputs are pending.
+
+
+## Full-chain 64x/96-tap reference check — pending CI
+
+The prior 9-case full-chain comparison showed a maximum 16x/32-tap versus 32x/64-tap difference of 0.03436 dB. The analytic sinusoid sweep showed that a 64x/96-tap Blackman-windowed-sinc candidate was closer to the known continuous-time sinusoid amplitude, but that steady-state result does not establish convergence on transient EQ + OS ULTRA output.
+
+This follow-up renders the same three synthetic fixtures through TenBand EQ → OS ULTRA (100%, all three output profiles), applies the unchanged experimental limiter defaults, then measures each output with 16x/32-tap, 32x/64-tap, and 64x/96-tap test-only interpolators.
+
+The test records the maximum 16x, 32x, and 64x estimate, the maximum 32x-to-64x difference in dB, and the number of cases below the nominal 0.92 ceiling and internal 0.8188 guard target. It asserts finite readings, frame preservation, and that all nine 64x/96-tap outputs stay below the nominal ceiling. It does not assert guard-target compliance in advance; the measured count is the result under investigation.
+
+The 64x/96-tap interpolation remains a local numerical reference candidate, not a standards-certified true-peak meter. The corpus remains synthetic 48 kHz stereo PCM16 and cannot establish arbitrary-programme, reconstruction-filter, DAC, acoustic, or physical-device guarantees. No detector compensation, guard-factor change, or production DSP/wiring change is included. CI/JUnit and exact numerical values are pending.
