@@ -70,3 +70,18 @@ The new full-chain test reports 18/18 scenario combinations. The worst test-only
 The workflow successfully completed Debug APK, unsigned Release APK, and Audio Engine benchmark APK packaging, along with Compose UI emulator tests. These are CI build/emulator results, not physical-device acoustic or timing benchmarks. The PR's final documentation-record commit is documentation-only; the tested Kotlin source is unchanged from the validated commit above.
 
 The fixtures remain synthetic and limited to 48 kHz stereo PCM16. The 16x estimator is a local numerical cross-check, not a standards-certified true-peak meter. The results do not certify arbitrary programme audio, downstream reconstruction, acoustic output, or physical-device cost. The limiter is still **not connected** to the Internal Player. Physical 48 kHz playback, CPU/allocations, end-to-end latency, transient integrity, audible pumping, thermal behavior, and level-matched listening remain outstanding.
+
+
+## Full-chain guard-factor and detector-window sweep — pending CI
+
+A follow-up characterization adds internal-only detector-window offsets to the experimental limiter constructor. The production default remains the legacy detector range of offsets **3..10** within the fixed 10-frame look-ahead horizon. The test also verifies that explicitly selecting 3..10 is bit-identical to the default and that invalid window ranges are rejected.
+
+The stress sweep renders the actual full DSP order (TenBand EQ with the manual impact/presence scene → OS ULTRA at 100% intensity) for three synthetic mid/side fixtures across all three OS ULTRA output profiles: nine prepared source scenarios. It then tests 16 limiter configurations:
+
+- Guard factors: **0.89, 0.87, 0.85, 0.83**.
+- Detector windows: **0..10, 2..10, 3..10 (current default), and 3..9**.
+- Total: **16 configurations × 9 full-chain scenarios = 144 limiter runs**.
+
+For every run, the test checks output frame preservation, finite 4x FIR and independent test-only 16x/32-tap peak readings, and records how many scenarios remain below (a) the nominal 0.92 ceiling and (b) that configuration's stricter `0.92 × guardFactor` target (with the existing 0.0015 linear test tolerance). It also reports the maximum linked gain reduction. These counts are characterization output, not a claim that a candidate configuration is universally safe.
+
+The fixed look-ahead horizon and 48 kHz stereo PCM16 processing contract are unchanged. No limiter integration, default guard-factor change, EQ behavior change, OS ULTRA coefficient change, or playback-service wiring is included. The output is still synthetic and must not be interpreted as a certified true-peak or acoustic guarantee. CI and JUnit evidence for this sweep are pending.
