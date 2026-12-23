@@ -296,6 +296,116 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun fullEqOsUltraLimiterOutputIsCrossCheckedAt64x96TapResolution() {
+        val scene = EqStressScene(
+            name = "impact-presence-manual",
+            gainsDb = listOf(6f, 6f, 4f, 2f, 1f, 2f, 4f, 6f, 5f, 3f),
+            bassDb = 6f,
+            vocalDb = 4f,
+            trebleDb = 5f,
+            autoHeadroomEnabled = false,
+            parametricFilters = listOf(
+                ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 90f, 0.7f, 3f),
+                ParametricEqBand(true, ParametricFilterType.PEAK, 3_100f, 1f, 3f),
+                ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 11_500f, 0.7f, 2f)
+            )
+        )
+        val fixtures = compositeFixtures().filter { fixture ->
+            fixture.name == "wide high-frequency" ||
+                fixture.name == "high side near headroom" ||
+                fixture.name == "dense mixed"
+        }
+        val profiles = OsUltraOutputProfile.values().toList()
+        val renderChunks = intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+        val limiterChunks = intArrayOf(1, 13, 2, 127, 31, 509)
+        val nominalCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        val guardTarget = nominalCeiling *
+            TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_GUARD_FACTOR
+        var scenarioCount = 0
+        var maximumPostSixteenTimes = 0f
+        var maximumPostThirtyTwoTimes = 0f
+        var maximumPostSixtyFourTimes = 0f
+        var maximumThirtyTwoToSixtyFourDeltaDb = 0.0
+        var nominalPasses = 0
+        var guardTargetPasses = 0
+
+        fixtures.forEach { fixture ->
+            profiles.forEach { profile ->
+                val label = "${fixture.name}/${profile.name}"
+                val source = renderEqualizerAndOsUltra(
+                    fixture = fixture,
+                    scene = scene,
+                    outputProfile = profile,
+                    chunkPattern = renderChunks,
+                    frameCount = 2_048
+                )
+                val limiter = configuredLimiter()
+                val limited = processChunks(limiter, source, limiterChunks)
+                val postSixteenTimes = measureSixteenTimesWindowedSincPeak(limited)
+                val postThirtyTwoTimes = measureThirtyTwoTimesSixtyFourTapPeak(limited)
+                val postSixtyFourTimes = measureSixtyFourTimesNinetySixTapPeak(limited)
+                val thirtyTwoToSixtyFourDeltaDb = kotlin.math.abs(
+                    20.0 * kotlin.math.log10(
+                        postThirtyTwoTimes.toDouble() / postSixtyFourTimes.toDouble()
+                    )
+                )
+
+                assertEquals(
+                    "$label: 64x reference case must preserve every stereo frame",
+                    source.size,
+                    limited.size
+                )
+                assertEquals(
+                    "$label: limiter must report all 2,048 frames",
+                    2_048L,
+                    limiter.processedFrameCount
+                )
+                assertTrue("$label: 16x reference must be finite", postSixteenTimes.isFinite())
+                assertTrue("$label: 32x reference must be finite", postThirtyTwoTimes.isFinite())
+                assertTrue("$label: 64x reference must be finite", postSixtyFourTimes.isFinite())
+                assertTrue(
+                    "$label: 64x/96-tap estimate exceeded nominal ceiling: $postSixtyFourTimes",
+                    postSixtyFourTimes <= nominalCeiling + 0.0015f
+                )
+
+                maximumPostSixteenTimes = maxOf(maximumPostSixteenTimes, postSixteenTimes)
+                maximumPostThirtyTwoTimes = maxOf(maximumPostThirtyTwoTimes, postThirtyTwoTimes)
+                maximumPostSixtyFourTimes = maxOf(maximumPostSixtyFourTimes, postSixtyFourTimes)
+                maximumThirtyTwoToSixtyFourDeltaDb = maxOf(
+                    maximumThirtyTwoToSixtyFourDeltaDb,
+                    thirtyTwoToSixtyFourDeltaDb
+                )
+                if (postSixtyFourTimes <= nominalCeiling + 0.0015f) nominalPasses++
+                if (postSixtyFourTimes <= guardTarget + 0.0015f) guardTargetPasses++
+
+                System.out.println(
+                    "TRUE_PEAK_FULL_CHAIN_64X_REFERENCE " +
+                        "scenario=$label " +
+                        "post16x=$postSixteenTimes " +
+                        "post32x64=$postThirtyTwoTimes " +
+                        "post64x96=$postSixtyFourTimes " +
+                        "delta32to64Db=$thirtyTwoToSixtyFourDeltaDb"
+                )
+                scenarioCount++
+            }
+        }
+
+        assertEquals("64x/96-tap matrix must cover 3 fixtures × 3 profiles", 9, scenarioCount)
+        assertEquals("Every 64x result must remain below nominal ceiling", 9, nominalPasses)
+        System.out.println(
+            "TRUE_PEAK_FULL_CHAIN_64X_SUMMARY " +
+                "scenarios=$scenarioCount " +
+                "postMax16x=$maximumPostSixteenTimes " +
+                "postMax32x64=$maximumPostThirtyTwoTimes " +
+                "postMax64x96=$maximumPostSixtyFourTimes " +
+                "max32to64DeltaDb=$maximumThirtyTwoToSixtyFourDeltaDb " +
+                "nominalPass=$nominalPasses " +
+                "guardTargetPass=$guardTargetPasses " +
+                "guardTarget=$guardTarget"
+        )
+    }
+
+    @Test
     fun defaultDetectorWindowMatchesExplicitLegacyOffsets() {
         val input = ShortArray(4_096 * 2) { index ->
             val frame = index / 2
@@ -1817,6 +1927,9 @@ class TruePeakLimiterAudioProcessorTest {
 
     private fun measureThirtyTwoTimesSixtyFourTapPeak(samples: ShortArray): Float =
         measureWindowedSincPeak(samples, oversamplingFactor = 32, tapCount = 64)
+
+    private fun measureSixtyFourTimesNinetySixTapPeak(samples: ShortArray): Float =
+        measureWindowedSincPeak(samples, oversamplingFactor = 64, tapCount = 96)
 
     private fun measureWindowedSincPeak(
         samples: ShortArray,
