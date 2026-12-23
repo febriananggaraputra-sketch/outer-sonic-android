@@ -27,11 +27,7 @@ class TruePeakLimiterAudioProcessor(
     val releaseMs: Float = DEFAULT_RELEASE_MS,
     initiallyEnabled: Boolean = true,
     /** Provisional reserve characterized against deterministic 16x test-only stress fixtures. */
-    val truePeakGuardFactor: Float = DEFAULT_TRUE_PEAK_GUARD_FACTOR,
-    /** Internal test hook for characterizing how far ahead of the emitted frame the detector scans. */
-    internal val detectorWindowFirstOffset: Int = DEFAULT_DETECTOR_WINDOW_FIRST_OFFSET,
-    /** Internal test hook; the look-ahead horizon itself remains fixed at [LOOK_AHEAD_FRAMES]. */
-    internal val detectorWindowLastOffset: Int = DEFAULT_DETECTOR_WINDOW_LAST_OFFSET
+    val truePeakGuardFactor: Float = DEFAULT_TRUE_PEAK_GUARD_FACTOR
 ) : BaseAudioProcessor() {
 
     companion object {
@@ -52,6 +48,11 @@ class TruePeakLimiterAudioProcessor(
 
     @Volatile
     private var enabled = initiallyEnabled
+
+    // Defaults preserve the legacy detector window. Non-default ranges are
+    // reachable only through the internal test constructor below.
+    private var detectorWindowFirstOffset = DEFAULT_DETECTOR_WINDOW_FIRST_OFFSET
+    private var detectorWindowLastOffset = DEFAULT_DETECTOR_WINDOW_LAST_OFFSET
 
     @Volatile
     var supportsCurrentPcmFormat: Boolean = false
@@ -95,12 +96,25 @@ class TruePeakLimiterAudioProcessor(
         require(truePeakGuardFactor.isFinite() && truePeakGuardFactor > 0f && truePeakGuardFactor <= 1f) {
             "True-peak guard factor must be finite and in the range (0, 1]."
         }
+    }
+
+    /** Internal-only constructor for deterministic detector-window characterization. */
+    internal constructor(
+        truePeakCeiling: Float,
+        releaseMs: Float,
+        initiallyEnabled: Boolean,
+        truePeakGuardFactor: Float,
+        detectorWindowFirstOffset: Int,
+        detectorWindowLastOffset: Int
+    ) : this(truePeakCeiling, releaseMs, initiallyEnabled, truePeakGuardFactor) {
         require(detectorWindowFirstOffset in 0..LOOK_AHEAD_FRAMES) {
             "Detector window first offset must be within the look-ahead horizon."
         }
         require(detectorWindowLastOffset in detectorWindowFirstOffset..LOOK_AHEAD_FRAMES) {
             "Detector window last offset must be at or after the first offset and within look-ahead."
         }
+        this.detectorWindowFirstOffset = detectorWindowFirstOffset
+        this.detectorWindowLastOffset = detectorWindowLastOffset
     }
 
     /** May be changed from the control thread; applied at the next input-buffer boundary. */
