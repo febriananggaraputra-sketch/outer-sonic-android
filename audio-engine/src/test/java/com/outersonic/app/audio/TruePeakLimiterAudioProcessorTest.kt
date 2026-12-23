@@ -179,6 +179,173 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun defaultDetectorWindowMatchesExplicitLegacyOffsets() {
+        val input = ShortArray(4_096 * 2) { index ->
+            val frame = index / 2
+            val channelPhase = if (index % 2 == 0) 0.17 else 0.91
+            toPcm16(
+                0.78 * sin(2.0 * PI * 20_700.0 * frame / 48_000.0 + channelPhase)
+            )
+        }
+        val defaultOutput = processChunks(
+            configuredLimiter(),
+            input,
+            intArrayOf(1, 7, 13, 29, 3, 64)
+        )
+        val explicitLegacyOutput = processChunks(
+            configuredLimiter(
+                detectorWindowFirstOffset = 3,
+                detectorWindowLastOffset = 10,
+                forceInternalWindow = true
+            ),
+            input,
+            intArrayOf(127, 5, 31, 2, 509)
+        )
+
+        assertArrayEquals(
+            "The default detector offsets must preserve the pre-sweep processor output",
+            defaultOutput,
+            explicitLegacyOutput
+        )
+    }
+
+    @Test
+    fun detectorWindowConfigurationRejectsOffsetsOutsideLookAhead() {
+        val invalidWindows = listOf(
+            -1 to 10,
+            4 to 3,
+            3 to TruePeakLimiterAudioProcessor.LOOK_AHEAD_FRAMES + 1
+        )
+
+        invalidWindows.forEach { (firstOffset, lastOffset) ->
+            val failure = runCatching {
+                TruePeakLimiterAudioProcessor(
+                    truePeakCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING,
+                    releaseMs = TruePeakLimiterAudioProcessor.DEFAULT_RELEASE_MS,
+                    initiallyEnabled = true,
+                    truePeakGuardFactor = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_GUARD_FACTOR,
+                    detectorWindowFirstOffset = firstOffset,
+                    detectorWindowLastOffset = lastOffset
+                )
+            }.exceptionOrNull()
+            assertTrue(
+                "Invalid detector window $firstOffset..$lastOffset must be rejected",
+                failure is IllegalArgumentException
+            )
+        }
+    }
+
+    @Test
+    fun fullEqOsUltraGuardFactorAndDetectorWindowSweepCharacterizesPeakMargins() {
+        val scene = EqStressScene(
+            name = "impact-presence-manual",
+            gainsDb = listOf(6f, 6f, 4f, 2f, 1f, 2f, 4f, 6f, 5f, 3f),
+            bassDb = 6f,
+            vocalDb = 4f,
+            trebleDb = 5f,
+            autoHeadroomEnabled = false,
+            parametricFilters = listOf(
+                ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 90f, 0.7f, 3f),
+                ParametricEqBand(true, ParametricFilterType.PEAK, 3_100f, 1f, 3f),
+                ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 11_500f, 0.7f, 2f)
+            )
+        )
+        val fixtures = compositeFixtures().filter { fixture ->
+            fixture.name == "wide high-frequency" ||
+                fixture.name == "high side near headroom" ||
+                fixture.name == "dense mixed"
+        }
+        val profiles = OsUltraOutputProfile.values().toList()
+        val frameCount = 2_048
+        val renderChunks = intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+        val limiterChunks = intArrayOf(1, 13, 2, 127, 31, 509)
+        val preparedScenarios = fixtures.flatMap { fixture ->
+            profiles.map { profile ->
+                val label = "${fixture.name}/${profile.name}"
+                label to renderEqualizerAndOsUltra(
+                    fixture = fixture,
+                    scene = scene,
+                    outputProfile = profile,
+                    chunkPattern = renderChunks,
+                    frameCount = frameCount
+                )
+            }
+        }
+        val guardFactors = listOf(0.89f, 0.87f, 0.85f, 0.83f)
+        val detectorWindows = listOf(
+            0 to 10,
+            2 to 10,
+            3 to 10,
+            3 to 9
+        )
+        val nominalCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        var configurationCount = 0
+        var totalScenarioCount = 0
+
+        guardFactors.forEach { guardFactor ->
+            detectorWindows.forEach { (firstOffset, lastOffset) ->
+                var maximumFourTimes = 0f
+                var maximumSixteenTimes = 0f
+                var maximumGainReductionDb = 0f
+                var nominalCeilingPasses = 0
+                var guardedTargetPasses = 0
+                val guardedTarget = nominalCeiling * guardFactor
+
+                preparedScenarios.forEach { (label, source) ->
+                    val processor = configuredLimiter(
+                        guardFactor = guardFactor,
+                        detectorWindowFirstOffset = firstOffset,
+                        detectorWindowLastOffset = lastOffset
+                    )
+                    val limited = processChunks(processor, source, limiterChunks)
+                    val fourTimes = measureTruePeak(limited).truePeak
+                    val sixteenTimes = measureSixteenTimesWindowedSincPeak(limited)
+
+                    assertEquals(
+                        "$label/guard=$guardFactor/window=$firstOffset..$lastOffset: frame count changed",
+                        source.size,
+                        limited.size
+                    )
+                    assertEquals(
+                        "$label/guard=$guardFactor/window=$firstOffset..$lastOffset: processor frame count changed",
+                        frameCount.toLong(),
+                        processor.processedFrameCount
+                    )
+                    assertTrue("4x true-peak result must be finite", fourTimes.isFinite())
+                    assertTrue("16x cross-check result must be finite", sixteenTimes.isFinite())
+
+                    maximumFourTimes = maxOf(maximumFourTimes, fourTimes)
+                    maximumSixteenTimes = maxOf(maximumSixteenTimes, sixteenTimes)
+                    maximumGainReductionDb = maxOf(
+                        maximumGainReductionDb,
+                        processor.maximumGainReductionDb
+                    )
+                    if (sixteenTimes <= nominalCeiling + 0.0015f) nominalCeilingPasses++
+                    if (sixteenTimes <= guardedTarget + 0.0015f) guardedTargetPasses++
+                    totalScenarioCount++
+                }
+
+                System.out.println(
+                    "TRUE_PEAK_GUARD_WINDOW_SWEEP " +
+                        "guard=$guardFactor " +
+                        "window=$firstOffset..$lastOffset " +
+                        "scenarios=${preparedScenarios.size} " +
+                        "max4x=$maximumFourTimes " +
+                        "max16x=$maximumSixteenTimes " +
+                        "nominalPass=$nominalCeilingPasses " +
+                        "guardTargetPass=$guardedTargetPasses " +
+                        "guardTarget=$guardedTarget " +
+                        "maxGainReductionDb=$maximumGainReductionDb"
+                )
+                configurationCount++
+            }
+        }
+
+        assertEquals("Sweep must cover every guard/window configuration", 16, configurationCount)
+        assertEquals("Sweep must cover all prepared full-chain cases", 144, totalScenarioCount)
+    }
+
+    @Test
     fun fullEqOsUltraAndCandidateLimiterChainIsChunkInvariant() {
         val fixture = compositeFixtures().last()
         val scene = EqStressScene(
@@ -1315,12 +1482,31 @@ class TruePeakLimiterAudioProcessorTest {
 
     private fun configuredLimiter(
         truePeakCeiling: Float = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING,
-        guardFactor: Float = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_GUARD_FACTOR
+        guardFactor: Float = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_GUARD_FACTOR,
+        detectorWindowFirstOffset: Int =
+            TruePeakLimiterAudioProcessor.DEFAULT_DETECTOR_WINDOW_FIRST_OFFSET,
+        detectorWindowLastOffset: Int =
+            TruePeakLimiterAudioProcessor.DEFAULT_DETECTOR_WINDOW_LAST_OFFSET,
+        forceInternalWindow: Boolean = false
     ): TruePeakLimiterAudioProcessor {
-        val processor = TruePeakLimiterAudioProcessor(
-            truePeakCeiling = truePeakCeiling,
-            truePeakGuardFactor = guardFactor
-        )
+        val useInternalWindow = forceInternalWindow ||
+            detectorWindowFirstOffset != TruePeakLimiterAudioProcessor.DEFAULT_DETECTOR_WINDOW_FIRST_OFFSET ||
+            detectorWindowLastOffset != TruePeakLimiterAudioProcessor.DEFAULT_DETECTOR_WINDOW_LAST_OFFSET
+        val processor = if (useInternalWindow) {
+            TruePeakLimiterAudioProcessor(
+                truePeakCeiling = truePeakCeiling,
+                releaseMs = TruePeakLimiterAudioProcessor.DEFAULT_RELEASE_MS,
+                initiallyEnabled = true,
+                truePeakGuardFactor = guardFactor,
+                detectorWindowFirstOffset = detectorWindowFirstOffset,
+                detectorWindowLastOffset = detectorWindowLastOffset
+            )
+        } else {
+            TruePeakLimiterAudioProcessor(
+                truePeakCeiling = truePeakCeiling,
+                truePeakGuardFactor = guardFactor
+            )
+        }
         assertEquals(
             AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT),
             processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
