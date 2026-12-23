@@ -562,6 +562,107 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun bandLimitedStereoNoiseStressRemainsBoundedAcrossSpectralBandsAndCorrelationModes() {
+        val frameCount = 4_096
+        data class Scenario(
+            val name: String,
+            val lowFrequencyHz: Double,
+            val highFrequencyHz: Double,
+            val correlation: Double,
+            val seed: Int
+        )
+        val scenarios = listOf(
+            Scenario("low-band-correlated", 60.0, 600.0, 0.90, 101),
+            Scenario("mid-band-uncorrelated", 500.0, 6_000.0, 0.0, 211),
+            Scenario("presence-band-wide", 3_000.0, 12_000.0, 0.65, 307),
+            Scenario("high-band-inverted", 10_000.0, 23_000.0, -0.80, 401),
+            Scenario("near-nyquist-uncorrelated", 17_000.0, 23_500.0, 0.0, 503)
+        )
+        val ceiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        var worstSixteenTimesPeak = 0f
+
+        scenarios.forEach { scenario ->
+            val input = bandLimitedStereoNoiseFixture(
+                frameCount = frameCount,
+                seed = scenario.seed,
+                lowFrequencyHz = scenario.lowFrequencyHz,
+                highFrequencyHz = scenario.highFrequencyHz,
+                correlation = scenario.correlation
+            )
+            val inputReading = measureTruePeak(input)
+            assertTrue(
+                "${scenario.name}: generated fixture must reach the stress level: ${inputReading.samplePeak}",
+                inputReading.samplePeak >= 0.97f
+            )
+
+            val chunkPatterns = listOf(
+                intArrayOf(frameCount),
+                intArrayOf(1, 7, 13, 29, 3, 64, 5, 127),
+                intArrayOf(31, 127, 8, 3, 257, 5, 64)
+            )
+            var referenceOutput: ShortArray? = null
+
+            chunkPatterns.forEachIndexed { patternIndex, chunkPattern ->
+                val processor = configuredLimiter()
+                val output = processChunks(processor, input, chunkPattern)
+                val reading = measureTruePeak(output)
+
+                assertEquals(
+                    "${scenario.name}: frame count changed for chunk pattern $patternIndex",
+                    input.size,
+                    output.size
+                )
+                assertTrue(
+                    "${scenario.name}: limiter did not exercise measurable gain reduction",
+                    processor.maximumGainReductionDb > 0.1f
+                )
+                assertTrue(
+                    "${scenario.name}: output sample peak exceeded nominal ceiling: ${reading.samplePeak}",
+                    reading.samplePeak <= ceiling + 0.0015f
+                )
+                assertTrue(
+                    "${scenario.name}: internal 4x estimate exceeded nominal ceiling: ${reading.truePeak}",
+                    reading.truePeak <= ceiling + 0.0015f
+                )
+
+                referenceOutput?.let { reference ->
+                    assertArrayEquals(
+                        "${scenario.name}: output changed with chunk pattern $patternIndex",
+                        reference,
+                        output
+                    )
+                } ?: run {
+                    referenceOutput = output
+                }
+            }
+
+            // Every chunk layout is already proven bit-identical above.
+            // Cross-check one exact output per scenario with the independent test-only estimator.
+            val crossCheckSixteenTimes = measureSixteenTimesWindowedSincPeak(
+                requireNotNull(referenceOutput) {
+                    "${scenario.name}: no limiter output was generated."
+                }
+            )
+            worstSixteenTimesPeak = maxOf(worstSixteenTimesPeak, crossCheckSixteenTimes)
+            assertTrue(
+                "${scenario.name}: test-only 16x/32-tap estimate must be finite and positive: $crossCheckSixteenTimes",
+                crossCheckSixteenTimes.isFinite() && crossCheckSixteenTimes > 0f
+            )
+            assertTrue(
+                "${scenario.name}: test-only 16x/32-tap estimate exceeded nominal ceiling: $crossCheckSixteenTimes",
+                crossCheckSixteenTimes <= ceiling + 0.0015f
+            )
+            System.out.println(
+                "TRUE_PEAK_BAND_NOISE scenario=${scenario.name} " +
+                    "band=${scenario.lowFrequencyHz}-${scenario.highFrequencyHz}Hz " +
+                    "correlation=${scenario.correlation} seed=${scenario.seed} " +
+                    "input4x=${inputReading.truePeak} output16xTestOnly=$crossCheckSixteenTimes"
+            )
+        }
+        System.out.println("TRUE_PEAK_BAND_NOISE_WORST_16X=$worstSixteenTimesPeak ceiling=$ceiling")
+    }
+
+    @Test
     fun sixteenTimesWindowedSincCrossCheckIncludesBothStreamBoundaries() {
         val boundaryPattern = doubleArrayOf(
             1.0, 0.5143, 0.4165, -0.1871, -0.7613, 0.4662, 0.7393, 0.1973,
@@ -973,6 +1074,69 @@ class TruePeakLimiterAudioProcessorTest {
 
             val left = leftBed + transientLeft
             val right = rightBed + transientRight
+            unscaled[frame * 2] = left
+            unscaled[frame * 2 + 1] = right
+            maximumSample = maxOf(maximumSample, kotlin.math.abs(left), kotlin.math.abs(right))
+        }
+
+        val normalization = if (maximumSample > 0.0) 0.985 / maximumSample else 1.0
+        return ShortArray(unscaled.size) { index ->
+            toPcm16(unscaled[index] * normalization)
+        }
+    }
+
+    /**
+     * Deterministic band-limited multitone-noise stress material. Shared and
+     * independent tone banks provide repeatable inter-channel correlation
+     * modes without relying on platform-specific random-number generators.
+     *
+     * This is synthetic corpus coverage, not a perceptual or standards reference.
+     */
+    private fun bandLimitedStereoNoiseFixture(
+        frameCount: Int,
+        seed: Int,
+        lowFrequencyHz: Double,
+        highFrequencyHz: Double,
+        correlation: Double
+    ): ShortArray {
+        require(frameCount > 0)
+        require(lowFrequencyHz > 0.0 && highFrequencyHz > lowFrequencyHz)
+        require(highFrequencyHz < 24_000.0)
+        require(correlation in -1.0..1.0)
+
+        val random = java.util.Random(seed.toLong())
+        fun createToneBank(): List<Tone> = List(24) {
+            Tone(
+                frequencyHz = lowFrequencyHz +
+                    random.nextDouble() * (highFrequencyHz - lowFrequencyHz),
+                amplitude = 0.4 + random.nextDouble() * 0.6,
+                phaseRadians = random.nextDouble() * 2.0 * PI
+            )
+        }
+
+        val shared = createToneBank()
+        val leftIndependent = createToneBank()
+        val rightIndependent = createToneBank()
+        val sharedWeight = kotlin.math.sqrt(kotlin.math.abs(correlation))
+        val independentWeight = kotlin.math.sqrt(1.0 - kotlin.math.abs(correlation))
+        val rightPolarity = if (correlation < 0.0) -1.0 else 1.0
+        val unscaled = DoubleArray(frameCount * 2)
+        var maximumSample = 0.0
+
+        fun render(tones: List<Tone>, timeSeconds: Double): Double =
+            tones.sumOf { tone ->
+                tone.amplitude * sin(
+                    2.0 * PI * tone.frequencyHz * timeSeconds + tone.phaseRadians
+                )
+            }
+
+        repeat(frameCount) { frame ->
+            val timeSeconds = frame / 48_000.0
+            val sharedValue = render(shared, timeSeconds)
+            val left = sharedWeight * sharedValue +
+                independentWeight * render(leftIndependent, timeSeconds)
+            val right = rightPolarity * sharedWeight * sharedValue +
+                independentWeight * render(rightIndependent, timeSeconds)
             unscaled[frame * 2] = left
             unscaled[frame * 2 + 1] = right
             maximumSample = maxOf(maximumSample, kotlin.math.abs(left), kotlin.math.abs(right))
