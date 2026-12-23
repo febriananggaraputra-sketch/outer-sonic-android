@@ -1329,6 +1329,105 @@ class TruePeakLimiterAudioProcessorTest {
         return processor
     }
 
+    private fun renderEqualizerAndOsUltra(
+        fixture: Fixture,
+        scene: EqStressScene,
+        outputProfile: OsUltraOutputProfile,
+        chunkPattern: IntArray,
+        frameCount: Int
+    ): ShortArray {
+        val sampleRateHz = 48_000
+        val audioFormat = AudioProcessor.AudioFormat(
+            sampleRateHz,
+            TruePeakLimiterAudioProcessor.CHANNEL_COUNT,
+            C.ENCODING_PCM_16BIT
+        )
+        val equalizer = TenBandEqualizerProcessor().apply {
+            setAutoHeadroomEnabled(scene.autoHeadroomEnabled)
+            scene.gainsDb.forEachIndexed { index, gain -> setBandGainDb(index, gain) }
+            setBassDb(scene.bassDb)
+            setVocalDb(scene.vocalDb)
+            setTrebleDb(scene.trebleDb)
+            scene.parametricFilters.forEachIndexed { index, filter ->
+                setParametricFilter(index, filter)
+            }
+        }
+        val configuredEq = equalizer.configure(audioFormat)
+        assertEquals(sampleRateHz, configuredEq.sampleRate)
+        assertEquals(TruePeakLimiterAudioProcessor.CHANNEL_COUNT, configuredEq.channelCount)
+        assertEquals(C.ENCODING_PCM_16BIT, configuredEq.encoding)
+        equalizer.flush()
+
+        val spatial = OsVirtualSurroundProcessor().apply {
+            setEnabled(true)
+            setIntensityPercent(100f)
+            setOutputProfile(outputProfile)
+        }
+        val configuredSpatial = spatial.configure(audioFormat)
+        assertEquals(sampleRateHz, configuredSpatial.sampleRate)
+        assertEquals(TruePeakLimiterAudioProcessor.CHANNEL_COUNT, configuredSpatial.channelCount)
+        assertEquals(C.ENCODING_PCM_16BIT, configuredSpatial.encoding)
+        spatial.flush()
+
+        val result = ArrayList<Short>(frameCount * TruePeakLimiterAudioProcessor.CHANNEL_COUNT)
+        var frameOffset = 0
+        var patternOffset = 0
+        while (frameOffset < frameCount) {
+            val blockFrames = minOf(
+                chunkPattern[patternOffset % chunkPattern.size],
+                frameCount - frameOffset
+            )
+            val input = ByteBuffer.allocateDirect(
+                blockFrames * TruePeakLimiterAudioProcessor.CHANNEL_COUNT * Short.SIZE_BYTES
+            ).order(ByteOrder.nativeOrder())
+
+            repeat(blockFrames) { blockFrame ->
+                val absoluteFrame = frameOffset + blockFrame
+                val timeSeconds = absoluteFrame.toDouble() / sampleRateHz
+                val mid = fixture.mid.sumOf { tone ->
+                    tone.amplitude * sin(
+                        2.0 * PI * tone.frequencyHz * timeSeconds + tone.phaseRadians
+                    )
+                }
+                val side = fixture.side.sumOf { tone ->
+                    tone.amplitude * sin(
+                        2.0 * PI * tone.frequencyHz * timeSeconds + tone.phaseRadians
+                    )
+                }
+                input.putShort(toPcm16(mid + side))
+                input.putShort(toPcm16(mid - side))
+            }
+            input.flip()
+
+            equalizer.queueInput(input)
+            spatial.queueInput(equalizer.getOutput())
+            result.addAll(readShorts(spatial.getOutput()))
+
+            frameOffset += blockFrames
+            patternOffset++
+        }
+
+        assertTrue(
+            "${fixture.name}/${scene.name}: EQ must process supported PCM16 audio",
+            equalizer.hasProcessedAudio
+        )
+        assertEquals(
+            "${fixture.name}/${scene.name}: EQ frame count must remain unchanged",
+            frameCount.toLong(),
+            equalizer.processedFrameCount
+        )
+        assertTrue(
+            "${fixture.name}/${scene.name}/${outputProfile.name}: OS ULTRA must report an applied effect",
+            spatial.hasAppliedEffect
+        )
+        assertEquals(
+            "EQ + OS ULTRA must preserve the stereo PCM16 frame count",
+            frameCount * TruePeakLimiterAudioProcessor.CHANNEL_COUNT,
+            result.size
+        )
+        return result.toShortArray()
+    }
+
     private fun processChunks(
         processor: TruePeakLimiterAudioProcessor,
         samples: ShortArray,
