@@ -16,7 +16,7 @@ import org.junit.Test
 class OversampledTruePeakAccuracySweepTest {
 
     @Test
-    fun frequencyAndPhaseSweepComparesFourEightAndSixteenTimesInterpolators() {
+    fun frequencyAndPhaseSweepComparesFourThroughSixtyFourTimesInterpolators() {
         val frequencies = frequencyGrid()
         val startPhases = (0 until PHASE_SWEEP_COUNT).map { phaseIndex ->
             2.0 * PI * phaseIndex / PHASE_SWEEP_COUNT
@@ -34,6 +34,19 @@ class OversampledTruePeakAccuracySweepTest {
             startPhases = startPhases,
             oversamplingFactor = 16,
             tapCount = CANDIDATE_TAP_COUNT
+        )
+
+        val thirtyTwoTimes = evaluateWindowedSincCandidate(
+            frequencies = frequencies,
+            startPhases = startPhases,
+            oversamplingFactor = 32,
+            tapCount = 64
+        )
+        val sixtyFourTimes = evaluateWindowedSincCandidate(
+            frequencies = frequencies,
+            startPhases = startPhases,
+            oversamplingFactor = 64,
+            tapCount = 96
         )
 
         // The current 4x Annex 2 FIR is characterized, not certified, by this
@@ -57,6 +70,36 @@ class OversampledTruePeakAccuracySweepTest {
         assertTrue("8x upper error bound was " + eightTimes.maxErrorDb, eightTimes.maxErrorDb <= 0.01)
         assertTrue("16x lower error bound was " + sixteenTimes.minErrorDb, sixteenTimes.minErrorDb >= -0.06)
         assertTrue("16x upper error bound was " + sixteenTimes.maxErrorDb, sixteenTimes.maxErrorDb <= 0.01)
+
+        // Higher-resolution test-only Blackman-windowed sinc candidates provide
+        // a convergence check for the 16x/32-tap estimate used in other tests.
+        // These remain numerical references, not standardized true-peak meters.
+        assertTrue("32x/64-tap lower error bound was " + thirtyTwoTimes.minErrorDb,
+            thirtyTwoTimes.minErrorDb >= -0.01)
+        assertTrue("32x/64-tap upper error bound was " + thirtyTwoTimes.maxErrorDb,
+            thirtyTwoTimes.maxErrorDb <= 0.005)
+        assertTrue("64x/96-tap lower error bound was " + sixtyFourTimes.minErrorDb,
+            sixtyFourTimes.minErrorDb >= -0.003)
+        assertTrue("64x/96-tap upper error bound was " + sixtyFourTimes.maxErrorDb,
+            sixtyFourTimes.maxErrorDb <= 0.001)
+
+        assertTrue(
+            "32x/64-tap candidate should improve on the 16x/32-tap candidate",
+            thirtyTwoTimes.maxAbsoluteErrorDb < sixteenTimes.maxAbsoluteErrorDb * 0.2
+        )
+        assertTrue(
+            "64x/96-tap candidate should improve on the 32x/64-tap candidate",
+            sixtyFourTimes.maxAbsoluteErrorDb < thirtyTwoTimes.maxAbsoluteErrorDb * 0.5
+        )
+
+        System.out.println(
+            "TRUE_PEAK_INTERPOLATOR_ACCURACY " +
+                "4x=${fourTimes.minErrorDb}..${fourTimes.maxErrorDb}dB " +
+                "8x=${eightTimes.minErrorDb}..${eightTimes.maxErrorDb}dB " +
+                "16x32=${sixteenTimes.minErrorDb}..${sixteenTimes.maxErrorDb}dB " +
+                "32x64=${thirtyTwoTimes.minErrorDb}..${thirtyTwoTimes.maxErrorDb}dB " +
+                "64x96=${sixtyFourTimes.minErrorDb}..${sixtyFourTimes.maxErrorDb}dB"
+        )
 
         assertTrue(
             "8x candidate should reduce the 4x worst absolute error",

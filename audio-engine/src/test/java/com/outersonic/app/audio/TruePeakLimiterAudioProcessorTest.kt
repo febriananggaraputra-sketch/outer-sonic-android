@@ -179,6 +179,123 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun fullEqOsUltraOutputsCompare16xAndConverged32x64TapPeakReferences() {
+        val scene = EqStressScene(
+            name = "impact-presence-manual",
+            gainsDb = listOf(6f, 6f, 4f, 2f, 1f, 2f, 4f, 6f, 5f, 3f),
+            bassDb = 6f,
+            vocalDb = 4f,
+            trebleDb = 5f,
+            autoHeadroomEnabled = false,
+            parametricFilters = listOf(
+                ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 90f, 0.7f, 3f),
+                ParametricEqBand(true, ParametricFilterType.PEAK, 3_100f, 1f, 3f),
+                ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 11_500f, 0.7f, 2f)
+            )
+        )
+        val fixtures = compositeFixtures().filter { fixture ->
+            fixture.name == "wide high-frequency" ||
+                fixture.name == "high side near headroom" ||
+                fixture.name == "dense mixed"
+        }
+        val profiles = OsUltraOutputProfile.values().toList()
+        val renderChunks = intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+        val limiterChunks = intArrayOf(1, 13, 2, 127, 31, 509)
+        val nominalCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        val guardTarget = nominalCeiling *
+            TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_GUARD_FACTOR
+        var scenarioCount = 0
+        var maximumPreFourTimes = 0f
+        var maximumPreSixteenTimes = 0f
+        var maximumPreThirtyTwoTimes = 0f
+        var maximumPostFourTimes = 0f
+        var maximumPostSixteenTimes = 0f
+        var maximumPostThirtyTwoTimes = 0f
+        var maximumPostReferenceDeltaDb = 0.0
+        var postNominalPasses = 0
+        var postGuardTargetPasses = 0
+
+        fixtures.forEach { fixture ->
+            profiles.forEach { profile ->
+                val label = "${fixture.name}/${profile.name}"
+                val source = renderEqualizerAndOsUltra(
+                    fixture = fixture,
+                    scene = scene,
+                    outputProfile = profile,
+                    chunkPattern = renderChunks,
+                    frameCount = 2_048
+                )
+                val preFourTimes = measureTruePeak(source).truePeak
+                val preSixteenTimes = measureSixteenTimesWindowedSincPeak(source)
+                val preThirtyTwoTimes = measureThirtyTwoTimesSixtyFourTapPeak(source)
+
+                val limiter = configuredLimiter()
+                val limited = processChunks(limiter, source, limiterChunks)
+                val postFourTimes = measureTruePeak(limited).truePeak
+                val postSixteenTimes = measureSixteenTimesWindowedSincPeak(limited)
+                val postThirtyTwoTimes = measureThirtyTwoTimesSixtyFourTapPeak(limited)
+                val referenceDeltaDb = kotlin.math.abs(
+                    20.0 * kotlin.math.log10(
+                        postSixteenTimes.toDouble() / postThirtyTwoTimes.toDouble()
+                    )
+                )
+
+                assertEquals(
+                    "$label: candidate limiter must preserve every stereo sample",
+                    source.size,
+                    limited.size
+                )
+                assertEquals(
+                    "$label: candidate limiter frame count must be complete",
+                    2_048L,
+                    limiter.processedFrameCount
+                )
+                assertTrue("$label: pre-limiter 4x reading must be finite", preFourTimes.isFinite())
+                assertTrue("$label: pre-limiter 16x reading must be finite", preSixteenTimes.isFinite())
+                assertTrue("$label: pre-limiter 32x reading must be finite", preThirtyTwoTimes.isFinite())
+                assertTrue("$label: post-limiter 4x reading must be finite", postFourTimes.isFinite())
+                assertTrue("$label: post-limiter 16x reading must be finite", postSixteenTimes.isFinite())
+                assertTrue("$label: post-limiter 32x reading must be finite", postThirtyTwoTimes.isFinite())
+                assertTrue("$label: 16x/32x reference delta is unexpectedly large: $referenceDeltaDb dB",
+                    referenceDeltaDb <= 0.12)
+
+                maximumPreFourTimes = maxOf(maximumPreFourTimes, preFourTimes)
+                maximumPreSixteenTimes = maxOf(maximumPreSixteenTimes, preSixteenTimes)
+                maximumPreThirtyTwoTimes = maxOf(maximumPreThirtyTwoTimes, preThirtyTwoTimes)
+                maximumPostFourTimes = maxOf(maximumPostFourTimes, postFourTimes)
+                maximumPostSixteenTimes = maxOf(maximumPostSixteenTimes, postSixteenTimes)
+                maximumPostThirtyTwoTimes = maxOf(maximumPostThirtyTwoTimes, postThirtyTwoTimes)
+                maximumPostReferenceDeltaDb = maxOf(maximumPostReferenceDeltaDb, referenceDeltaDb)
+                if (postThirtyTwoTimes <= nominalCeiling + 0.0015f) postNominalPasses++
+                if (postThirtyTwoTimes <= guardTarget + 0.0015f) postGuardTargetPasses++
+
+                System.out.println(
+                    "TRUE_PEAK_FULL_CHAIN_REFERENCE " +
+                        "scenario=$label " +
+                        "pre4x=$preFourTimes pre16x=$preSixteenTimes pre32x64=$preThirtyTwoTimes " +
+                        "post4x=$postFourTimes post16x=$postSixteenTimes post32x64=$postThirtyTwoTimes " +
+                        "post16to32DeltaDb=$referenceDeltaDb"
+                )
+                scenarioCount++
+            }
+        }
+
+        assertEquals("Reference convergence matrix must cover 3 fixtures × 3 profiles", 9, scenarioCount)
+        assertTrue(
+            "All full-chain outputs must stay below the nominal ceiling in the 32x/64-tap cross-check",
+            maximumPostThirtyTwoTimes <= nominalCeiling + 0.0015f
+        )
+        System.out.println(
+            "TRUE_PEAK_FULL_CHAIN_REFERENCE_SUMMARY " +
+                "scenarios=$scenarioCount " +
+                "preMax4x=$maximumPreFourTimes preMax16x=$maximumPreSixteenTimes preMax32x64=$maximumPreThirtyTwoTimes " +
+                "postMax4x=$maximumPostFourTimes postMax16x=$maximumPostSixteenTimes postMax32x64=$maximumPostThirtyTwoTimes " +
+                "max16to32DeltaDb=$maximumPostReferenceDeltaDb " +
+                "nominalPass=$postNominalPasses guardTargetPass=$postGuardTargetPasses guardTarget=$guardTarget"
+        )
+    }
+
+    @Test
     fun defaultDetectorWindowMatchesExplicitLegacyOffsets() {
         val input = ShortArray(4_096 * 2) { index ->
             val frame = index / 2
@@ -1695,10 +1812,21 @@ class TruePeakLimiterAudioProcessorTest {
      * The finite stream is zero-padded outside its frame range, and every
      * fractional interval is checked, including the intervals at both ends.
      */
-    private fun measureSixteenTimesWindowedSincPeak(samples: ShortArray): Float {
+    private fun measureSixteenTimesWindowedSincPeak(samples: ShortArray): Float =
+        measureWindowedSincPeak(samples, oversamplingFactor = 16, tapCount = 32)
+
+    private fun measureThirtyTwoTimesSixtyFourTapPeak(samples: ShortArray): Float =
+        measureWindowedSincPeak(samples, oversamplingFactor = 32, tapCount = 64)
+
+    private fun measureWindowedSincPeak(
+        samples: ShortArray,
+        oversamplingFactor: Int,
+        tapCount: Int
+    ): Float {
+        require(samples.size % 2 == 0) { "Stereo PCM16 input must contain whole frames." }
+        require(oversamplingFactor > 0 && tapCount >= 4 && tapCount % 2 == 0)
+
         val frameCount = samples.size / 2
-        val tapCount = 32
-        val oversamplingFactor = 16
         val firstTapOffset = -(tapCount / 2 - 1)
         val phaseCoefficients = Array(oversamplingFactor) { phase ->
             val fractionalOffset = (phase + 0.5) / oversamplingFactor
