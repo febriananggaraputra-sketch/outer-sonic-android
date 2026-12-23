@@ -629,7 +629,9 @@ class TruePeakLimiterAudioProcessorTest {
         }
 
         intArrayOf(3, 11).forEach { seed ->
-            val frameCount = 4_096
+            // The fixture's four transient centres extend through frame 14,336.
+            // Render the full 16,384-frame buffer so every burst is included.
+            val frameCount = 16_384
             val programme = programmeLikeStressFixture(frameCount, seed)
             val inputSamplePeak = programme.maxOf {
                 kotlin.math.abs(it.toInt()).toFloat() / 32_768f
