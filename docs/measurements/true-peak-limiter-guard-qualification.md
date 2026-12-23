@@ -250,3 +250,42 @@ GitHub Actions [run #470](https://github.com/febriananggaraputra-sketch/outer-so
 - All 18 workflow steps completed successfully, including Debug APK, unsigned Release APK, Audio Engine benchmark APK, and Compose UI Android emulator test/report steps.
 
 This is CI/JVM/emulator validation. The benchmark APK was packaged successfully, but no physical benchmark execution is claimed. It does not establish physical playback, device compatibility, acoustic quality, or true-peak compliance on arbitrary programme material.
+
+## Boundary-aware interior reference convergence — CI #479 verified
+
+The CI #478 128x/192-tap full-stream estimates showed larger values than the 64x/96-tap estimates in several near-Nyquist phase cases. A follow-up test checks whether finite-stream boundary treatment materially affects those estimates. It keeps the complete rendered output available as convolution context, but measures the peak only where every interpolation tap is inside the signal. The same six near-Nyquist output cases are evaluated with interior-only 128x/192-tap and 256x/384-tap references.
+
+### Full-stream versus interior estimates
+
+| Synthetic fixture | Profile | Full-stream 128x/192-tap | Interior 128x/192-tap | Interior 256x/384-tap | Full-stream to interior delta | Interior 128x to 256x delta |
+|---|---|---:|---:|---:|---:|---:|
+| Near-Nyquist seed 23 | General Stereo | 0.90529674 | 0.88882214 | 0.88892627 | 0.159522 dB | 0.001018 dB |
+| Near-Nyquist seed 23 | Headphones TWS | 0.90529674 | 0.88960790 | 0.88969135 | 0.151847 dB | 0.000815 dB |
+| Near-Nyquist seed 23 | Stereo Speakers | 0.90529674 | 0.88972740 | 0.88980764 | 0.150680 dB | 0.000783 dB |
+| Near-Nyquist seed 31 | General Stereo | 0.84143615 | 0.81139330 | 0.81138640 | 0.315795 dB | 0.000074 dB |
+| Near-Nyquist seed 31 | Headphones TWS | 0.84260400 | 0.81603390 | 0.81603706 | 0.278306 dB | 0.000034 dB |
+| Near-Nyquist seed 31 | Stereo Speakers | 0.84319776 | 0.81664390 | 0.81664824 | 0.277934 dB | 0.000046 dB |
+
+Across the six interior comparisons:
+- Maximum full-stream 128x/192-tap estimate: **0.90529674**.
+- Maximum interior 128x/192-tap estimate: **0.88972740**.
+- Maximum interior 256x/384-tap estimate: **0.88980764**.
+- Maximum absolute interior 128x-to-256x difference: **0.00101754 dB**.
+- Maximum full-stream-to-interior difference: **0.315795 dB**.
+- All six interior 256x/384-tap estimates remain below the nominal 0.92 ceiling plus the test's 0.0015 linear tolerance.
+
+The boundary-inclusive and interior-only figures measure different frame regions, so their difference is a boundary-sensitivity diagnostic rather than proof that one is the universally correct peak for a finite recording. The materially smaller 128x-to-256x difference on the same interior region is evidence of close numerical agreement for these six synthetic near-Nyquist cases. It does not validate the estimator against a standards-certified reference or establish convergence on arbitrary programme material.
+
+The 12-case 64x stress summary still reports **12/12** below the nominal ceiling with the test tolerance and **0/12** meeting the separate 0.8188 internal guard target. The higher-resolution interior comparison does not change that earlier guard-target result, and no guard factor or detector compensation is justified by this test alone.
+
+### CI #479 verification — 23 December 2026
+
+GitHub Actions [run #479](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51351858828) completed successfully on exact PR #46 head `a592578cfd85bbd071f8ef815a6ca72f452e4ebe`. The JUnit XML artifact was downloaded and independently parsed:
+- Audio Engine JVM: **161 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **323 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **28 methods passed**; the extended full-chain near-Nyquist/transient test completed in **9.712 s** (suite time **22.415 s**).
+- All 18 workflow steps succeeded, including Debug APK, unsigned Release APK, Audio Engine benchmark APK packaging, and Compose UI emulator tests.
+
+This is CI/JVM/emulator validation. The benchmark APK was packaged but not executed as a physical benchmark. The input is synthetic 48 kHz stereo PCM16; the interpolators remain local test-only references, not certified true-peak meters. The experimental limiter remains disconnected from the Internal Player. No production DSP coefficients, detector defaults, or playback wiring changed. Physical playback, device CPU/allocations, end-to-end latency, transient integrity, audible pumping, thermal behavior, and level-matched listening remain outstanding.
