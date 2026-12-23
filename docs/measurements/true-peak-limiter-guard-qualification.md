@@ -72,16 +72,45 @@ The workflow successfully completed Debug APK, unsigned Release APK, and Audio E
 The fixtures remain synthetic and limited to 48 kHz stereo PCM16. The 16x estimator is a local numerical cross-check, not a standards-certified true-peak meter. The results do not certify arbitrary programme audio, downstream reconstruction, acoustic output, or physical-device cost. The limiter is still **not connected** to the Internal Player. Physical 48 kHz playback, CPU/allocations, end-to-end latency, transient integrity, audible pumping, thermal behavior, and level-matched listening remain outstanding.
 
 
-## Full-chain guard-factor and detector-window sweep — pending CI
+## Full-chain guard-factor and detector-window sweep — CI #457 verified
 
-A follow-up characterization adds internal-only detector-window offsets to the experimental limiter constructor. The production default remains the legacy detector range of offsets **3..10** within the fixed 10-frame look-ahead horizon. The test also verifies that explicitly selecting 3..10 is bit-identical to the default and that invalid window ranges are rejected.
+A follow-up characterization adds an **internal-only secondary constructor** for detector-window offsets on the experimental limiter. The public constructor and production default remain the legacy detector range of offsets **3..10** within the fixed 10-frame look-ahead horizon. Tests verify that an explicitly configured 3..10 window is bit-identical to the public default and that invalid ranges are rejected.
 
-The stress sweep renders the actual full DSP order (TenBand EQ with the manual impact/presence scene → OS ULTRA at 100% intensity) for three synthetic mid/side fixtures across all three OS ULTRA output profiles: nine prepared source scenarios. It then tests 16 limiter configurations:
+The stress sweep renders the full DSP order (TenBand EQ with the manual impact/presence scene → OS ULTRA at 100% intensity) for three synthetic mid/side fixtures across all three OS ULTRA output profiles: nine prepared source scenarios. It tests 16 limiter configurations:
 
 - Guard factors: **0.89, 0.87, 0.85, 0.83**.
 - Detector windows: **0..10, 2..10, 3..10 (current default), and 3..9**.
 - Total: **16 configurations × 9 full-chain scenarios = 144 limiter runs**.
 
-For every run, the test checks output frame preservation, finite 4x FIR and independent test-only 16x/32-tap peak readings, and records how many scenarios remain below (a) the nominal 0.92 ceiling and (b) that configuration's stricter `0.92 × guardFactor` target (with the existing 0.0015 linear test tolerance). It also reports the maximum linked gain reduction. These counts are characterization output, not a claim that a candidate configuration is universally safe.
+### CI #457 and JUnit
 
-The fixed look-ahead horizon and 48 kHz stereo PCM16 processing contract are unchanged. No limiter integration, default guard-factor change, EQ behavior change, OS ULTRA coefficient change, or playback-service wiring is included. The output is still synthetic and must not be interpreted as a certified true-peak or acoustic guarantee. CI and JUnit evidence for this sweep are pending.
+GitHub Actions [run #457](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51287837622) succeeded on sweep commit `5929247cddb52e7b2492af7ae2763233e660db25`. Its JUnit XML was downloaded and independently parsed:
+
+- Audio Engine JVM: **158 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **320 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **25 methods**, including all three new sweep/default-compatibility/window-validation tests.
+
+The 144-run sweep produced these worst-case ranges across the four detector windows:
+
+| Guard factor | Worst 4x range | Worst test-only 16x range | Nominal ceiling | Own guard target | Max gain reduction |
+|---:|---:|---:|---:|---:|---:|
+| 0.89 | 0.818842–0.818850 | 0.828313–0.828317 | 9/9 pass | 3/9 pass | 2.6223 dB |
+| 0.87 | 0.800466–0.800473 | 0.809705–0.809707 | 9/9 pass | 3/9 pass | 2.8197 dB |
+| 0.85 | 0.782067–0.782072 | 0.791062–0.791064 | 9/9 pass | 3/9 pass | 3.0217 dB |
+| 0.83 | 0.763736–0.763749 | 0.772462–0.772465 | 9/9 pass | 3/9 pass | 3.2285 dB |
+
+Pass counts use the existing **0.0015 linear tolerance**. Every configuration kept all nine scenarios below the nominal 0.92 ceiling. However, only three of nine scenarios per configuration met that configuration's stricter `0.92 × guardFactor` target. The worst 16x estimate was approximately **0.100 dB above** the matching guard target for every guard factor.
+
+Changing the detector window had a negligible effect: worst-case 16x values varied by only a few millionths across the four windows. Lowering the guard factor reduced absolute output and increased gain reduction, but the relative overshoot above each configuration's own guard target remained approximately 1.16%. This indicates that detector-window selection alone does not resolve the measured 4x-to-16x discrepancy on this corpus. It does **not** establish that the test-only 16x estimator is a certified or authoritative true-peak meter.
+
+### Interpretation and remaining gates
+
+- Keep the public default guard at 0.89 and detector window at 3..10 for now; this sweep does not justify changing either default.
+- A separate detector-response/compensation characterization is needed before treating the internal guard target as met.
+- The 16x/32-tap estimator remains a local numerical cross-check, not a standards-certified true-peak meter.
+- The source remains 48 kHz stereo PCM16 synthetic material. These results do not qualify arbitrary programme audio, inter-sample reconstruction on real DACs, acoustics, or physical-device cost.
+- The limiter remains **not connected** to the Internal Player. Physical playback, CPU/allocations, latency, audible pumping, transient integrity, thermal behavior, and level-matched listening remain outstanding.
+
+The follow-up constructor-visibility refactor keeps the detector sweep controls internal while preserving the public constructor's original default behavior. Its exact-head CI rerun is the final verification gate for the current PR head.
