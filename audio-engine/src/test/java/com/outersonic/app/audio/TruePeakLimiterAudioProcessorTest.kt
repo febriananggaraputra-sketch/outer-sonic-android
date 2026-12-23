@@ -195,7 +195,8 @@ class TruePeakLimiterAudioProcessorTest {
         val explicitLegacyOutput = processChunks(
             configuredLimiter(
                 detectorWindowFirstOffset = 3,
-                detectorWindowLastOffset = 10
+                detectorWindowLastOffset = 10,
+                forceInternalWindow = true
             ),
             input,
             intArrayOf(127, 5, 31, 2, 509)
@@ -219,6 +220,10 @@ class TruePeakLimiterAudioProcessorTest {
         invalidWindows.forEach { (firstOffset, lastOffset) ->
             val failure = runCatching {
                 TruePeakLimiterAudioProcessor(
+                    truePeakCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING,
+                    releaseMs = TruePeakLimiterAudioProcessor.DEFAULT_RELEASE_MS,
+                    initiallyEnabled = true,
+                    truePeakGuardFactor = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_GUARD_FACTOR,
                     detectorWindowFirstOffset = firstOffset,
                     detectorWindowLastOffset = lastOffset
                 )
@@ -1481,14 +1486,27 @@ class TruePeakLimiterAudioProcessorTest {
         detectorWindowFirstOffset: Int =
             TruePeakLimiterAudioProcessor.DEFAULT_DETECTOR_WINDOW_FIRST_OFFSET,
         detectorWindowLastOffset: Int =
-            TruePeakLimiterAudioProcessor.DEFAULT_DETECTOR_WINDOW_LAST_OFFSET
+            TruePeakLimiterAudioProcessor.DEFAULT_DETECTOR_WINDOW_LAST_OFFSET,
+        forceInternalWindow: Boolean = false
     ): TruePeakLimiterAudioProcessor {
-        val processor = TruePeakLimiterAudioProcessor(
-            truePeakCeiling = truePeakCeiling,
-            truePeakGuardFactor = guardFactor,
-            detectorWindowFirstOffset = detectorWindowFirstOffset,
-            detectorWindowLastOffset = detectorWindowLastOffset
-        )
+        val useInternalWindow = forceInternalWindow ||
+            detectorWindowFirstOffset != TruePeakLimiterAudioProcessor.DEFAULT_DETECTOR_WINDOW_FIRST_OFFSET ||
+            detectorWindowLastOffset != TruePeakLimiterAudioProcessor.DEFAULT_DETECTOR_WINDOW_LAST_OFFSET
+        val processor = if (useInternalWindow) {
+            TruePeakLimiterAudioProcessor(
+                truePeakCeiling = truePeakCeiling,
+                releaseMs = TruePeakLimiterAudioProcessor.DEFAULT_RELEASE_MS,
+                initiallyEnabled = true,
+                truePeakGuardFactor = guardFactor,
+                detectorWindowFirstOffset = detectorWindowFirstOffset,
+                detectorWindowLastOffset = detectorWindowLastOffset
+            )
+        } else {
+            TruePeakLimiterAudioProcessor(
+                truePeakCeiling = truePeakCeiling,
+                truePeakGuardFactor = guardFactor
+            )
+        }
         assertEquals(
             AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT),
             processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
