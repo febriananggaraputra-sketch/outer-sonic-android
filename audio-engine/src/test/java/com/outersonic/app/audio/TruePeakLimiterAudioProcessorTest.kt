@@ -438,6 +438,10 @@ class TruePeakLimiterAudioProcessorTest {
         var maximumSixtyFourToOneTwentyEightDeltaDb = 0.0
         var oneTwentyEightScenarios = 0
         var oneTwentyEightNominalPasses = 0
+        var maximumInteriorOneTwentyEightTimes = 0f
+        var maximumInteriorTwoHundredFiftySixTimes = 0f
+        var maximumInteriorOneTwentyEightToTwoHundredFiftySixDeltaDb = 0.0
+        var interiorHighResolutionScenarios = 0
         var scenarioCount = 0
         var maximumPostSixteenTimes = 0f
         var maximumPostThirtyTwoTimes = 0f
@@ -508,6 +512,35 @@ class TruePeakLimiterAudioProcessorTest {
                         )
                     )
                 }
+                val interiorOneTwentyEightTimes = if (postOneTwentyEightTimes != null) {
+                    measureWindowedSincPeakInInterior(
+                        limited,
+                        oversamplingFactor = 128,
+                        tapCount = 192
+                    )
+                } else {
+                    null
+                }
+                val interiorTwoHundredFiftySixTimes = if (postOneTwentyEightTimes != null) {
+                    measureWindowedSincPeakInInterior(
+                        limited,
+                        oversamplingFactor = 256,
+                        tapCount = 384
+                    )
+                } else {
+                    null
+                }
+                val interiorOneTwentyEightToTwoHundredFiftySixDeltaDb =
+                    if (interiorOneTwentyEightTimes != null && interiorTwoHundredFiftySixTimes != null) {
+                        kotlin.math.abs(
+                            20.0 * kotlin.math.log10(
+                                interiorOneTwentyEightTimes.toDouble() /
+                                    interiorTwoHundredFiftySixTimes.toDouble()
+                            )
+                        )
+                    } else {
+                        null
+                    }
                 assertTrue("$scenarioLabel: 16x estimate must be finite", postSixteenTimes.isFinite())
                 assertTrue("$scenarioLabel: 32x estimate must be finite", postThirtyTwoTimes.isFinite())
                 assertTrue("$scenarioLabel: 64x estimate must be finite", postSixtyFourTimes.isFinite())
@@ -528,6 +561,30 @@ class TruePeakLimiterAudioProcessorTest {
                     )
                     oneTwentyEightScenarios++
                     if (reference <= nominalCeiling + 0.0015f) oneTwentyEightNominalPasses++
+                    val interior128 = requireNotNull(interiorOneTwentyEightTimes)
+                    val interior256 = requireNotNull(interiorTwoHundredFiftySixTimes)
+                    val interiorDelta = requireNotNull(interiorOneTwentyEightToTwoHundredFiftySixDeltaDb)
+                    assertTrue("$scenarioLabel: interior 128x/192-tap estimate must be finite", interior128.isFinite())
+                    assertTrue("$scenarioLabel: interior 256x/384-tap estimate must be finite", interior256.isFinite())
+                    assertTrue(
+                        "$scenarioLabel: interior 256x/384-tap estimate exceeded nominal ceiling: $interior256",
+                        interior256 <= nominalCeiling + 0.0015f
+                    )
+                    maximumInteriorOneTwentyEightTimes = maxOf(maximumInteriorOneTwentyEightTimes, interior128)
+                    maximumInteriorTwoHundredFiftySixTimes = maxOf(maximumInteriorTwoHundredFiftySixTimes, interior256)
+                    maximumInteriorOneTwentyEightToTwoHundredFiftySixDeltaDb = maxOf(
+                        maximumInteriorOneTwentyEightToTwoHundredFiftySixDeltaDb,
+                        interiorDelta
+                    )
+                    interiorHighResolutionScenarios++
+                    System.out.println(
+                        "TRUE_PEAK_FULL_CHAIN_INTERIOR_REFERENCE " +
+                            "scenario=$scenarioLabel " +
+                            "edge128x192=$reference " +
+                            "interior128x192=$interior128 " +
+                            "interior256x384=$interior256 " +
+                            "delta128to256Db=$interiorDelta"
+                    )
                     System.out.println(
                         "TRUE_PEAK_FULL_CHAIN_128X_REFERENCE " +
                             "scenario=$scenarioLabel " +
@@ -593,6 +650,7 @@ class TruePeakLimiterAudioProcessorTest {
 
         assertEquals("Stress matrix must cover 2 near-Nyquist + 2 transient seeds × 3 profiles", 12, scenarioCount)
         assertEquals("Every 64x stress estimate must remain below nominal ceiling", 12, nominalPasses)
+        assertEquals("Interior high-resolution references must cover both near-Nyquist fixtures × 3 profiles", 6, interiorHighResolutionScenarios)
         System.out.println(
             "TRUE_PEAK_FULL_CHAIN_STRESS_64X_SUMMARY " +
                 "scenarios=$scenarioCount " +
@@ -604,6 +662,10 @@ class TruePeakLimiterAudioProcessorTest {
                 "postMax128x192=$maximumPostOneTwentyEightTimes " +
                 "max64to128DeltaDb=$maximumSixtyFourToOneTwentyEightDeltaDb " +
                 "128xNominalPass=$oneTwentyEightNominalPasses " +
+                "interior128Max=$maximumInteriorOneTwentyEightTimes " +
+                "interior256Max=$maximumInteriorTwoHundredFiftySixTimes " +
+                "maxInterior128to256DeltaDb=$maximumInteriorOneTwentyEightToTwoHundredFiftySixDeltaDb " +
+                "interiorReferenceScenarios=$interiorHighResolutionScenarios " +
                 "nominalPass=$nominalPasses " +
                 "guardTargetPass=$guardTargetPasses " +
                 "guardTarget=$guardTarget"
@@ -2141,10 +2203,23 @@ class TruePeakLimiterAudioProcessorTest {
         samples: ShortArray
     ): Float = measureWindowedSincPeak(samples, oversamplingFactor = 128, tapCount = 192)
 
-    private fun measureWindowedSincPeak(
+    /** Test-only high-resolution reference measured away from finite-stream boundaries. */
+    private fun measureWindowedSincPeakInInterior(
         samples: ShortArray,
         oversamplingFactor: Int,
         tapCount: Int
+    ): Float = measureWindowedSincPeak(
+        samples = samples,
+        oversamplingFactor = oversamplingFactor,
+        tapCount = tapCount,
+        includeBoundaryPadding = false
+    )
+
+    private fun measureWindowedSincPeak(
+        samples: ShortArray,
+        oversamplingFactor: Int,
+        tapCount: Int,
+        includeBoundaryPadding: Boolean = true
     ): Float {
         require(samples.size % 2 == 0) { "Stereo PCM16 input must contain whole frames." }
         require(oversamplingFactor > 0 && tapCount >= 4 && tapCount % 2 == 0)
@@ -2172,8 +2247,26 @@ class TruePeakLimiterAudioProcessorTest {
             coefficients
         }
 
-        var peak = samples.maxOf { kotlin.math.abs(it.toInt()).toDouble() / 32_768.0 }
-        for (frame in -1 until frameCount) {
+        val firstMeasuredFrame = if (includeBoundaryPadding) -1 else tapCount / 2 - 1
+        val endMeasuredFrameExclusive = if (includeBoundaryPadding) frameCount else frameCount - tapCount / 2
+        require(firstMeasuredFrame < endMeasuredFrameExclusive) {
+            "The selected interior is too short for the requested interpolation filter."
+        }
+        var peak = if (includeBoundaryPadding) {
+            samples.maxOf { kotlin.math.abs(it.toInt()).toDouble() / 32_768.0 }
+        } else {
+            var interiorSamplePeak = 0.0
+            for (frame in firstMeasuredFrame until endMeasuredFrameExclusive) {
+                for (channel in 0 until 2) {
+                    interiorSamplePeak = maxOf(
+                        interiorSamplePeak,
+                        kotlin.math.abs(samples[frame * 2 + channel].toInt().toDouble() / 32_768.0)
+                    )
+                }
+            }
+            interiorSamplePeak
+        }
+        for (frame in firstMeasuredFrame until endMeasuredFrameExclusive) {
             for (coefficients in phaseCoefficients) {
                 for (channel in 0 until 2) {
                     var interpolated = 0.0
