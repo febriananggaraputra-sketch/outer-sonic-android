@@ -44,14 +44,27 @@ The test-only 16x/32-tap estimator is a local numerical cross-check, not a stand
 - A later integration change must demonstrate format fallback, buffering/EOS correctness in the actual Media3 sink, and acceptable physical-device performance before enabling the limiter in production playback.
 
 
-## Full Internal Player EQ + OS ULTRA chain characterization — pending CI
+## Full Internal Player EQ + OS ULTRA chain characterization — CI verified
 
-A follow-up regression test exercises the real production DSP order before the experimental limiter candidate:
+A follow-up regression test exercises the production Internal Player DSP order before the experimental limiter candidate:
 
 1. `TenBandEqualizerProcessor` with graphic EQ, Bass/Vocal/Treble tone stages, and three PEQ filters.
-2. `OsVirtualSurroundProcessor` at 100% intensity using each of the General Stereo, Headphones / TWS, and Stereo Speakers output profiles.
+2. `OsVirtualSurroundProcessor` at 100% intensity using General Stereo, Headphones / TWS, and Stereo Speakers output profiles.
 3. The experimental `TruePeakLimiterAudioProcessor` as a test-only downstream candidate, not as a production playback stage.
 
-The current test matrix contains three synthetic mid/side fixtures, two EQ scenes (balanced/detail with Auto Headroom enabled, and impact/presence with manual headroom disabled), and all three OS ULTRA output profiles: 18 deterministic combinations. Each output is checked for frame-count preservation, 4x FIR true-peak, and the independent test-only 16x/32-tap Blackman-windowed-sinc estimate. A separate regression compares whole-buffer and fragmented-buffer output across the complete EQ + OS ULTRA + candidate-limiter sequence.
+The test matrix contains three synthetic mid/side fixtures, two EQ scenes (balanced/detail with Auto Headroom enabled, and impact/presence with manual headroom disabled), and all three OS ULTRA output profiles: 18 deterministic combinations. Each output is checked for frame-count preservation, the production 4x FIR true-peak meter, and the independent test-only 16x/32-tap Blackman-windowed-sinc estimate. A separate regression compares whole-buffer and fragmented-buffer output across the complete EQ + OS ULTRA + candidate-limiter sequence.
 
-The fixtures remain synthetic and limited to 48 kHz stereo PCM16. This test is intended to close the gap between the prior OS ULTRA-only limiter fixture and the Internal Player's actual EQ → OS ULTRA ordering. It does not certify arbitrary programme audio, the 16x estimator, downstream reconstruction, acoustic output, or physical-device cost. The limiter is still **not connected** to the Internal Player. CI/JUnit evidence for the new test is pending and must be recorded against the exact PR head before drawing conclusions.
+### CI #450 result
+
+GitHub Actions run [#450](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51280623912) completed successfully on the test-source commit `474f07ab5dff278665bb547e8b2336be1dcd9dd5` (push event, 2026-12-23). Its JUnit XML artifacts were downloaded and parsed independently:
+
+- Audio Engine JVM: **155 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **317 passed, 0 failed, 0 errors, 0 skipped**.
+
+The new full-chain test reports 18/18 scenario combinations. The worst test-only 16x estimate before the candidate limiter was **1.1202228**; the worst estimate after it was **0.83343935**. Maximum observed gain reduction was **2.6222644 dB**. Both the 4x production meter and test-only 16x estimate stayed within the test's configured ceiling tolerance for all 18 combinations. The independent chunk-invariance test also passed.
+
+The workflow successfully completed Debug APK, unsigned Release APK, and Audio Engine benchmark APK packaging, along with Compose UI emulator tests. These are CI build/emulator results, not physical-device acoustic or timing benchmarks. The PR's final documentation-record commit is documentation-only; the tested Kotlin source is unchanged from the validated commit above.
+
+The fixtures remain synthetic and limited to 48 kHz stereo PCM16. The 16x estimator is a local numerical cross-check, not a standards-certified true-peak meter. The results do not certify arbitrary programme audio, downstream reconstruction, acoustic output, or physical-device cost. The limiter is still **not connected** to the Internal Player. Physical 48 kHz playback, CPU/allocations, end-to-end latency, transient integrity, audible pumping, thermal behavior, and level-matched listening remain outstanding.
