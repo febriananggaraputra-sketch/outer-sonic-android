@@ -437,7 +437,8 @@ class TruePeakLimiterAudioProcessorTest {
         var maximumPostOneTwentyEightTimes = 0f
         var maximumSixtyFourToOneTwentyEightDeltaDb = 0.0
         var oneTwentyEightScenarios = 0
-        var oneTwentyEightNominalPasses = 0        var scenarioCount = 0
+        var oneTwentyEightNominalPasses = 0
+        var scenarioCount = 0
         var maximumPostSixteenTimes = 0f
         var maximumPostThirtyTwoTimes = 0f
         var maximumPostSixtyFourTimes = 0f
