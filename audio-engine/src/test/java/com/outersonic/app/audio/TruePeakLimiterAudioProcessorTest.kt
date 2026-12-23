@@ -296,6 +296,100 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun nearNyquistLimiterDetectorWindowIsComparedWithTimeAligned64xReference() {
+        val frameCount = 2_048
+        val source = renderEqualizerAndOsUltra(
+            fixture = nearNyquistFullChainFixture(seed = 23),
+            scene = EqStressScene(
+                name = "impact-presence-manual",
+                gainsDb = listOf(6f, 6f, 4f, 2f, 1f, 2f, 4f, 6f, 5f, 3f),
+                bassDb = 6f,
+                vocalDb = 4f,
+                trebleDb = 5f,
+                autoHeadroomEnabled = false,
+                parametricFilters = listOf(
+                    ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 90f, 0.7f, 3f),
+                    ParametricEqBand(true, ParametricFilterType.PEAK, 3_100f, 1f, 3f),
+                    ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 11_500f, 0.7f, 2f)
+                )
+            ),
+            outputProfile = OsUltraOutputProfile.GENERAL_STEREO,
+            chunkPattern = intArrayOf(1, 7, 13, 29, 3, 64, 5, 127),
+            frameCount = frameCount
+        )
+
+        // Each 4x meter output for detector frame n represents the interval
+        // [n - 6, n - 5]. The limiter evaluates detector frames k + 3..k + 10
+        // for pending output frame k, so the exactly aligned reference window
+        // is the union of source intervals k - 3..k + 4.
+        val referencePeakByInterval = measureWindowedSincPeakPerFrameInInterior(
+            samples = source,
+            oversamplingFactor = 64,
+            tapCount = 96
+        )
+        val detectorMeter = OversampledTruePeakMeter(channelCount = 2)
+        val detectorPeakByFrame = FloatArray(frameCount + TruePeakLimiterAudioProcessor.LOOK_AHEAD_FRAMES)
+        repeat(frameCount) { frame ->
+            detectorPeakByFrame[frame] = detectorMeter.processStereoFrame(
+                source[frame * 2].toFloat() / 32_768f,
+                source[frame * 2 + 1].toFloat() / 32_768f
+            )
+        }
+        repeat(TruePeakLimiterAudioProcessor.LOOK_AHEAD_FRAMES) { tailFrame ->
+            detectorPeakByFrame[frameCount + tailFrame] = detectorMeter.processStereoFrame(0f, 0f)
+        }
+
+        val underReadDb = ArrayList<Double>(frameCount)
+        var maximumLocalFourTimes = 0f
+        var maximumAlignedSixtyFourTimes = 0f
+        var maximumUnderReadDb = Double.NEGATIVE_INFINITY
+        val firstOutputFrame = 50
+        val endOutputFrameExclusive = frameCount - 52
+        for (outputFrame in firstOutputFrame until endOutputFrameExclusive) {
+            var localFourTimesPeak = 0f
+            for (detectorFrame in outputFrame + 3..outputFrame + 10) {
+                localFourTimesPeak = maxOf(localFourTimesPeak, detectorPeakByFrame[detectorFrame])
+            }
+
+            var alignedSixtyFourTimesPeak = 0f
+            for (referenceFrame in outputFrame - 3..outputFrame + 4) {
+                alignedSixtyFourTimesPeak = maxOf(
+                    alignedSixtyFourTimesPeak,
+                    referencePeakByInterval[referenceFrame]
+                )
+            }
+
+            assertTrue("The aligned 4x detector window must be finite and positive",
+                localFourTimesPeak.isFinite() && localFourTimesPeak > 0f)
+            assertTrue("The aligned 64x reference window must be finite and positive",
+                alignedSixtyFourTimesPeak.isFinite() && alignedSixtyFourTimesPeak > 0f)
+            val windowUnderReadDb = 20.0 * kotlin.math.log10(
+                alignedSixtyFourTimesPeak.toDouble() / localFourTimesPeak.toDouble()
+            )
+            assertTrue("The matched-window comparison must be finite", windowUnderReadDb.isFinite())
+            underReadDb.add(windowUnderReadDb)
+            maximumLocalFourTimes = maxOf(maximumLocalFourTimes, localFourTimesPeak)
+            maximumAlignedSixtyFourTimes = maxOf(maximumAlignedSixtyFourTimes, alignedSixtyFourTimesPeak)
+            maximumUnderReadDb = maxOf(maximumUnderReadDb, windowUnderReadDb)
+        }
+
+        assertTrue("The matched-window diagnostic must cover safe interior frames", underReadDb.isNotEmpty())
+        val sortedUnderReadDb = underReadDb.sorted()
+        val percentile95Index = (kotlin.math.ceil(sortedUnderReadDb.size * 0.95).toInt() - 1)
+            .coerceIn(0, sortedUnderReadDb.lastIndex)
+        val percentile95UnderReadDb = sortedUnderReadDb[percentile95Index]
+        System.out.println(
+            "TRUE_PEAK_MATCHED_WINDOW_4X_VS_64X " +
+                "seed=23 profile=GENERAL_STEREO " +
+                "windows=${underReadDb.size} " +
+                "maxUnderReadDb=$maximumUnderReadDb " +
+                "p95UnderReadDb=$percentile95UnderReadDb " +
+                "maxLocal4x=$maximumLocalFourTimes " +
+                "maxReference64x=$maximumAlignedSixtyFourTimes"
+        )
+    }
+
+    @Test
     fun fullEqOsUltraLimiterOutputIsCrossCheckedAt64x96TapResolution() {
         val scene = EqStressScene(
             name = "impact-presence-manual",
@@ -2217,6 +2311,70 @@ class TruePeakLimiterAudioProcessorTest {
         includeBoundaryPadding = false
     )
 
+    /**
+     * Test-only 64x/96-tap peak estimate for each complete sample interval.
+     * Each returned frame includes its two exact endpoint samples and all
+     * fractional phases; only intervals with the complete FIR context are set.
+     */
+    private fun measureWindowedSincPeakPerFrameInInterior(
+        samples: ShortArray,
+        oversamplingFactor: Int,
+        tapCount: Int
+    ): FloatArray {
+        require(samples.size % 2 == 0) { "Stereo PCM16 input must contain whole frames." }
+        require(oversamplingFactor > 0 && tapCount >= 4 && tapCount % 2 == 0)
+        val frameCount = samples.size / 2
+        val firstTapOffset = -(tapCount / 2 - 1)
+        val phaseCoefficients = Array(oversamplingFactor) { phase ->
+            val fractionalOffset = (phase + 0.5) / oversamplingFactor
+            val center = (tapCount - 1) / 2.0 + fractionalOffset - 0.5
+            val coefficients = DoubleArray(tapCount) { tap ->
+                val distance = tap - center
+                val sinc = if (kotlin.math.abs(distance) < 1.0e-12) {
+                    1.0
+                } else {
+                    kotlin.math.sin(PI * distance) / (PI * distance)
+                }
+                val windowPosition = tap.toDouble() / (tapCount - 1)
+                val window = 0.42 -
+                    0.5 * cos(2.0 * PI * windowPosition) +
+                    0.08 * cos(4.0 * PI * windowPosition)
+                sinc * window
+            }
+            val normalization = coefficients.sum()
+            for (tap in coefficients.indices) coefficients[tap] /= normalization
+            coefficients
+        }
+        val firstMeasuredFrame = tapCount / 2 - 1
+        val endMeasuredFrameExclusive = frameCount - tapCount / 2
+        require(firstMeasuredFrame < endMeasuredFrameExclusive) {
+            "The selected signal is too short for the requested interpolation filter."
+        }
+        val peakByFrame = FloatArray(frameCount)
+        for (frame in firstMeasuredFrame until endMeasuredFrameExclusive) {
+            var intervalPeak = 0.0
+            for (channel in 0 until 2) {
+                val firstEndpoint = kotlin.math.abs(
+                    samples[frame * 2 + channel].toInt().toDouble() / 32_768.0
+                )
+                val secondEndpoint = kotlin.math.abs(
+                    samples[(frame + 1) * 2 + channel].toInt().toDouble() / 32_768.0
+                )
+                intervalPeak = maxOf(intervalPeak, firstEndpoint, secondEndpoint)
+                for (coefficients in phaseCoefficients) {
+                    var interpolated = 0.0
+                    for (tap in 0 until tapCount) {
+                        val sampleFrame = frame + firstTapOffset + tap
+                        val sample = samples[sampleFrame * 2 + channel].toInt().toDouble() / 32_768.0
+                        interpolated += sample * coefficients[tap]
+                    }
+                    intervalPeak = maxOf(intervalPeak, kotlin.math.abs(interpolated))
+                }
+            }
+            peakByFrame[frame] = intervalPeak.toFloat()
+        }
+        return peakByFrame
+    }
     private fun measureWindowedSincPeak(
         samples: ShortArray,
         oversamplingFactor: Int,
