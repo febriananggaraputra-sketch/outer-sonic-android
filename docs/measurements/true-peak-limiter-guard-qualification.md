@@ -336,3 +336,41 @@ GitHub Actions [run #482](https://github.com/febriananggaraputra-sketch/outer-so
 - All 18 workflow steps succeeded, including Debug APK, unsigned Release APK, Audio Engine benchmark APK packaging, and Compose UI Android API 35 emulator tests.
 
 This run validates the documentation head; it does not change or independently add new DSP measurements beyond the CI #481 source results above. APK benchmark packaging is not physical benchmark execution. The limiter remains disconnected from the Internal Player, and no physical-device or listening result is claimed.
+
+
+## Matched-window 4x detector versus 64x reference — CI #484
+
+A JVM-only diagnostic compares the production candidate's 4x meter output and a test-only 64x/96-tap windowed-sinc estimate over the same eight-sample-interval region. The diagnostic uses the deterministic near-Nyquist seed 23, General Stereo output profile, and 1,946 safe interior output windows. The implemented temporal mapping compares detector frames `k+3..k+10` with 64x reference intervals `k-3..k+4`, based on the 4x FIR output's effective interval delay.
+
+### Measured result
+
+| Metric | Result |
+|---|---:|
+| Matched windows | 1,946 |
+| Maximum 4x detector under-read versus 64x | **2.583880 dB** |
+| 95th-percentile under-read | **1.703480 dB** |
+| Maximum local 4x detector window peak | 0.9546051 |
+| Maximum aligned 64x reference window peak | 1.0669085 |
+
+This is a material under-read in this selected synthetic near-Nyquist input and is a strong reason not to treat the current 4x detector as qualified for this stress case. The 64x/96-tap estimator remains a local test-only reference, not a standards-certified meter. The reported maximum values are maxima over all windows and need not occur in the same window. The diagnostic measures the pre-limiter source presented to the detector; it is not a measurement of the limiter's post-output true peak or proof of an audible defect.
+
+The alignment is an explicit implementation hypothesis derived from the 12-tap FIR's coefficient support and current limiter window offsets. It should be independently cross-checked against an impulse/phase alignment fixture and expanded to additional seeds and programme-like signals before attributing the entire gap to interpolation error. No production DSP change, guard-factor adjustment, detector-window change, or Internal Player connection is justified by this single diagnostic.
+
+### CI #484 verification — 23 December 2026
+
+GitHub Actions [run #484](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51376322918) completed successfully on exact PR #46 head `c2b6deaef1487d75876e322d93b0b9dde82973f5`; all 18 workflow steps succeeded. Its JUnit XML artifact was downloaded and independently parsed:
+- Audio Engine JVM: **162 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **324 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **29 methods passed** (suite time **30.368 s**), including the new matched-window diagnostic.
+- Debug APK, unsigned Release APK, Audio Engine benchmark APK packaging, and Compose UI Android API 35 emulator tests all succeeded.
+
+The benchmark APK was packaged, not executed as a physical benchmark. These are JVM and emulator results only. The synthetic reference does not establish standardized true-peak compliance, physical-device performance, DAC reconstruction behavior, acoustics, or level-matched listening quality. The experimental limiter remains disconnected from the Internal Player; production coefficients, detector defaults, and playback wiring remain unchanged.
+
+### Next diagnostic gate
+
+1. Add a deterministic impulse and fractional-phase alignment test to independently verify the `n-6` interval mapping.
+2. Repeat the matched-window comparison for more near-Nyquist seeds and the four-burst programme-like transient fixtures.
+3. Compare per-window 4x, 16x, 64x and, where needed, 128x/256x references on identical intervals.
+4. Only after timing and estimator convergence are understood, evaluate candidate detector improvements in isolated test branches. Do not change the production guard factor or connect the limiter to playback based on this single stress result.
