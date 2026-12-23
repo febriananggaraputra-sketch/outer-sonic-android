@@ -405,6 +405,169 @@ class TruePeakLimiterAudioProcessorTest {
         )
     }
 
+
+    @Test
+    fun fullEqOsUltraNearNyquistAndTransientProgrammeAreCrossCheckedAt64x() {
+        val scene = EqStressScene(
+            name = "impact-presence-manual",
+            gainsDb = listOf(6f, 6f, 4f, 2f, 1f, 2f, 4f, 6f, 5f, 3f),
+            bassDb = 6f,
+            vocalDb = 4f,
+            trebleDb = 5f,
+            autoHeadroomEnabled = false,
+            parametricFilters = listOf(
+                ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 90f, 0.7f, 3f),
+                ParametricEqBand(true, ParametricFilterType.PEAK, 3_100f, 1f, 3f),
+                ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 11_500f, 0.7f, 2f)
+            )
+        )
+        val profiles = OsUltraOutputProfile.values().toList()
+        val sourceChunkPatterns = listOf(
+            intArrayOf(2_048),
+            intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+        )
+        val limiterChunkPatterns = listOf(
+            intArrayOf(4_096),
+            intArrayOf(1, 13, 2, 127, 31, 509)
+        )
+        val nominalCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        val guardTarget = nominalCeiling *
+            TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_GUARD_FACTOR
+        var scenarioCount = 0
+        var maximumPostSixteenTimes = 0f
+        var maximumPostThirtyTwoTimes = 0f
+        var maximumPostSixtyFourTimes = 0f
+        var maximumThirtyTwoToSixtyFourDeltaDb = 0.0
+        var nominalPasses = 0
+        var guardTargetPasses = 0
+
+        fun verifyScenario(
+            label: String,
+            frameCount: Int,
+            renderSource: (OsUltraOutputProfile, IntArray) -> ShortArray
+        ) {
+            profiles.forEach { profile ->
+                val scenarioLabel = "$label/${profile.name}"
+                val source = renderSource(profile, sourceChunkPatterns[1])
+                val referenceSource = renderSource(profile, sourceChunkPatterns[0])
+                assertArrayEquals(
+                    "$scenarioLabel: EQ + OS ULTRA output must be chunk invariant",
+                    referenceSource,
+                    source
+                )
+
+                val limiter = configuredLimiter()
+                val limited = processChunks(limiter, source, limiterChunkPatterns[1])
+                val referenceLimited = processChunks(
+                    configuredLimiter(),
+                    referenceSource,
+                    limiterChunkPatterns[0]
+                )
+                assertArrayEquals(
+                    "$scenarioLabel: limiter output must be chunk invariant",
+                    referenceLimited,
+                    limited
+                )
+                assertEquals(
+                    "$scenarioLabel: full chain must preserve every stereo frame",
+                    frameCount * TruePeakLimiterAudioProcessor.CHANNEL_COUNT,
+                    limited.size
+                )
+                assertEquals(
+                    "$scenarioLabel: limiter must report all input frames",
+                    frameCount.toLong(),
+                    limiter.processedFrameCount
+                )
+                assertTrue(
+                    "$scenarioLabel: limiter must engage on the stress programme",
+                    limiter.maximumGainReductionDb > 0f
+                )
+
+                val postSixteenTimes = measureSixteenTimesWindowedSincPeak(limited)
+                val postThirtyTwoTimes = measureThirtyTwoTimesSixtyFourTapPeak(limited)
+                val postSixtyFourTimes = measureSixtyFourTimesNinetySixTapPeak(limited)
+                val thirtyTwoToSixtyFourDeltaDb = kotlin.math.abs(
+                    20.0 * kotlin.math.log10(
+                        postThirtyTwoTimes.toDouble() / postSixtyFourTimes.toDouble()
+                    )
+                )
+                assertTrue("$scenarioLabel: 16x estimate must be finite", postSixteenTimes.isFinite())
+                assertTrue("$scenarioLabel: 32x estimate must be finite", postThirtyTwoTimes.isFinite())
+                assertTrue("$scenarioLabel: 64x estimate must be finite", postSixtyFourTimes.isFinite())
+                assertTrue(
+                    "$scenarioLabel: 64x/96-tap estimate exceeded nominal ceiling: $postSixtyFourTimes",
+                    postSixtyFourTimes <= nominalCeiling + 0.0015f
+                )
+
+                maximumPostSixteenTimes = maxOf(maximumPostSixteenTimes, postSixteenTimes)
+                maximumPostThirtyTwoTimes = maxOf(maximumPostThirtyTwoTimes, postThirtyTwoTimes)
+                maximumPostSixtyFourTimes = maxOf(maximumPostSixtyFourTimes, postSixtyFourTimes)
+                maximumThirtyTwoToSixtyFourDeltaDb = maxOf(
+                    maximumThirtyTwoToSixtyFourDeltaDb,
+                    thirtyTwoToSixtyFourDeltaDb
+                )
+                if (postSixtyFourTimes <= nominalCeiling + 0.0015f) nominalPasses++
+                if (postSixtyFourTimes <= guardTarget + 0.0015f) guardTargetPasses++
+                System.out.println(
+                    "TRUE_PEAK_FULL_CHAIN_STRESS_64X " +
+                        "scenario=$scenarioLabel " +
+                        "post16x=$postSixteenTimes " +
+                        "post32x64=$postThirtyTwoTimes " +
+                        "post64x96=$postSixtyFourTimes " +
+                        "delta32to64Db=$thirtyTwoToSixtyFourDeltaDb"
+                )
+                scenarioCount++
+            }
+        }
+
+        listOf(23, 31).forEach { seed ->
+            val fixture = nearNyquistFullChainFixture(seed)
+            verifyScenario(fixture.name, 2_048) { profile, chunks ->
+                renderEqualizerAndOsUltra(
+                    fixture = fixture,
+                    scene = scene,
+                    outputProfile = profile,
+                    chunkPattern = chunks,
+                    frameCount = 2_048
+                )
+            }
+        }
+
+        intArrayOf(3, 11).forEach { seed ->
+            val frameCount = 4_096
+            val programme = programmeLikeStressFixture(frameCount, seed)
+            val inputSamplePeak = programme.maxOf {
+                kotlin.math.abs(it.toInt()).toFloat() / 32_768f
+            }
+            assertTrue(
+                "Programme-like transient seed $seed must reach near full scale: $inputSamplePeak",
+                inputSamplePeak >= 0.97f
+            )
+            verifyScenario("programme-like transient seed $seed", frameCount) { profile, chunks ->
+                renderEqualizerAndOsUltraPcm(
+                    samples = programme,
+                    scene = scene,
+                    outputProfile = profile,
+                    chunkPattern = chunks
+                )
+            }
+        }
+
+        assertEquals("Stress matrix must cover 2 near-Nyquist + 2 transient seeds × 3 profiles", 12, scenarioCount)
+        assertEquals("Every 64x stress estimate must remain below nominal ceiling", 12, nominalPasses)
+        System.out.println(
+            "TRUE_PEAK_FULL_CHAIN_STRESS_64X_SUMMARY " +
+                "scenarios=$scenarioCount " +
+                "postMax16x=$maximumPostSixteenTimes " +
+                "postMax32x64=$maximumPostThirtyTwoTimes " +
+                "postMax64x96=$maximumPostSixtyFourTimes " +
+                "max32to64DeltaDb=$maximumThirtyTwoToSixtyFourDeltaDb " +
+                "nominalPass=$nominalPasses " +
+                "guardTargetPass=$guardTargetPasses " +
+                "guardTarget=$guardTarget"
+        )
+    }
+
     @Test
     fun defaultDetectorWindowMatchesExplicitLegacyOffsets() {
         val input = ShortArray(4_096 * 2) { index ->
@@ -1992,6 +2155,108 @@ class TruePeakLimiterAudioProcessorTest {
             samplePeak = block.samplePeak,
             truePeak = max(block.truePeak, tail.truePeak)
         )
+    }
+
+
+    private fun nearNyquistFullChainFixture(seed: Int): Fixture {
+        val baseFrequencyHz = 20_800.0 + (seed * 137 % 2_000)
+        val frequencies = doubleArrayOf(
+            baseFrequencyHz,
+            minOf(23_800.0, baseFrequencyHz + 180.0 + seed * 2.0),
+            maxOf(19_000.0, baseFrequencyHz - 230.0 - seed * 1.5),
+            minOf(23_900.0, baseFrequencyHz + 400.0 + seed)
+        )
+        return Fixture(
+            name = "near-Nyquist phase seed $seed",
+            mid = listOf(
+                Tone(frequencies[0], 0.10, seed * 0.719),
+                Tone(frequencies[2], 0.08, seed * 0.419 + 0.7)
+            ),
+            side = listOf(
+                Tone(frequencies[1], 0.16, seed * 0.337 + 1.1),
+                Tone(frequencies[3], 0.12, seed * 0.913 + 2.0)
+            )
+        )
+    }
+
+    private fun renderEqualizerAndOsUltraPcm(
+        samples: ShortArray,
+        scene: EqStressScene,
+        outputProfile: OsUltraOutputProfile,
+        chunkPattern: IntArray
+    ): ShortArray {
+        require(samples.size % TruePeakLimiterAudioProcessor.CHANNEL_COUNT == 0) {
+            "Input must contain complete stereo PCM16 frames."
+        }
+        val frameCount = samples.size / TruePeakLimiterAudioProcessor.CHANNEL_COUNT
+        val audioFormat = AudioProcessor.AudioFormat(
+            48_000,
+            TruePeakLimiterAudioProcessor.CHANNEL_COUNT,
+            C.ENCODING_PCM_16BIT
+        )
+        val equalizer = TenBandEqualizerProcessor().apply {
+            setAutoHeadroomEnabled(scene.autoHeadroomEnabled)
+            scene.gainsDb.forEachIndexed { index, gain -> setBandGainDb(index, gain) }
+            setBassDb(scene.bassDb)
+            setVocalDb(scene.vocalDb)
+            setTrebleDb(scene.trebleDb)
+            scene.parametricFilters.forEachIndexed { index, filter ->
+                setParametricFilter(index, filter)
+            }
+        }
+        val configuredEq = equalizer.configure(audioFormat)
+        assertEquals(48_000, configuredEq.sampleRate)
+        assertEquals(TruePeakLimiterAudioProcessor.CHANNEL_COUNT, configuredEq.channelCount)
+        assertEquals(C.ENCODING_PCM_16BIT, configuredEq.encoding)
+        equalizer.flush()
+
+        val spatial = OsVirtualSurroundProcessor().apply {
+            setEnabled(true)
+            setIntensityPercent(100f)
+            setOutputProfile(outputProfile)
+        }
+        val configuredSpatial = spatial.configure(audioFormat)
+        assertEquals(48_000, configuredSpatial.sampleRate)
+        assertEquals(TruePeakLimiterAudioProcessor.CHANNEL_COUNT, configuredSpatial.channelCount)
+        assertEquals(C.ENCODING_PCM_16BIT, configuredSpatial.encoding)
+        spatial.flush()
+
+        val result = ArrayList<Short>(samples.size)
+        var frameOffset = 0
+        var patternOffset = 0
+        while (frameOffset < frameCount) {
+            val blockFrames = minOf(
+                chunkPattern[patternOffset % chunkPattern.size],
+                frameCount - frameOffset
+            )
+            val start = frameOffset * TruePeakLimiterAudioProcessor.CHANNEL_COUNT
+            val end = start + blockFrames * TruePeakLimiterAudioProcessor.CHANNEL_COUNT
+            equalizer.queueInput(directBuffer(samples.copyOfRange(start, end)))
+            spatial.queueInput(equalizer.getOutput())
+            result.addAll(readShorts(spatial.getOutput()))
+            frameOffset += blockFrames
+            patternOffset++
+        }
+
+        assertTrue(
+            "${scene.name}: EQ must process the supplied PCM16 programme",
+            equalizer.hasProcessedAudio
+        )
+        assertEquals(
+            "${scene.name}: EQ must report every PCM16 frame",
+            frameCount.toLong(),
+            equalizer.processedFrameCount
+        )
+        assertTrue(
+            "${scene.name}/${outputProfile.name}: OS ULTRA must report an applied effect",
+            spatial.hasAppliedEffect
+        )
+        assertEquals(
+            "EQ + OS ULTRA must preserve the supplied stereo PCM16 frame count",
+            samples.size,
+            result.size
+        )
+        return result.toShortArray()
     }
 
     private fun compositeFixtures(): List<Fixture> = listOf(
