@@ -194,18 +194,50 @@ CI #468's successful workflow establishes automated JVM and emulator/build valid
 The documentation-only PR head `abd0d78043d0a438e8b82099028e1fa955c23e51` was separately validated by GitHub Actions [run #469](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51308868614), which also succeeded. Its independently parsed JUnit artifact confirms **160 Audio Engine JVM + 115 App JVM + 47 Android API 35 emulator = 322 passed, 0 failed, 0 errors, 0 skipped**. The test-source file was unchanged from the #468 source commit; #469 validates the documentation-only PR head.
 
 
-## Full-chain near-Nyquist and transient 64x/96-tap cross-check — pending CI
+## Full-chain near-Nyquist and transient 64x/96-tap cross-check — CI #474 verified
 
-A follow-up test extends the post-limiter reference beyond the three steady-state composite fixtures used above. It covers:
-- Two deterministic near-Nyquist multi-tone phase fixtures, each rendered at 48 kHz through the full TenBand EQ → OS ULTRA → experimental limiter chain.
-- Two programme-like multiband/transient fixtures with high-frequency bed content and short near-Nyquist bursts, generated at near-full-scale PCM16.
-- All three OS ULTRA output profiles, for **12 full-chain scenarios**.
-- Bit-identical EQ + OS ULTRA output across two input chunk layouts and bit-identical limiter output across two limiter chunk layouts.
-- Post-limiter comparison using the existing test-only 16x/32-tap, 32x/64-tap, and 64x/96-tap Blackman-windowed-sinc estimates.
+PR #46 extends the prior three-fixture study with two deterministic near-Nyquist multi-tone phase fixtures and two programme-like multiband/transient fixtures. Each fixture is rendered through the complete TenBand EQ → OS ULTRA → experimental limiter chain across all three OS ULTRA output profiles, for **12 scenarios** at 48 kHz stereo PCM16.
 
-The test asserts frame accounting, limiter engagement, finite reference estimates, chunk invariance, and the existing nominal 0.92 ceiling with the test's 0.0015 linear tolerance. The 0.8188 internal guard target is reported as a diagnostic count, not asserted as a pass criterion. **Numerical results are pending CI** for this follow-up test branch.
+The new regression verifies bit-identical EQ + OS ULTRA output across two source chunk layouts, bit-identical limiter output across two limiter chunk layouts, full frame accounting, limiter engagement, finite 16x/32x/64x estimates, and the nominal 0.92 ceiling at 64x/96-tap with 0.0015 linear tolerance. The internal 0.8188 guard target remains diagnostic and is not asserted as a pass condition.
 
-These signals remain deterministic synthetic fixtures. They do not represent a standardized programme pack, arbitrary commercial audio, reconstructed DAC output, or acoustic measurement. The 64x/96-tap implementation remains a local test-only reference, not a certified true-peak meter. The limiter remains disconnected from the Internal Player.
+### Verified post-limiter estimates
+
+| Fixture | Profile | 16x/32-tap | 32x/64-tap | 64x/96-tap | 32x→64x delta |
+|---|---|---:|---:|---:|---:|
+| Near-Nyquist seed 23 | All 3 profiles | 0.8557309 | 0.9036299 | 0.9051744 | 0.014833 dB |
+| Near-Nyquist seed 31 | General Stereo | 0.8536119 | 0.8449127 | 0.84250283 | 0.024809 dB |
+| Near-Nyquist seed 31 | Headphones TWS | 0.8536119 | 0.8455936 | 0.8454164 | 0.001820 dB |
+| Near-Nyquist seed 31 | Stereo Speakers | 0.8536119 | 0.84619254 | 0.84601134 | 0.001860 dB |
+| Programme transient seed 3 | General Stereo | 0.84294826 | 0.84346026 | 0.8432878 | 0.001776 dB |
+| Programme transient seed 3 | Headphones TWS | 0.8430203 | 0.8435288 | 0.84334797 | 0.001862 dB |
+| Programme transient seed 3 | Stereo Speakers | 0.8430267 | 0.8435338 | 0.8433525 | 0.001867 dB |
+| Programme transient seed 11 | General Stereo | 0.8425763 | 0.84379536 | 0.84374446 | 0.000524 dB |
+| Programme transient seed 11 | Headphones TWS | 0.8424166 | 0.84363824 | 0.8435775 | 0.000625 dB |
+| Programme transient seed 11 | Stereo Speakers | 0.84239805 | 0.8436203 | 0.8435584 | 0.000638 dB |
+
+The 12-case summary:
+- Maximum 16x/32-tap estimate: **0.8557309**.
+- Maximum 32x/64-tap estimate: **0.9036299**.
+- Maximum 64x/96-tap estimate: **0.9051744**.
+- Maximum 32x-to-64x difference: **0.0248094502 dB**.
+- Nominal 0.92 ceiling: **12/12 pass** under the 0.0015 linear tolerance.
+- Internal 0.8188 guard target: **0/12 pass** under the same tolerance.
+
+The near-Nyquist seed 23 result is materially higher at 32x/64x and 64x/96-tap than its 16x/32-tap estimate. For seed 31/General Stereo, the 32x-to-64x delta is the largest in the matrix. This is evidence that the lower-resolution estimates are not interchangeable on all high-frequency phase combinations and that 64x/96-tap should not yet be treated as a converged or certified reference. A follow-up 128x/192-tap near-Nyquist cross-check is planned before making any detector or guard changes.
+
+The programme-like transient generator includes four fixed burst centres; the 4,096-frame fixture in this run spans the first burst centre only. These two seeds are repeatable synthetic short-transient cases, not a standardized programme pack or a representative music corpus.
+
+### CI #474 verification — 23 December 2026
+
+GitHub Actions [run #474](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51330538709) completed successfully on PR #46 test head `22260650c133d063f4fab56c8a04a5bcda25f044`. The JUnit artifact was downloaded and independently parsed:
+- Audio Engine JVM: **161 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **323 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **28 methods passed**; the new 12-scenario full-chain stress regression completed in **1.25 s**.
+- All 18 workflow steps succeeded, including Debug APK, unsigned Release APK, Audio Engine benchmark APK, and Compose UI emulator steps.
+
+This is CI/JVM/emulator validation. The benchmark APK was packaged, but no physical benchmark execution is claimed. These deterministic synthetic fixtures do not establish a standardized true-peak result, arbitrary programme compliance, DAC reconstruction, acoustic output, physical-device performance, or hearing safety. The 64x/96-tap estimator remains test-only and local; the experimental limiter remains disconnected from the Internal Player.
 
 ## CI #470 verification on PR #45 current head — 23 December 2026
 
