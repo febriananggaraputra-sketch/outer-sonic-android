@@ -2169,12 +2169,12 @@ class TruePeakLimiterAudioProcessorTest {
         return Fixture(
             name = "near-Nyquist phase seed $seed",
             mid = listOf(
-                Tone(frequencies[0], 0.10, seed * 0.719),
-                Tone(frequencies[2], 0.08, seed * 0.419 + 0.7)
+                Tone(frequencies[0], 0.18, seed * 0.719),
+                Tone(frequencies[2], 0.14, seed * 0.419 + 0.7)
             ),
             side = listOf(
-                Tone(frequencies[1], 0.16, seed * 0.337 + 1.1),
-                Tone(frequencies[3], 0.12, seed * 0.913 + 2.0)
+                Tone(frequencies[1], 0.32, seed * 0.337 + 1.1),
+                Tone(frequencies[3], 0.27, seed * 0.913 + 2.0)
             )
         )
     }
