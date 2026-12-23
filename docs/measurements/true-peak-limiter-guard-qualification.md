@@ -192,3 +192,29 @@ The 64x estimate is close to the 32x estimate on this synthetic corpus: the larg
 CI #468's successful workflow establishes automated JVM and emulator/build validation only. It is not a physical-device benchmark or listening result.
 
 The documentation-only PR head `abd0d78043d0a438e8b82099028e1fa955c23e51` was separately validated by GitHub Actions [run #469](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51308868614), which also succeeded. Its independently parsed JUnit artifact confirms **160 Audio Engine JVM + 115 App JVM + 47 Android API 35 emulator = 322 passed, 0 failed, 0 errors, 0 skipped**. The test-source file was unchanged from the #468 source commit; #469 validates the documentation-only PR head.
+
+
+## Full-chain near-Nyquist and transient 64x/96-tap cross-check — pending CI
+
+A follow-up test extends the post-limiter reference beyond the three steady-state composite fixtures used above. It covers:
+- Two deterministic near-Nyquist multi-tone phase fixtures, each rendered at 48 kHz through the full TenBand EQ → OS ULTRA → experimental limiter chain.
+- Two programme-like multiband/transient fixtures with high-frequency bed content and short near-Nyquist bursts, generated at near-full-scale PCM16.
+- All three OS ULTRA output profiles, for **12 full-chain scenarios**.
+- Bit-identical EQ + OS ULTRA output across two input chunk layouts and bit-identical limiter output across two limiter chunk layouts.
+- Post-limiter comparison using the existing test-only 16x/32-tap, 32x/64-tap, and 64x/96-tap Blackman-windowed-sinc estimates.
+
+The test asserts frame accounting, limiter engagement, finite reference estimates, chunk invariance, and the existing nominal 0.92 ceiling with the test's 0.0015 linear tolerance. The 0.8188 internal guard target is reported as a diagnostic count, not asserted as a pass criterion. **Numerical results are pending CI** for this follow-up test branch.
+
+These signals remain deterministic synthetic fixtures. They do not represent a standardized programme pack, arbitrary commercial audio, reconstructed DAC output, or acoustic measurement. The 64x/96-tap implementation remains a local test-only reference, not a certified true-peak meter. The limiter remains disconnected from the Internal Player.
+
+## CI #470 verification on PR #45 current head — 23 December 2026
+
+GitHub Actions [run #470](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51310889081) completed successfully on PR #45 head `46200e39f842862341ce265b593207928f780083`. The test-report artifact was downloaded and its JUnit XML files independently parsed:
+- Audio Engine JVM: **160 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **322 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **27 methods passed**, including the full-chain 64x/96-tap reference test.
+- All 18 workflow steps completed successfully, including Debug APK, unsigned Release APK, Audio Engine benchmark APK, and Compose UI Android emulator test/report steps.
+
+This is CI/JVM/emulator validation. The benchmark APK was packaged successfully, but no physical benchmark execution is claimed. It does not establish physical playback, device compatibility, acoustic quality, or true-peak compliance on arbitrary programme material.
