@@ -114,3 +114,19 @@ Changing the detector window had a negligible effect: worst-case 16x values vari
 - The limiter remains **not connected** to the Internal Player. Physical playback, CPU/allocations, latency, audible pumping, transient integrity, thermal behavior, and level-matched listening remain outstanding.
 
 The follow-up constructor-visibility refactor keeps detector sweep controls internal while preserving the public constructor's original default behavior. GitHub Actions [run #460](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51290056098) succeeded on source commit `419fc65b447cdb73be95ed802ed0915186379f20`. Its independently parsed JUnit reports **158 Audio Engine JVM + 115 App JVM + 47 Android API 35 emulator = 320 passed, 0 failures, 0 errors, 0 skipped**. The run also completed Debug APK, unsigned Release APK, Audio Engine benchmark APK, and Compose UI emulator steps successfully. The documentation-only follow-up commit does not change the validated Kotlin source.
+
+
+## Higher-resolution true-peak reference convergence — pending CI
+
+The prior full-chain guard/window sweep found a repeatable difference between the production 4x FIR reading and the test-only 16x/32-tap Blackman-windowed-sinc estimate. Before changing limiter detector gain, this follow-up characterizes the numerical references at higher interpolation resolution.
+
+The pure-sinusoid frequency/phase study now compares:
+- Production 4x / 12-tap FIR meter.
+- Test-only 8x / 32-tap and 16x / 32-tap Blackman-windowed-sinc candidates.
+- Test-only 32x / 64-tap and 64x / 96-tap Blackman-windowed-sinc candidates.
+
+The higher-resolution candidates are checked against the known sinusoid amplitude over the same deterministic frequency grid and eight start phases. The full-chain test then renders three synthetic mid/side fixtures through TenBand EQ → OS ULTRA at 100% using all three output profiles (nine cases), applies the unchanged experimental limiter defaults, and compares pre/post output using the 4x production meter and 16x/32x test-only estimators.
+
+For every case the test verifies frame preservation and finite readings, records the 4x, 16x, and 32x readings, compares the 16x and 32x estimate in dB, and counts 32x outputs below both the nominal 0.92 ceiling and the internal 0.8188 target. This study is intended to distinguish a low-resolution measurement discrepancy from limiter behavior; it does not apply detector compensation or change any DSP coefficients.
+
+The 32x/64-tap and 64x/96-tap windowed-sinc estimates remain test-only numerical candidates. Even if they converge closely on this synthetic corpus, they are not standards-certified meters and do not replace a validated true-peak implementation or physical output qualification. The limiter remains disconnected from the Internal Player. CI/JUnit and exact numerical outputs are pending.
