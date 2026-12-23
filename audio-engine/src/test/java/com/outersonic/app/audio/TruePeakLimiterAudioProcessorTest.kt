@@ -326,6 +326,10 @@ class TruePeakLimiterAudioProcessorTest {
         var maximumPostThirtyTwoTimes = 0f
         var maximumPostSixtyFourTimes = 0f
         var maximumThirtyTwoToSixtyFourDeltaDb = 0.0
+        var maximumPostOneTwentyEightTimes = 0f
+        var maximumSixtyFourToOneTwentyEightDeltaDb = 0.0
+        var oneTwentyEightScenarios = 0
+        var oneTwentyEightNominalPasses = 0
         var nominalPasses = 0
         var guardTargetPasses = 0
 
@@ -399,6 +403,10 @@ class TruePeakLimiterAudioProcessorTest {
                 "postMax32x64=$maximumPostThirtyTwoTimes " +
                 "postMax64x96=$maximumPostSixtyFourTimes " +
                 "max32to64DeltaDb=$maximumThirtyTwoToSixtyFourDeltaDb " +
+                "nearNyquist128Scenarios=$oneTwentyEightScenarios " +
+                "postMax128x192=$maximumPostOneTwentyEightTimes " +
+                "max64to128DeltaDb=$maximumSixtyFourToOneTwentyEightDeltaDb " +
+                "128xNominalPass=$oneTwentyEightNominalPasses " +
                 "nominalPass=$nominalPasses " +
                 "guardTargetPass=$guardTargetPasses " +
                 "guardTarget=$guardTarget"
@@ -491,6 +499,18 @@ class TruePeakLimiterAudioProcessorTest {
                         postThirtyTwoTimes.toDouble() / postSixtyFourTimes.toDouble()
                     )
                 )
+                val postOneTwentyEightTimes = if (label.startsWith("near-Nyquist")) {
+                    measureOneHundredTwentyEightTimesOneHundredNinetyTwoTapPeak(limited)
+                } else {
+                    null
+                }
+                val sixtyFourToOneTwentyEightDeltaDb = postOneTwentyEightTimes?.let { reference ->
+                    kotlin.math.abs(
+                        20.0 * kotlin.math.log10(
+                            postSixtyFourTimes.toDouble() / reference.toDouble()
+                        )
+                    )
+                }
                 assertTrue("$scenarioLabel: 16x estimate must be finite", postSixteenTimes.isFinite())
                 assertTrue("$scenarioLabel: 32x estimate must be finite", postThirtyTwoTimes.isFinite())
                 assertTrue("$scenarioLabel: 64x estimate must be finite", postSixtyFourTimes.isFinite())
@@ -498,6 +518,27 @@ class TruePeakLimiterAudioProcessorTest {
                     "$scenarioLabel: 64x/96-tap estimate exceeded nominal ceiling: $postSixtyFourTimes",
                     postSixtyFourTimes <= nominalCeiling + 0.0015f
                 )
+                postOneTwentyEightTimes?.let { reference ->
+                    assertTrue("$scenarioLabel: 128x/192-tap estimate must be finite", reference.isFinite())
+                    assertTrue(
+                        "$scenarioLabel: 128x/192-tap estimate exceeded nominal ceiling: $reference",
+                        reference <= nominalCeiling + 0.0015f
+                    )
+                    maximumPostOneTwentyEightTimes = maxOf(maximumPostOneTwentyEightTimes, reference)
+                    maximumSixtyFourToOneTwentyEightDeltaDb = maxOf(
+                        maximumSixtyFourToOneTwentyEightDeltaDb,
+                        requireNotNull(sixtyFourToOneTwentyEightDeltaDb)
+                    )
+                    oneTwentyEightScenarios++
+                    if (reference <= nominalCeiling + 0.0015f) oneTwentyEightNominalPasses++
+                    System.out.println(
+                        "TRUE_PEAK_FULL_CHAIN_128X_REFERENCE " +
+                            "scenario=$scenarioLabel " +
+                            "post64x96=$postSixtyFourTimes " +
+                            "post128x192=$reference " +
+                            "delta64to128Db=$sixtyFourToOneTwentyEightDeltaDb"
+                    )
+                }
 
                 maximumPostSixteenTimes = maxOf(maximumPostSixteenTimes, postSixteenTimes)
                 maximumPostThirtyTwoTimes = maxOf(maximumPostThirtyTwoTimes, postThirtyTwoTimes)
@@ -2093,6 +2134,11 @@ class TruePeakLimiterAudioProcessorTest {
 
     private fun measureSixtyFourTimesNinetySixTapPeak(samples: ShortArray): Float =
         measureWindowedSincPeak(samples, oversamplingFactor = 64, tapCount = 96)
+
+    /** Test-only high-resolution near-Nyquist reference; not a certified meter. */
+    private fun measureOneHundredTwentyEightTimesOneHundredNinetyTwoTapPeak(
+        samples: ShortArray
+    ): Float = measureWindowedSincPeak(samples, oversamplingFactor = 128, tapCount = 192)
 
     private fun measureWindowedSincPeak(
         samples: ShortArray,
