@@ -179,6 +179,58 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun defaultDetectorWindowMatchesExplicitLegacyOffsets() {
+        val input = ShortArray(4_096 * 2) { index ->
+            val frame = index / 2
+            val channelPhase = if (index % 2 == 0) 0.17 else 0.91
+            toPcm16(
+                0.78 * sin(2.0 * PI * 20_700.0 * frame / 48_000.0 + channelPhase)
+            )
+        }
+        val defaultOutput = processChunks(
+            configuredLimiter(),
+            input,
+            intArrayOf(1, 7, 13, 29, 3, 64)
+        )
+        val explicitLegacyOutput = processChunks(
+            configuredLimiter(
+                detectorWindowFirstOffset = 3,
+                detectorWindowLastOffset = 10
+            ),
+            input,
+            intArrayOf(127, 5, 31, 2, 509)
+        )
+
+        assertArrayEquals(
+            "The default detector offsets must preserve the pre-sweep processor output",
+            defaultOutput,
+            explicitLegacyOutput
+        )
+    }
+
+    @Test
+    fun detectorWindowConfigurationRejectsOffsetsOutsideLookAhead() {
+        val invalidWindows = listOf(
+            -1 to 10,
+            4 to 3,
+            3 to TruePeakLimiterAudioProcessor.LOOK_AHEAD_FRAMES + 1
+        )
+
+        invalidWindows.forEach { (firstOffset, lastOffset) ->
+            val failure = runCatching {
+                TruePeakLimiterAudioProcessor(
+                    detectorWindowFirstOffset = firstOffset,
+                    detectorWindowLastOffset = lastOffset
+                )
+            }.exceptionOrNull()
+            assertTrue(
+                "Invalid detector window $firstOffset..$lastOffset must be rejected",
+                failure is IllegalArgumentException
+            )
+        }
+    }
+
+    @Test
     fun fullEqOsUltraGuardFactorAndDetectorWindowSweepCharacterizesPeakMargins() {
         val scene = EqStressScene(
             name = "impact-presence-manual",
