@@ -25,9 +25,12 @@ The experimental processor now exposes `DEFAULT_TRUE_PEAK_GUARD_FACTOR = 0.89`. 
 - Three programme-like, multiband transient seeds.
 - Five composite OS ULTRA mid/side fixtures.
 - Ten deterministic near-Nyquist multitone phase seeds, with an independent 16x estimate of the bit-identical output across whole and fragmented chunk layouts.
+- Five band-limited multitone-noise scenarios spanning low, mid, presence, high, and near-Nyquist bands, including correlated, uncorrelated, and inverted stereo relationships. Each is checked across three chunk layouts and against the test-only 16x estimate.
 - A dedicated near-Nyquist stream-tail fixture and isolated transients at stream/buffer boundaries, each checked against the test-only 16x estimate.
 - Existing chunk-boundary and end-of-stream correctness cases.
 - A retained legacy regression showing that the former 1% factor can still fail the 16x test-only cross-check even while the 4x detector reading is below the nominal ceiling.
+
+The band-limited multitone-noise fixtures use deterministic tone banks to provide repeatable spectral-band and inter-channel-correlation stress. They are synthetic signal tests, not programme recordings or perceptual references.
 
 The test-only 16x/32-tap estimator is a local numerical cross-check, not a standards-certified true-peak meter. The 0.89 factor is a conservative candidate for the current synthetic corpus, not proof of a ceiling for all audio.
 
