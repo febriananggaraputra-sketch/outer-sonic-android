@@ -33,6 +33,16 @@ class TruePeakLimiterAudioProcessorTest {
         val side: List<Tone>
     )
 
+    private data class EqStressScene(
+        val name: String,
+        val gainsDb: List<Float>,
+        val bassDb: Float,
+        val vocalDb: Float,
+        val trebleDb: Float,
+        val autoHeadroomEnabled: Boolean,
+        val parametricFilters: List<ParametricEqBand>
+    )
+
     @Test
     fun streamingOutputControlsCompositeOsUltraTruePeakAcrossFiveFixtures() {
         compositeFixtures().forEach { fixture ->
@@ -65,6 +75,161 @@ class TruePeakLimiterAudioProcessorTest {
                 crossCheckSixteenTimes <= TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING + 0.0015f
             )
         }
+    }
+
+    @Test
+    fun candidateTruePeakChainBoundsFullEqAndOsUltraOutputAcrossProfilesAndScenes() {
+        val scenes = listOf(
+            EqStressScene(
+                name = "balanced-detail",
+                gainsDb = listOf(1f, 2f, 1f, 0f, -1f, 0f, 1f, 2f, 2f, 1f),
+                bassDb = 2.5f,
+                vocalDb = 1.5f,
+                trebleDb = 1.5f,
+                autoHeadroomEnabled = true,
+                parametricFilters = listOf(
+                    ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 72f, 0.7f, 1.5f),
+                    ParametricEqBand(true, ParametricFilterType.PEAK, 2_700f, 1f, 2f),
+                    ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 10_000f, 0.7f, 1f)
+                )
+            ),
+            EqStressScene(
+                name = "impact-presence-manual",
+                gainsDb = listOf(6f, 6f, 4f, 2f, 1f, 2f, 4f, 6f, 5f, 3f),
+                bassDb = 6f,
+                vocalDb = 4f,
+                trebleDb = 5f,
+                autoHeadroomEnabled = false,
+                parametricFilters = listOf(
+                    ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 90f, 0.7f, 3f),
+                    ParametricEqBand(true, ParametricFilterType.PEAK, 3_100f, 1f, 3f),
+                    ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 11_500f, 0.7f, 2f)
+                )
+            )
+        )
+        val fixtures = compositeFixtures().filter { fixture ->
+            fixture.name == "wide high-frequency" ||
+                fixture.name == "high side near headroom" ||
+                fixture.name == "dense mixed"
+        }
+        val profiles = OsUltraOutputProfile.values().toList()
+        val chunkPattern = intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+        val ceiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
+        var maximumPreLimiterSixteenTimes = 0f
+        var maximumPostLimiterSixteenTimes = 0f
+        var maximumGainReductionDb = 0f
+        var scenarioCount = 0
+
+        fixtures.forEach { fixture ->
+            scenes.forEach { scene ->
+                profiles.forEach { profile ->
+                    val eqOsUltraPcm = renderEqualizerAndOsUltra(
+                        fixture = fixture,
+                        scene = scene,
+                        outputProfile = profile,
+                        chunkPattern = chunkPattern,
+                        frameCount = 4_096
+                    )
+                    val preLimiterEstimate = measureSixteenTimesWindowedSincPeak(eqOsUltraPcm)
+                    maximumPreLimiterSixteenTimes = maxOf(
+                        maximumPreLimiterSixteenTimes,
+                        preLimiterEstimate
+                    )
+
+                    val limiter = configuredLimiter()
+                    val limited = processChunks(limiter, eqOsUltraPcm, chunkPattern)
+                    val fourTimesReading = measureTruePeak(limited)
+                    val sixteenTimesReading = measureSixteenTimesWindowedSincPeak(limited)
+                    maximumPostLimiterSixteenTimes = maxOf(
+                        maximumPostLimiterSixteenTimes,
+                        sixteenTimesReading
+                    )
+                    maximumGainReductionDb = maxOf(
+                        maximumGainReductionDb,
+                        limiter.maximumGainReductionDb
+                    )
+
+                    assertEquals(
+                        "${fixture.name}/${scene.name}/${profile.name}: EQ + OS ULTRA + candidate limiter must preserve frames",
+                        eqOsUltraPcm.size,
+                        limited.size
+                    )
+                    assertTrue(
+                        "${fixture.name}/${scene.name}/${profile.name}: 4x output estimate exceeded the nominal ceiling: ${fourTimesReading.truePeak}",
+                        fourTimesReading.truePeak <= ceiling + 0.0015f
+                    )
+                    assertTrue(
+                        "${fixture.name}/${scene.name}/${profile.name}: test-only 16x/32-tap output estimate exceeded the nominal ceiling: $sixteenTimesReading",
+                        sixteenTimesReading <= ceiling + 0.0015f
+                    )
+                    scenarioCount++
+                }
+            }
+        }
+
+        assertEquals("The full candidate chain must cover every planned fixture/scene/profile combination", 18, scenarioCount)
+        assertTrue(
+            "At least one full-chain scenario must exercise true-peak gain reduction",
+            maximumGainReductionDb > 0f
+        )
+        System.out.println("EQ_OS_ULTRA_CHAIN_SCENARIOS=$scenarioCount")
+        System.out.println("EQ_OS_ULTRA_CHAIN_PRE_LIMITER_WORST_16X=$maximumPreLimiterSixteenTimes")
+        System.out.println("EQ_OS_ULTRA_CHAIN_POST_LIMITER_WORST_16X=$maximumPostLimiterSixteenTimes")
+        System.out.println("EQ_OS_ULTRA_CHAIN_MAX_GAIN_REDUCTION_DB=$maximumGainReductionDb")
+    }
+
+    @Test
+    fun fullEqOsUltraAndCandidateLimiterChainIsChunkInvariant() {
+        val fixture = compositeFixtures().last()
+        val scene = EqStressScene(
+            name = "impact-presence-manual",
+            gainsDb = listOf(6f, 6f, 4f, 2f, 1f, 2f, 4f, 6f, 5f, 3f),
+            bassDb = 6f,
+            vocalDb = 4f,
+            trebleDb = 5f,
+            autoHeadroomEnabled = false,
+            parametricFilters = listOf(
+                ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 90f, 0.7f, 3f),
+                ParametricEqBand(true, ParametricFilterType.PEAK, 3_100f, 1f, 3f),
+                ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 11_500f, 0.7f, 2f)
+            )
+        )
+        val wholeChain = renderEqualizerAndOsUltra(
+            fixture,
+            scene,
+            OsUltraOutputProfile.HEADPHONES_TWS,
+            intArrayOf(4_096),
+            4_096
+        )
+        val fragmentedChain = renderEqualizerAndOsUltra(
+            fixture,
+            scene,
+            OsUltraOutputProfile.HEADPHONES_TWS,
+            intArrayOf(1, 13, 2, 127, 31, 509, 5, 64),
+            4_096
+        )
+
+        assertArrayEquals(
+            "EQ + OS ULTRA digital output must not depend on Media3 input chunk boundaries",
+            wholeChain,
+            fragmentedChain
+        )
+
+        val wholeLimited = processChunks(
+            configuredLimiter(),
+            wholeChain,
+            intArrayOf(4_096)
+        )
+        val fragmentedLimited = processChunks(
+            configuredLimiter(),
+            fragmentedChain,
+            intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+        )
+        assertArrayEquals(
+            "The complete EQ + OS ULTRA + candidate limiter output must be chunk-invariant",
+            wholeLimited,
+            fragmentedLimited
+        )
     }
 
     @Test
