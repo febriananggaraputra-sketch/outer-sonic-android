@@ -116,17 +116,79 @@ Changing the detector window had a negligible effect: worst-case 16x values vari
 The follow-up constructor-visibility refactor keeps detector sweep controls internal while preserving the public constructor's original default behavior. GitHub Actions [run #460](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51290056098) succeeded on source commit `419fc65b447cdb73be95ed802ed0915186379f20`. Its independently parsed JUnit reports **158 Audio Engine JVM + 115 App JVM + 47 Android API 35 emulator = 320 passed, 0 failures, 0 errors, 0 skipped**. The run also completed Debug APK, unsigned Release APK, Audio Engine benchmark APK, and Compose UI emulator steps successfully. The documentation-only follow-up commit does not change the validated Kotlin source.
 
 
-## Higher-resolution true-peak reference convergence — pending CI
+## Higher-resolution true-peak reference convergence — CI #465 verified
 
-The prior full-chain guard/window sweep found a repeatable difference between the production 4x FIR reading and the test-only 16x/32-tap Blackman-windowed-sinc estimate. Before changing limiter detector gain, this follow-up characterizes the numerical references at higher interpolation resolution.
+The pure-sinusoid frequency/phase study compares the production 4x/12-tap FIR meter with test-only 8x/32-tap, 16x/32-tap, 32x/64-tap, and 64x/96-tap Blackman-windowed-sinc candidates. The candidates are checked against the known continuous-time sinusoid amplitude over the deterministic frequency grid and eight start phases.
 
-The pure-sinusoid frequency/phase study now compares:
-- Production 4x / 12-tap FIR meter.
-- Test-only 8x / 32-tap and 16x / 32-tap Blackman-windowed-sinc candidates.
-- Test-only 32x / 64-tap and 64x / 96-tap Blackman-windowed-sinc candidates.
+GitHub Actions [run #465](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51293757440) succeeded on source commit `3d0998a63a001fab835194c1a00a414cebe17f65` (PR #44). Its JUnit artifacts were independently parsed:
+- Audio Engine JVM: **159 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **321 passed, 0 failed, 0 errors, 0 skipped**.
 
-The higher-resolution candidates are checked against the known sinusoid amplitude over the same deterministic frequency grid and eight start phases. The full-chain test then renders three synthetic mid/side fixtures through TenBand EQ → OS ULTRA at 100% using all three output profiles (nine cases), applies the unchanged experimental limiter defaults, and compares pre/post output using the 4x production meter and 16x/32x test-only estimators.
+The sinusoid amplitude error ranges were:
+| Reference | Error range |
+|---|---:|
+| Production 4x / 12-tap | −0.2954121682 to +0.2170558122 dB |
+| Test-only 8x / 32-tap | −0.1078350693 to +0.0022811067 dB |
+| Test-only 16x / 32-tap | −0.0456529894 to +0.0027640771 dB |
+| Test-only 32x / 64-tap | −0.0060252709 to +0.0021876673 dB |
+| Test-only 64x / 96-tap | −0.0016806495 to +0.0006437394 dB |
 
-For every case the test verifies frame preservation and finite readings, records the 4x, 16x, and 32x readings, compares the 16x and 32x estimate in dB, and counts 32x outputs below both the nominal 0.92 ceiling and the internal 0.8188 target. This study is intended to distinguish a low-resolution measurement discrepancy from limiter behavior; it does not apply detector compensation or change any DSP coefficients.
+The same PR also compared full-chain output for three synthetic mid/side fixtures across all three OS ULTRA profiles (nine cases), using TenBand EQ → OS ULTRA at 100% → the unchanged test-only limiter candidate. The per-fixture maximum post-limiter estimates were:
+| Fixture | 16x / 32-tap | 32x / 64-tap | 16x-to-32x delta |
+|---|---:|---:|---:|
+| Wide high-frequency | 0.8170876 | 0.8180154 | 0.009857 dB |
+| High side near headroom | 0.82649636 | 0.82977223 | 0.034359 dB |
+| Dense mixed | 0.8283129 | 0.8299013 | 0.016640 dB |
 
-The 32x/64-tap and 64x/96-tap windowed-sinc estimates remain test-only numerical candidates. Even if they converge closely on this synthetic corpus, they are not standards-certified meters and do not replace a validated true-peak implementation or physical output qualification. The limiter remains disconnected from the Internal Player. CI/JUnit and exact numerical outputs are pending.
+The highest post-limiter 32x estimate was **0.8299013**. All 9/9 cases stayed below the nominal 0.92 ceiling using the test's 0.0015 linear tolerance, but only 3/9 met the internal 0.8188 guard target with that same tolerance. This did not establish guard-target compliance. The follow-up 64x full-chain check below was added to measure the same output with a higher-resolution reference before drawing any detector-compensation conclusion.
+
+These interpolation candidates remain test-only references, not standards-certified true-peak meters. The synthetic corpus is limited to 48 kHz stereo PCM16 and does not qualify arbitrary programme material, reconstruction filters, DAC output, acoustics, or physical devices. The limiter remains disconnected from the Internal Player.
+
+
+## Full-chain 64x/96-tap reference check — CI #468 verified
+
+The prior 9-case full-chain comparison showed a maximum 16x/32-tap versus 32x/64-tap difference of 0.03436 dB. PR #45 renders the same three synthetic fixtures through TenBand EQ → OS ULTRA at 100% (all three output profiles), applies the unchanged experimental limiter defaults, then measures each output with 16x/32-tap, 32x/64-tap, and 64x/96-tap test-only interpolators.
+
+GitHub Actions [run #468](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51306322760) completed successfully on the PR #45 test-source commit `9176b9253cb16e51f4d2090e623c2d67bbba2370` (2026-12-23). The run completed Debug APK, unsigned Release APK, Audio Engine benchmark APK, and Compose UI Android API 35 emulator steps. Its JUnit XML artifacts were downloaded and independently parsed:
+- Audio Engine JVM: **160 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **322 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **27 methods**, all passed.
+- `OversampledTruePeakAccuracySweepTest`: **1 method**, passed.
+
+The 64x/96-tap sinusoid accuracy test repeated the known-amplitude cross-check; its 64x/96-tap error range was **−0.0016806495 to +0.0006437394 dB**. This is a deterministic pure-sinusoid result, not a full-programme or physical true-peak certification.
+
+### Full-chain numerical results
+
+The three fixture maxima were repeated across the three configured OS ULTRA profiles in this test corpus. All nine fixture/profile combinations were processed and checked for finite estimates and frame-count preservation.
+
+| Synthetic fixture | 16x / 32-tap | 32x / 64-tap | 64x / 96-tap | 32x-to-64x delta |
+|---|---:|---:|---:|---:|
+| Wide high-frequency | 0.8170876 | 0.8180154 | 0.81818944 | 0.001848 dB |
+| High side near headroom | 0.82649636 | 0.82977223 | 0.8301719 | 0.004182 dB |
+| Dense mixed | 0.8283129 | 0.8299013 | 0.83006 | 0.001661 dB |
+
+Summary across the nine scenarios:
+- Maximum post-limiter 16x estimate: **0.8283129**.
+- Maximum post-limiter 32x/64-tap estimate: **0.8299013**.
+- Maximum post-limiter 64x/96-tap estimate: **0.8301719**.
+- Maximum 32x-to-64x difference: **0.0041824401 dB**.
+- Nominal 0.92 ceiling: **9/9 pass** under the test's **0.0015 linear tolerance**.
+- Internal 0.8188 guard target: **3/9 pass** under the same tolerance.
+
+The 64x estimate is close to the 32x estimate on this synthetic corpus: the largest observed change is 0.004182 dB, materially smaller than the earlier maximum 16x-to-32x difference of 0.034359 dB. This supports numerical convergence between these two local interpolation candidates for the tested fixtures only. It does **not** show that every output satisfies the internal 0.8188 target: the high-side and dense-mixed cases remain above that target. The test asserts the nominal ceiling, not strict guard-target compliance.
+
+### Interpretation and remaining gates
+
+- Do not apply detector compensation or change the guard factor based on this test alone. The higher-resolution output estimates still exceed the internal guard target in six of nine cases.
+- The 64x/96-tap interpolator remains a test-only local numerical reference, not a standards-certified true-peak meter. A validated reference implementation and broader programme/transient corpus are still required before making a hard true-peak claim.
+- The input remains synthetic 48 kHz stereo PCM16; results do not establish arbitrary-programme, reconstruction-filter, DAC, acoustic, or physical-device guarantees.
+- No production DSP coefficients, detector defaults, playback-service wiring, or limiter integration changed in this PR. `TruePeakLimiterAudioProcessor` remains disconnected from the Internal Player.
+- Physical playback, CPU/allocations, end-to-end latency, transient integrity, audible pumping, thermal behavior, and level-matched listening remain outstanding.
+
+CI #468's successful workflow establishes automated JVM and emulator/build validation only. It is not a physical-device benchmark or listening result.
+
+The documentation-only PR head `abd0d78043d0a438e8b82099028e1fa955c23e51` was separately validated by GitHub Actions [run #469](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51308868614), which also succeeded. Its independently parsed JUnit artifact confirms **160 Audio Engine JVM + 115 App JVM + 47 Android API 35 emulator = 322 passed, 0 failed, 0 errors, 0 skipped**. The test-source file was unchanged from the #468 source commit; #469 validates the documentation-only PR head.
