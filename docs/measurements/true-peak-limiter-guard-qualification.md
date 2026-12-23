@@ -324,3 +324,15 @@ GitHub Actions [run #481](https://github.com/febriananggaraputra-sketch/outer-so
 - All 18 workflow steps succeeded, including Debug APK, unsigned Release APK, Audio Engine benchmark APK packaging, and Compose UI Android API 35 emulator tests.
 
 This is CI/JVM/emulator validation. The benchmark APK was packaged but not executed as a physical benchmark. The longer synthetic burst fixtures do not establish results on recorded music, arbitrary programme material, DAC reconstruction, acoustics, or physical-device cost. The experimental limiter remains disconnected from the Internal Player. No production DSP coefficients, detector defaults, or playback wiring changed.
+
+### Documentation-head CI #482 verification — 23 December 2026
+
+GitHub Actions [run #482](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51368412400) completed successfully on documentation commit `c829a3f6ff48d546b010a47943abe9e345362651`. The JUnit XML artifact was downloaded and independently parsed:
+- Audio Engine JVM: **161 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **323 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **28 methods passed** (suite time **17.776 s**); the expanded full-chain near-Nyquist/four-burst transient test completed in **9.239 s**.
+- All 18 workflow steps succeeded, including Debug APK, unsigned Release APK, Audio Engine benchmark APK packaging, and Compose UI Android API 35 emulator tests.
+
+This run validates the documentation head; it does not change or independently add new DSP measurements beyond the CI #481 source results above. APK benchmark packaging is not physical benchmark execution. The limiter remains disconnected from the Internal Player, and no physical-device or listening result is claimed.
