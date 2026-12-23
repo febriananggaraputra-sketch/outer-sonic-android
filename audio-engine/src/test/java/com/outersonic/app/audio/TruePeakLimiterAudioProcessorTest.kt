@@ -326,10 +326,6 @@ class TruePeakLimiterAudioProcessorTest {
         var maximumPostThirtyTwoTimes = 0f
         var maximumPostSixtyFourTimes = 0f
         var maximumThirtyTwoToSixtyFourDeltaDb = 0.0
-        var maximumPostOneTwentyEightTimes = 0f
-        var maximumSixtyFourToOneTwentyEightDeltaDb = 0.0
-        var oneTwentyEightScenarios = 0
-        var oneTwentyEightNominalPasses = 0
         var nominalPasses = 0
         var guardTargetPasses = 0
 
@@ -403,10 +399,6 @@ class TruePeakLimiterAudioProcessorTest {
                 "postMax32x64=$maximumPostThirtyTwoTimes " +
                 "postMax64x96=$maximumPostSixtyFourTimes " +
                 "max32to64DeltaDb=$maximumThirtyTwoToSixtyFourDeltaDb " +
-                "nearNyquist128Scenarios=$oneTwentyEightScenarios " +
-                "postMax128x192=$maximumPostOneTwentyEightTimes " +
-                "max64to128DeltaDb=$maximumSixtyFourToOneTwentyEightDeltaDb " +
-                "128xNominalPass=$oneTwentyEightNominalPasses " +
                 "nominalPass=$nominalPasses " +
                 "guardTargetPass=$guardTargetPasses " +
                 "guardTarget=$guardTarget"
@@ -441,7 +433,11 @@ class TruePeakLimiterAudioProcessorTest {
         val nominalCeiling = TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_CEILING
         val guardTarget = nominalCeiling *
             TruePeakLimiterAudioProcessor.DEFAULT_TRUE_PEAK_GUARD_FACTOR
-        var scenarioCount = 0
+
+        var maximumPostOneTwentyEightTimes = 0f
+        var maximumSixtyFourToOneTwentyEightDeltaDb = 0.0
+        var oneTwentyEightScenarios = 0
+        var oneTwentyEightNominalPasses = 0        var scenarioCount = 0
         var maximumPostSixteenTimes = 0f
         var maximumPostThirtyTwoTimes = 0f
         var maximumPostSixtyFourTimes = 0f
@@ -603,6 +599,10 @@ class TruePeakLimiterAudioProcessorTest {
                 "postMax32x64=$maximumPostThirtyTwoTimes " +
                 "postMax64x96=$maximumPostSixtyFourTimes " +
                 "max32to64DeltaDb=$maximumThirtyTwoToSixtyFourDeltaDb " +
+                "nearNyquist128Scenarios=$oneTwentyEightScenarios " +
+                "postMax128x192=$maximumPostOneTwentyEightTimes " +
+                "max64to128DeltaDb=$maximumSixtyFourToOneTwentyEightDeltaDb " +
+                "128xNominalPass=$oneTwentyEightNominalPasses " +
                 "nominalPass=$nominalPasses " +
                 "guardTargetPass=$guardTargetPasses " +
                 "guardTarget=$guardTarget"
