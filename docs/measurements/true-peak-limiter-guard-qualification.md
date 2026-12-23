@@ -42,3 +42,16 @@ The test-only 16x/32-tap estimator is a local numerical cross-check, not a stand
 - AndroidX benchmark code compiling in CI is not a physical CPU/latency measurement.
 - Physical 48 kHz playback, processor CPU/allocations, end-to-end latency, transient integrity, audible pumping, thermal behavior, and level-matched listening remain outstanding.
 - A later integration change must demonstrate format fallback, buffering/EOS correctness in the actual Media3 sink, and acceptable physical-device performance before enabling the limiter in production playback.
+
+
+## Full Internal Player EQ + OS ULTRA chain characterization — pending CI
+
+A follow-up regression test exercises the real production DSP order before the experimental limiter candidate:
+
+1. `TenBandEqualizerProcessor` with graphic EQ, Bass/Vocal/Treble tone stages, and three PEQ filters.
+2. `OsVirtualSurroundProcessor` at 100% intensity using each of the General Stereo, Headphones / TWS, and Stereo Speakers output profiles.
+3. The experimental `TruePeakLimiterAudioProcessor` as a test-only downstream candidate, not as a production playback stage.
+
+The current test matrix contains three synthetic mid/side fixtures, two EQ scenes (balanced/detail with Auto Headroom enabled, and impact/presence with manual headroom disabled), and all three OS ULTRA output profiles: 18 deterministic combinations. Each output is checked for frame-count preservation, 4x FIR true-peak, and the independent test-only 16x/32-tap Blackman-windowed-sinc estimate. A separate regression compares whole-buffer and fragmented-buffer output across the complete EQ + OS ULTRA + candidate-limiter sequence.
+
+The fixtures remain synthetic and limited to 48 kHz stereo PCM16. This test is intended to close the gap between the prior OS ULTRA-only limiter fixture and the Internal Player's actual EQ → OS ULTRA ordering. It does not certify arbitrary programme audio, the 16x estimator, downstream reconstruction, acoustic output, or physical-device cost. The limiter is still **not connected** to the Internal Player. CI/JUnit evidence for the new test is pending and must be recorded against the exact PR head before drawing conclusions.
