@@ -374,3 +374,53 @@ The benchmark APK was packaged, not executed as a physical benchmark. These are 
 2. Repeat the matched-window comparison for more near-Nyquist seeds and the four-burst programme-like transient fixtures.
 3. Compare per-window 4x, 16x, 64x and, where needed, 128x/256x references on identical intervals.
 4. Only after timing and estimator convergence are understood, evaluate candidate detector improvements in isolated test branches. Do not change the production guard factor or connect the limiter to playback based on this single stress result.
+
+
+## Documentation-head CI #485 verification — 24 December 2026
+
+GitHub Actions [run #485](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51418138831) succeeded on documentation commit `df3181308c3553c15d242289dc2483930d76a0e4`. Its independently parsed JUnit artifact reported:
+- Audio Engine JVM: **162 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **324 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **29 methods passed**.
+- All 18 workflow steps succeeded, including Debug APK, unsigned Release APK, benchmark APK packaging, and Compose UI emulator tests.
+
+This run validated the documentation commit and the already-recorded #484 matched-window diagnostic. It did not execute a physical benchmark or add a new DSP measurement.
+
+## Independent fractional-impulse alignment check — CI #486
+
+To cross-check the temporal mapping used by the matched-window diagnostic, a JVM regression renders four deterministic Blackman-windowed fractional-delay sinc impulses at **0.125, 0.375, 0.625, and 0.875 sample** offsets. Events alternate between left and right channels. The test independently measures each sample interval with the local 64x/96-tap windowed-sinc estimator and records the streaming 4x meter's per-frame output.
+
+### Measured alignment
+
+| Fractional-delay event | 64x reference peak interval | 4x detector peak frame | Detector delay |
+|---:|---:|---:|---:|
+| 0.125 sample | 128 | 134 | 6 frames |
+| 0.375 sample | 320 | 326 | 6 frames |
+| 0.625 sample | 512 | 518 | 6 frames |
+| 0.875 sample | 704 | 710 | 6 frames |
+
+All four cases identify the expected reference interval and a detector peak exactly six frame indices later. The test also checks that the limiter's eight-frame detector window and its mapped 64x reference window identify the same impulse event. This supports the temporal mapping `detector frame n → reference interval n-6` for these four controlled stimuli; it does not establish a universal phase-response bound or prove the 4x detector's amplitude accuracy on arbitrary programme material.
+
+### CI #486 verification — 24 December 2026
+
+GitHub Actions [run #486](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51496675157) completed successfully on exact PR #46 test commit `897501929377e1eb419c3ffcb7b143ebdbe7cfc9`. The JUnit XML artifact was downloaded and independently parsed:
+- Audio Engine JVM: **163 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **325 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **30 methods passed**; suite time **20.068 s**.
+- The new `detectorFrameDelayMatchesIntegerAndFractionalImpulseReferenceIntervals` regression passed in **0.161 s** and logged all four six-frame offsets.
+- All 18 workflow steps succeeded, including Debug APK, unsigned Release APK, Audio Engine benchmark APK packaging, and Compose UI API 35 emulator tests.
+
+The matched-window seed 23 result (maximum under-read **2.583880 dB**, p95 **1.703480 dB**) remains a meaningful selected-signal detector limitation to investigate. The impulse test validates the tested temporal offset, not the cause or magnitude of that under-read. The 64x/96-tap estimator remains a local test-only reference rather than a certified meter.
+
+No production DSP, FIR coefficients, limiter guard factor, detector-window defaults, or Internal Player wiring changed. Benchmark APK packaging is not physical benchmark execution. No physical-device acoustic result, standardized true-peak compliance, or level-matched listening result is claimed.
+
+### Next qualification work
+
+1. Retain the verified six-frame alignment and compare the 4x detector with 16x, 64x, and higher-resolution references over identical windows for several near-Nyquist seeds.
+2. Expand the same matched-window method to the existing four-burst programme-like transient fixtures and a lower-frequency broadband/transient corpus.
+3. Separate amplitude under-read from estimator and finite-window sensitivity before proposing detector changes.
+4. Evaluate any candidate detector only in an isolated research/test branch, with CPU, allocation, latency, and chunk-invariance measurements before considering production integration.
