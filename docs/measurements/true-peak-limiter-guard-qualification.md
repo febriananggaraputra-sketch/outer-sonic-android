@@ -506,3 +506,33 @@ Artifacts from CI #491: Debug APK [17743700148](https://github.com/febriananggar
 These are deterministic synthetic 48 kHz PCM16 stereo, test-only, pre-limiter input-window measurements. The 64x/96-tap, 128x/192-tap, and 256x/384-tap windowed-sinc estimators are not standards-certified true-peak meters. Close numerical agreement among these local references on the selected windows is useful convergence evidence, not a conformance result or universal error bound. It does not qualify the production 4x detector, measure post-limiter output, establish the 0.8188 internal guard target, or justify detector compensation, guard-factor changes, or production integration. `TruePeakLimiterAudioProcessor` remains disconnected from the Internal Player. No production DSP coefficients, detector defaults, guard factor, or playback wiring changed.
 
 CI #490 and #491 include JVM and API 35 emulator validation only. The benchmark APK was packaged but not run on physical hardware. No physical-device acoustic, performance, thermal, end-to-end latency, or level-matched listening result is claimed.
+
+
+## Expanded matched-window fixture coverage — CI #493
+
+The matched-window high-resolution comparison now covers five deterministic cases within one JVM test method:
+
+| Case | Fixture / output profile |
+|---|---|
+| Near-Nyquist seed 23 | General Stereo |
+| Near-Nyquist seed 31 | Stereo Speakers |
+| Near-Nyquist seed 17 | Headphones TWS |
+| Near-Nyquist seed 41 | Stereo Speakers |
+| Programme transient seed 3 / burst 3 | General Stereo |
+
+The two added near-Nyquist fixtures are rendered through the existing EQ + OS ULTRA test chain using the same deterministic source chunk pattern. Each case selects the eight output windows with the largest 4x-versus-64x under-read; the diagnostic then evaluates 64x/96-tap, 128x/192-tap, and 256x/384-tap local test references over the same selected sample intervals. This gives **40 selected output windows across five cases**; the unique interval count is case-dependent because adjacent windows overlap.
+
+The test records finite under-read and reference deltas. CI JUnit does not retain the diagnostic's standard-output metric lines, so this CI record deliberately does not claim new numerical maxima or convergence values for seeds 17 and 41. The measurements remain selected synthetic 48 kHz PCM16 pre-limiter windows, not a music corpus or certified true-peak measurement.
+
+### CI #493 exact-head verification — 24 December 2026
+
+GitHub Actions [run #493](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51530345297) completed successfully on exact test commit `db9f492dcfedd3c2cdc52483754e5acf6d750485`; all 18 workflow steps succeeded. Its test-report artifact was downloaded and its JUnit XML independently parsed:
+- Audio Engine JVM: **165 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **327 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **32 methods passed**; the five-case matched-window high-resolution method passed in **0.540 s**.
+- Debug APK [17745311870](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51530345297/artifacts/17745311870), unsigned Release APK [17744279033](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51530345297/artifacts/17744279033), test reports [17745582369](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51530345297/artifacts/17745582369), and Audio Engine benchmark APK [17745666068](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51530345297/artifacts/17745666068) were uploaded. Benchmark APK packaging is not physical benchmark execution.
+- The hosted emulator used TCG software emulation because KVM was unavailable; Android API 35 instrumentation and Compose UI tests completed successfully.
+
+This run validates the expanded JVM diagnostic and emulator test suite only. It is not a physical-device benchmark, acoustic measurement, or level-matched listening test. The experimental limiter remains disconnected from the Internal Player. No production DSP coefficients, detector defaults, guard factor, or playback wiring changed.
