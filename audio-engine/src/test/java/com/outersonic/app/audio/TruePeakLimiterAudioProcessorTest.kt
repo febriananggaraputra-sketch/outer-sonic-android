@@ -508,6 +508,301 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun matchedWindowHighResolutionReferencesAreComparedOnIdenticalDetectorIntervals() {
+        val scene = EqStressScene(
+            name = "impact-presence-manual",
+            gainsDb = listOf(6f, 6f, 4f, 2f, 1f, 2f, 4f, 6f, 5f, 3f),
+            bassDb = 6f,
+            vocalDb = 4f,
+            trebleDb = 5f,
+            autoHeadroomEnabled = false,
+            parametricFilters = listOf(
+                ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 90f, 0.7f, 3f),
+                ParametricEqBand(true, ParametricFilterType.PEAK, 3_100f, 1f, 3f),
+                ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 11_500f, 0.7f, 2f)
+            )
+        )
+        val sourceChunkPattern = intArrayOf(1, 7, 13, 29, 3, 64, 5, 127)
+        val cases = ArrayList<Pair<String, ShortArray>>()
+
+        cases += "near-Nyquist seed 23 / General Stereo" to renderEqualizerAndOsUltra(
+            fixture = nearNyquistFullChainFixture(seed = 23),
+            scene = scene,
+            outputProfile = OsUltraOutputProfile.GENERAL_STEREO,
+            chunkPattern = sourceChunkPattern,
+            frameCount = 2_048
+        )
+        cases += "near-Nyquist seed 31 / Stereo Speakers" to renderEqualizerAndOsUltra(
+            fixture = nearNyquistFullChainFixture(seed = 31),
+            scene = scene,
+            outputProfile = OsUltraOutputProfile.STEREO_SPEAKERS,
+            chunkPattern = sourceChunkPattern,
+            frameCount = 2_048
+        )
+
+        // Render the full programme first so the EQ and spatial filters retain
+        // their history, then inspect the complete local context of burst 3.
+        val programme = programmeLikeStressFixture(frameCount = 16_384, seed = 3)
+        val renderedProgramme = renderEqualizerAndOsUltraPcm(
+            samples = programme,
+            scene = scene,
+            outputProfile = OsUltraOutputProfile.GENERAL_STEREO,
+            chunkPattern = intArrayOf(127, 509, 31, 257)
+        )
+        val burstCenter = 10_240
+        val contextFrames = 256
+        cases += "programme transient seed 3 / burst 3" to renderedProgramme.copyOfRange(
+            (burstCenter - contextFrames) * 2,
+            (burstCenter + contextFrames) * 2
+        )
+
+        assertEquals(3, cases.size)
+        cases.forEach { (label, samples) ->
+            measureMatchedWindowReferenceConvergence(label, samples)
+        }
+    }
+
+    /**
+     * Cross-checks selected high-under-read windows using 64x, 128x, and 256x
+     * local windowed-sinc estimates on exactly the same sample intervals.
+     * High-resolution work is limited to eight selected output windows per fixture.
+     */
+    private fun measureMatchedWindowReferenceConvergence(
+        label: String,
+        samples: ShortArray
+    ) {
+        require(samples.size % TruePeakLimiterAudioProcessor.CHANNEL_COUNT == 0) {
+            "Matched-window input must contain complete stereo frames."
+        }
+        val frameCount = samples.size / TruePeakLimiterAudioProcessor.CHANNEL_COUNT
+        val reference64ByInterval = measureWindowedSincPeakPerFrameInInterior(
+            samples = samples,
+            oversamplingFactor = 64,
+            tapCount = 96
+        )
+        val detectorPeakByFrame = FloatArray(
+            frameCount + TruePeakLimiterAudioProcessor.LOOK_AHEAD_FRAMES
+        )
+        val detectorMeter = OversampledTruePeakMeter(channelCount = 2)
+        repeat(frameCount) { frame ->
+            detectorPeakByFrame[frame] = detectorMeter.processStereoFrame(
+                samples[frame * 2].toFloat() / 32_768f,
+                samples[frame * 2 + 1].toFloat() / 32_768f
+            )
+        }
+        repeat(TruePeakLimiterAudioProcessor.LOOK_AHEAD_FRAMES) { tailFrame ->
+            detectorPeakByFrame[frameCount + tailFrame] = detectorMeter.processStereoFrame(0f, 0f)
+        }
+
+        // The widest 256x/384-tap reference requires 191 complete samples of
+        // context on both sides. Restrict all candidate windows to that interior.
+        val referenceTapCount = 384
+        val firstOutputFrame = referenceTapCount / 2 - 1 + 3
+        val endOutputFrameExclusive = frameCount - referenceTapCount / 2 - 4
+        require(firstOutputFrame < endOutputFrameExclusive) {
+            "$label is too short for 256x/384-tap matched-window comparison."
+        }
+
+        data class CandidateWindow(
+            val outputFrame: Int,
+            val localFourTimesPeak: Float,
+            val referenceSixtyFourTimesPeak: Float,
+            val underReadSixtyFourDb: Double
+        )
+
+        val candidates = (firstOutputFrame until endOutputFrameExclusive).map { outputFrame ->
+            var localFourTimesPeak = 0f
+            for (detectorFrame in outputFrame + 3..outputFrame + 10) {
+                localFourTimesPeak = maxOf(localFourTimesPeak, detectorPeakByFrame[detectorFrame])
+            }
+            var referenceSixtyFourTimesPeak = 0f
+            for (referenceFrame in outputFrame - 3..outputFrame + 4) {
+                referenceSixtyFourTimesPeak = maxOf(
+                    referenceSixtyFourTimesPeak,
+                    reference64ByInterval[referenceFrame]
+                )
+            }
+            require(localFourTimesPeak.isFinite() && localFourTimesPeak > 0f) {
+                "$label 4x detector window must be finite and positive."
+            }
+            require(referenceSixtyFourTimesPeak.isFinite() && referenceSixtyFourTimesPeak > 0f) {
+                "$label 64x reference window must be finite and positive."
+            }
+            CandidateWindow(
+                outputFrame = outputFrame,
+                localFourTimesPeak = localFourTimesPeak,
+                referenceSixtyFourTimesPeak = referenceSixtyFourTimesPeak,
+                underReadSixtyFourDb = 20.0 * kotlin.math.log10(
+                    referenceSixtyFourTimesPeak.toDouble() / localFourTimesPeak.toDouble()
+                )
+            )
+        }.sortedByDescending { it.underReadSixtyFourDb }.take(8)
+
+        assertEquals("$label must select eight windows", 8, candidates.size)
+        val selectedIntervals = candidates
+            .flatMap { (it.outputFrame - 3..it.outputFrame + 4).toList() }
+            .toSet()
+        val reference128ByInterval = measureWindowedSincPeakForIntervalsInInterior(
+            samples = samples,
+            intervalFrames = selectedIntervals,
+            oversamplingFactor = 128,
+            tapCount = 192
+        )
+        val reference256ByInterval = measureWindowedSincPeakForIntervalsInInterior(
+            samples = samples,
+            intervalFrames = selectedIntervals,
+            oversamplingFactor = 256,
+            tapCount = 384
+        )
+
+        var maximumUnderRead64Db = Double.NEGATIVE_INFINITY
+        var maximumUnderRead128Db = Double.NEGATIVE_INFINITY
+        var maximumUnderRead256Db = Double.NEGATIVE_INFINITY
+        var maximumAbsolute64To128DeltaDb = 0.0
+        var maximumAbsolute128To256DeltaDb = 0.0
+        var maximumAbsolute64To256DeltaDb = 0.0
+
+        candidates.forEach { candidate ->
+            var peak128 = 0f
+            var peak256 = 0f
+            for (referenceFrame in candidate.outputFrame - 3..candidate.outputFrame + 4) {
+                peak128 = maxOf(
+                    peak128,
+                    reference128ByInterval[referenceFrame]
+                        ?: error("$label missing 128x reference interval $referenceFrame")
+                )
+                peak256 = maxOf(
+                    peak256,
+                    reference256ByInterval[referenceFrame]
+                        ?: error("$label missing 256x reference interval $referenceFrame")
+                )
+            }
+            require(peak128.isFinite() && peak128 > 0f && peak256.isFinite() && peak256 > 0f) {
+                "$label high-resolution reference windows must be finite and positive."
+            }
+            val underRead128Db = 20.0 * kotlin.math.log10(
+                peak128.toDouble() / candidate.localFourTimesPeak.toDouble()
+            )
+            val underRead256Db = 20.0 * kotlin.math.log10(
+                peak256.toDouble() / candidate.localFourTimesPeak.toDouble()
+            )
+            val delta64To128Db = 20.0 * kotlin.math.log10(
+                peak128.toDouble() / candidate.referenceSixtyFourTimesPeak.toDouble()
+            )
+            val delta128To256Db = 20.0 * kotlin.math.log10(peak256.toDouble() / peak128.toDouble())
+            val delta64To256Db = 20.0 * kotlin.math.log10(
+                peak256.toDouble() / candidate.referenceSixtyFourTimesPeak.toDouble()
+            )
+
+            maximumUnderRead64Db = maxOf(maximumUnderRead64Db, candidate.underReadSixtyFourDb)
+            maximumUnderRead128Db = maxOf(maximumUnderRead128Db, underRead128Db)
+            maximumUnderRead256Db = maxOf(maximumUnderRead256Db, underRead256Db)
+            maximumAbsolute64To128DeltaDb = maxOf(
+                maximumAbsolute64To128DeltaDb,
+                kotlin.math.abs(delta64To128Db)
+            )
+            maximumAbsolute128To256DeltaDb = maxOf(
+                maximumAbsolute128To256DeltaDb,
+                kotlin.math.abs(delta128To256Db)
+            )
+            maximumAbsolute64To256DeltaDb = maxOf(
+                maximumAbsolute64To256DeltaDb,
+                kotlin.math.abs(delta64To256Db)
+            )
+            System.out.println(
+                "TRUE_PEAK_MATCHED_WINDOW_REFERENCE_CANDIDATE " +
+                    "case=$label outputFrame=${candidate.outputFrame} " +
+                    "underRead64Db=$candidate.underReadSixtyFourDb " +
+                    "underRead128Db=$underRead128Db underRead256Db=$underRead256Db " +
+                    "delta64To128Db=$delta64To128Db delta128To256Db=$delta128To256Db"
+            )
+        }
+        assertTrue(maximumUnderRead64Db.isFinite())
+        assertTrue(maximumUnderRead128Db.isFinite())
+        assertTrue(maximumUnderRead256Db.isFinite())
+        assertTrue(maximumAbsolute64To128DeltaDb.isFinite())
+        assertTrue(maximumAbsolute128To256DeltaDb.isFinite())
+        assertTrue(maximumAbsolute64To256DeltaDb.isFinite())
+        System.out.println(
+            "TRUE_PEAK_MATCHED_WINDOW_REFERENCE_SUMMARY " +
+                "case=$label selectedWindows=${candidates.size} " +
+                "selectedIntervals=${selectedIntervals.size} " +
+                "maxUnderRead64Db=$maximumUnderRead64Db " +
+                "maxUnderRead128Db=$maximumUnderRead128Db " +
+                "maxUnderRead256Db=$maximumUnderRead256Db " +
+                "maxAbsDelta64To128Db=$maximumAbsolute64To128DeltaDb " +
+                "maxAbsDelta128To256Db=$maximumAbsolute128To256DeltaDb " +
+                "maxAbsDelta64To256Db=$maximumAbsolute64To256DeltaDb"
+        )
+    }
+
+    /**
+     * Calculates selected complete sample intervals with the same phase grid
+     * and Blackman-windowed sinc construction as the full-stream helper.
+     * Only requested intervals are evaluated, with no finite-edge padding.
+     */
+    private fun measureWindowedSincPeakForIntervalsInInterior(
+        samples: ShortArray,
+        intervalFrames: Set<Int>,
+        oversamplingFactor: Int,
+        tapCount: Int
+    ): Map<Int, Float> {
+        require(samples.size % 2 == 0) { "Stereo PCM16 input must contain whole frames." }
+        require(oversamplingFactor > 0 && tapCount >= 4 && tapCount % 2 == 0)
+        val frameCount = samples.size / 2
+        val firstTapOffset = -(tapCount / 2 - 1)
+        val phaseCoefficients = Array(oversamplingFactor) { phase ->
+            val fractionalOffset = (phase + 0.5) / oversamplingFactor
+            val center = (tapCount - 1) / 2.0 + fractionalOffset - 0.5
+            val coefficients = DoubleArray(tapCount) { tap ->
+                val distance = tap - center
+                val sinc = if (kotlin.math.abs(distance) < 1.0e-12) {
+                    1.0
+                } else {
+                    kotlin.math.sin(PI * distance) / (PI * distance)
+                }
+                val windowPosition = tap.toDouble() / (tapCount - 1)
+                val window = 0.42 -
+                    0.5 * cos(2.0 * PI * windowPosition) +
+                    0.08 * cos(4.0 * PI * windowPosition)
+                sinc * window
+            }
+            val normalization = coefficients.sum()
+            for (tap in coefficients.indices) coefficients[tap] /= normalization
+            coefficients
+        }
+        val firstMeasuredFrame = tapCount / 2 - 1
+        val endMeasuredFrameExclusive = frameCount - tapCount / 2
+        val result = HashMap<Int, Float>(intervalFrames.size)
+        intervalFrames.sorted().forEach { frame ->
+            require(frame in firstMeasuredFrame until endMeasuredFrameExclusive) {
+                "Interval $frame does not have complete $tapCount-tap context."
+            }
+            var intervalPeak = 0.0
+            for (channel in 0 until 2) {
+                val firstEndpoint = kotlin.math.abs(
+                    samples[frame * 2 + channel].toInt().toDouble() / 32_768.0
+                )
+                val secondEndpoint = kotlin.math.abs(
+                    samples[(frame + 1) * 2 + channel].toInt().toDouble() / 32_768.0
+                )
+                intervalPeak = maxOf(intervalPeak, firstEndpoint, secondEndpoint)
+                for (coefficients in phaseCoefficients) {
+                    var interpolated = 0.0
+                    for (tap in 0 until tapCount) {
+                        val sampleFrame = frame + firstTapOffset + tap
+                        val sample = samples[sampleFrame * 2 + channel].toInt().toDouble() / 32_768.0
+                        interpolated += sample * coefficients[tap]
+                    }
+                    intervalPeak = maxOf(intervalPeak, kotlin.math.abs(interpolated))
+                }
+            }
+            result[frame] = intervalPeak.toFloat()
+        }
+        return result
+    }
+
+    @Test
     fun detectorFrameDelayMatchesIntegerAndFractionalImpulseReferenceIntervals() {
         val frameCount = 1_024
         val events = listOf(
