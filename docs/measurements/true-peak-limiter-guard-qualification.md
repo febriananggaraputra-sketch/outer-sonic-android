@@ -666,3 +666,79 @@ GitHub Actions [run #502](https://github.com/febriananggaraputra-sketch/outer-so
 - Artifacts: Debug APK [17766354058](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51581391108/artifacts/17766354058), unsigned Release APK [17765908258](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51581391108/artifacts/17765908258), test reports [17767505407](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51581391108/artifacts/17767505407), and Audio Engine benchmark APK [17765748431](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51581391108/artifacts/17765748431). Benchmark APK packaging is not benchmark execution.
 
 This is exact-head verification of the documentation-only commit. It does not add a new DSP measurement or alter the equal-tap values reported under CI #501. The interpolators remain test-only local numerical estimates, not standards-certified true-peak meters. No production DSP, detector defaults, limiter settings, guard factor, or Internal Player wiring changed. Physical performance, acoustic, thermal, latency, and level-matched listening validation remain outstanding.
+
+## Independent temporal window-selection cross-check — CI #504 and #505
+
+The five-case matched-window diagnostic now evaluates two independent window-selection strategies while keeping the detector and interpolation calculations unchanged:
+
+1. **64x/96-tap gap-selected:** select the eight output windows with the largest local 4x-versus-64x/96-tap estimate difference. This is deliberately tail-focused and is useful for finding stress cases, but it is not an unbiased sample of ordinary programme audio.
+2. **Fixed-frame stratified:** divide the valid interior candidate-frame range into eight equal temporal strata and choose the midpoint frame of each stratum. Selection uses only the valid frame count and stratum index; it does not inspect signal peaks, detector readings, or any interpolation candidate value.
+
+Each of five deterministic synthetic 48 kHz stereo PCM16 fixtures therefore produces eight windows for each strategy (80 candidate rows total). The stratified windows produce 64 unique detector intervals per fixture. The gap-selected interval unions contain 31–57 unique intervals because adjacent windows can overlap. Both strategies evaluate all local interpolation candidates on exactly the same intervals within that strategy.
+
+### Per-fixture results
+
+All values are dB. "64x/96 vs 4x" is the maximum positive difference between the local 64x/96-tap estimate and the aligned production 4x detector window; it is **not** error against certified ground truth. Pairwise columns are maximum absolute differences across the eight selected windows.
+
+| Synthetic case | Selection | 64x/32 → 64x/96 | 64x/96 → 128x/192 | 128x/192 → 256x/384 | max 64x/96 vs local 4x |
+|---|---|---:|---:|---:|---:|
+| Near-Nyquist seed 23 — General Stereo | Gap-selected | 1.620252 | 0.002803 | 0.002023 | 2.583880 |
+| Near-Nyquist seed 23 — General Stereo | Fixed-frame stratified | 0.982404 | 0.010845 | 0.006850 | 1.267443 |
+| Near-Nyquist seed 31 — Stereo Speakers | Gap-selected | 0.493041 | 0.001916 | 0.001635 | 1.938732 |
+| Near-Nyquist seed 31 — Stereo Speakers | Fixed-frame stratified | 0.293463 | 0.000823 | 0.001252 | 0.934579 |
+| Near-Nyquist seed 17 — Headphones TWS | Gap-selected | 0.433221 | 0.001737 | 0.003079 | 1.923402 |
+| Near-Nyquist seed 17 — Headphones TWS | Fixed-frame stratified | 0.379897 | 0.001979 | 0.000498 | 0.785844 |
+| Near-Nyquist seed 41 — Stereo Speakers | Gap-selected | 3.666866 | 0.046074 | 0.006198 | 5.066707 |
+| Near-Nyquist seed 41 — Stereo Speakers | Fixed-frame stratified | 3.572288 | 0.030154 | 0.002754 | 3.590459 |
+| Programme transient seed 3 — burst 3 | Gap-selected | 0.297348 | 0.003546 | 0.000506 | 1.157152 |
+| Programme transient seed 3 — burst 3 | Fixed-frame stratified | 0.297348 | 0.002945 | 0.000942 | 0.798061 |
+
+Across the two strategies, the maximum observed pairwise differences were:
+
+| Comparison | Gap-selected | Fixed-frame stratified |
+|---|---:|---:|
+| 8x/32 → 16x/32 | 0.097812 dB | 0.093495 dB |
+| 16x/32 → 32x/32 | 0.024406 dB | 0.022754 dB |
+| 32x/32 → 64x/32 | 0.005898 dB | 0.005471 dB |
+| 64x/32 → 64x/96 | 3.666866 dB | 3.572288 dB |
+| 64x/96 → 128x/192 | 0.046074 dB | 0.030154 dB |
+| 128x/192 → 256x/384 | 0.006198 dB | 0.006850 dB |
+
+### Interpretation
+
+- The large 64x/32-tap to 64x/96-tap difference persists under both selection strategies (3.666866 dB and 3.572288 dB). The result is therefore not explained solely by selecting windows according to the 64x/96-tap-versus-4x gap. It shows meaningful sensitivity to filter length/window response in the selected synthetic near-Nyquist fixture.
+- The fixed-frame stratified set has lower maximum 64x/96-versus-4x differences than the deliberately tail-focused set, as expected from the selection design. It does not remove the large filter-length sensitivity.
+- At higher filter lengths, 64x/96 versus 128x/192 differs by at most 0.046074 dB (gap-selected) and 0.030154 dB (stratified); 128x/192 versus 256x/384 differs by at most 0.006198 dB and 0.006850 dB respectively. These are local numerical convergence indicators only.
+- The transient fixture includes windows where endpoint/sample peaks dominate multiple estimates; similarity in those windows is not proof of interpolation equivalence.
+- These are deterministic synthetic pre-limiter windows, not measured music, a standardized programme corpus, a standards-conforming true-peak measurement, or acoustic/device validation. The high-resolution Blackman-windowed-sinc routines remain test-only and are not certified references.
+
+### CI #504 — exact source-head verification
+
+GitHub Actions [run #504](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51590082682) succeeded on source head `5dc91129001c9d05f731325e5ffa7226afc21921`. All workflow steps passed. The test-report artifact was downloaded and independently parsed:
+
+- Audio Engine JVM: **165 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **327 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **32 methods passed**; the matched-window test emitted **10 summary rows and 80 candidate rows** across the five cases and two selection strategies.
+- The hosted emulator used TCG software emulation because KVM was unavailable. Debug APK, unsigned Release APK, report archive, and benchmark APK artifacts were uploaded; the benchmark APK was packaged, not executed on hardware.
+
+### CI #505 — formatting-only exact-head verification
+
+Commit `7725215a90615a5caf4859f82cfad472dca2344e` changes indentation/scope formatting in the same test-only Kotlin file. It does not change the two selection strategies or DSP/measurement logic.
+
+GitHub Actions [run #505](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51599349990) succeeded on that exact head; all workflow steps passed. The downloaded JUnit ZIP was independently parsed:
+
+- Audio Engine JVM: **165 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **327 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **32 methods passed** (suite **23.705 s**); `matchedWindowHighResolutionReferencesAreComparedOnIdenticalDetectorIntervals` passed in **0.930 s**.
+- Its JUnit `system-out` retained all **80 candidate rows and 10 summary rows**. The values match CI #504, as expected for a formatting-only change.
+- Test-report artifact [17774885395](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51599349990/artifacts/17774885395), Debug APK [17774606049](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51599349990/artifacts/17774606049), unsigned Release APK [17773713922](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51599349990/artifacts/17773713922), and Audio Engine benchmark APK [17773851541](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51599349990/artifacts/17773851541) were uploaded.
+- The hosted API 35 emulator used the TCG software-emulation fallback because KVM was unavailable. Benchmark APK packaging is not benchmark execution.
+
+The CI #505 test-report ZIP SHA-256 is `227dff0508ef81aaf6ce9a5e67c0e2650d4d7849ce43a29b1b421ff3714d89f7`. Non-blocking Java deprecation warnings for `AudioProcessor.flush()` remain in existing test/benchmark sources.
+
+No production DSP coefficients, detector defaults, limiter settings, guard factor, or Internal Player playback wiring changed. `TruePeakLimiterAudioProcessor` remains experimental and disconnected from the Internal Player. Physical CPU/allocation/latency, thermal behavior, acoustic response, route-specific playback, and level-matched listening remain outstanding.
+
