@@ -712,7 +712,7 @@ class TruePeakLimiterAudioProcessorTest {
             System.out.println(
                 "TRUE_PEAK_MATCHED_WINDOW_REFERENCE_CANDIDATE " +
                     "case=$label outputFrame=${candidate.outputFrame} " +
-                    "underRead64Db=$candidate.underReadSixtyFourDb " +
+                    "underRead64Db=${candidate.underReadSixtyFourDb} " +
                     "underRead128Db=$underRead128Db underRead256Db=$underRead256Db " +
                     "delta64To128Db=$delta64To128Db delta128To256Db=$delta128To256Db"
             )
