@@ -43,6 +43,14 @@ class TruePeakLimiterAudioProcessorTest {
         val parametricFilters: List<ParametricEqBand>
     )
 
+    private data class MatchedWindowDiagnostic(
+        val windowCount: Int,
+        val maximumUnderReadDb: Double,
+        val percentile95UnderReadDb: Double,
+        val maximumLocalFourTimesPeak: Float,
+        val maximumReferenceSixtyFourTimesPeak: Float
+    )
+
     @Test
     fun streamingOutputControlsCompositeOsUltraTruePeakAcrossFiveFixtures() {
         compositeFixtures().forEach { fixture ->
@@ -386,6 +394,116 @@ class TruePeakLimiterAudioProcessorTest {
                 "p95UnderReadDb=$percentile95UnderReadDb " +
                 "maxLocal4x=$maximumLocalFourTimes " +
                 "maxReference64x=$maximumAlignedSixtyFourTimes"
+        )
+    }
+
+    @Test
+    fun matchedWindowDetectorUnderReadIsCharacterizedAcrossAdditionalSeedsAndTransientBursts() {
+        val scene = EqStressScene(
+            name = "impact-presence-manual",
+            gainsDb = listOf(6f, 6f, 4f, 2f, 1f, 2f, 4f, 6f, 5f, 3f),
+            bassDb = 6f,
+            vocalDb = 4f,
+            trebleDb = 5f,
+            autoHeadroomEnabled = false,
+            parametricFilters = listOf(
+                ParametricEqBand(true, ParametricFilterType.LOW_SHELF, 90f, 0.7f, 3f),
+                ParametricEqBand(true, ParametricFilterType.PEAK, 3_100f, 1f, 3f),
+                ParametricEqBand(true, ParametricFilterType.HIGH_SHELF, 11_500f, 0.7f, 2f)
+            )
+        )
+        val renderChunks = intArrayOf(127, 509, 31, 257)
+        val cases = ArrayList<Pair<String, ShortArray>>()
+
+        // Expand near-Nyquist coverage to another seed and every OS ULTRA profile.
+        listOf(OsUltraOutputProfile.GENERAL_STEREO,
+            OsUltraOutputProfile.HEADPHONES_TWS,
+            OsUltraOutputProfile.STEREO_SPEAKERS
+        ).forEach { profile ->
+            val source = renderEqualizerAndOsUltra(
+                fixture = nearNyquistFullChainFixture(seed = 31),
+                scene = scene,
+                outputProfile = profile,
+                chunkPattern = intArrayOf(1, 7, 13, 29, 3, 64, 5, 127),
+                frameCount = 2_048
+            )
+            cases += "near-Nyquist seed 31 / ${profile.name}" to source
+        }
+
+        // Render each full programme-like signal through EQ + OS ULTRA before
+        // extracting local burst windows. This preserves filter history leading
+        // into each burst while keeping the high-resolution reference cost bounded.
+        val programmeFrameCount = 16_384
+        val burstCenters = intArrayOf(2_048, 6_144, 10_240, 14_336)
+        val burstContextFrames = 256
+        intArrayOf(3, 11).forEach { seed ->
+            val programme = programmeLikeStressFixture(programmeFrameCount, seed)
+            val preEqPeak = programme.maxOf {
+                kotlin.math.abs(it.toInt()).toFloat() / 32_768f
+            }
+            assertTrue(
+                "Programme-like seed $seed must include near-full-scale input: $preEqPeak",
+                preEqPeak >= 0.97f
+            )
+            val rendered = renderEqualizerAndOsUltraPcm(
+                samples = programme,
+                scene = scene,
+                outputProfile = OsUltraOutputProfile.GENERAL_STEREO,
+                chunkPattern = renderChunks
+            )
+            burstCenters.forEachIndexed { burstIndex, center ->
+                val startFrame = center - burstContextFrames
+                val endFrame = center + burstContextFrames
+                val startSample = startFrame * TruePeakLimiterAudioProcessor.CHANNEL_COUNT
+                val endSample = endFrame * TruePeakLimiterAudioProcessor.CHANNEL_COUNT
+                cases += "programme transient seed $seed / burst ${burstIndex + 1}" to
+                    rendered.copyOfRange(startSample, endSample)
+            }
+        }
+
+        var maximumUnderReadDb = Double.NEGATIVE_INFINITY
+        var maximumPercentile95UnderReadDb = Double.NEGATIVE_INFINITY
+        var maximumLocalFourTimesPeak = 0f
+        var maximumReferenceSixtyFourTimesPeak = 0f
+        var totalWindows = 0
+
+        cases.forEach { (label, samples) ->
+            val measured = measureMatchedWindowDetectorUnderRead(samples)
+            assertTrue("$label must produce safe interior windows", measured.windowCount > 0)
+            assertTrue("$label maximum under-read must be finite", measured.maximumUnderReadDb.isFinite())
+            assertTrue("$label p95 under-read must be finite", measured.percentile95UnderReadDb.isFinite())
+            maximumUnderReadDb = maxOf(maximumUnderReadDb, measured.maximumUnderReadDb)
+            maximumPercentile95UnderReadDb =
+                maxOf(maximumPercentile95UnderReadDb, measured.percentile95UnderReadDb)
+            maximumLocalFourTimesPeak = maxOf(
+                maximumLocalFourTimesPeak,
+                measured.maximumLocalFourTimesPeak
+            )
+            maximumReferenceSixtyFourTimesPeak = maxOf(
+                maximumReferenceSixtyFourTimesPeak,
+                measured.maximumReferenceSixtyFourTimesPeak
+            )
+            totalWindows += measured.windowCount
+            System.out.println(
+                "TRUE_PEAK_MATCHED_WINDOW_CORPUS " +
+                    "case=$label " +
+                    "windows=${measured.windowCount} " +
+                    "maxUnderReadDb=${measured.maximumUnderReadDb} " +
+                    "p95UnderReadDb=${measured.percentile95UnderReadDb} " +
+                    "maxLocal4x=${measured.maximumLocalFourTimesPeak} " +
+                    "maxReference64x=${measured.maximumReferenceSixtyFourTimesPeak}"
+            )
+        }
+
+        assertEquals("Corpus must cover 3 near-Nyquist profiles and 8 transient bursts", 11, cases.size)
+        assertTrue("Expanded corpus must contain at least 8,000 matched windows", totalWindows >= 8_000)
+        System.out.println(
+            "TRUE_PEAK_MATCHED_WINDOW_CORPUS_SUMMARY " +
+                "cases=${cases.size} windows=$totalWindows " +
+                "maxUnderReadDb=$maximumUnderReadDb " +
+                "maxCaseP95UnderReadDb=$maximumPercentile95UnderReadDb " +
+                "maxLocal4x=$maximumLocalFourTimesPeak " +
+                "maxReference64x=$maximumReferenceSixtyFourTimesPeak"
         )
     }
 
@@ -2481,6 +2599,96 @@ class TruePeakLimiterAudioProcessorTest {
         }
         return peakByFrame
     }
+    /**
+     * Measures the limiter's eight-frame 4x detector window against the
+     * exactly time-aligned eight-interval 64x reference window.
+     *
+     * This remains test-only diagnostic code. The reference interpolator is
+     * not certified, and this metric characterizes input presented to the
+     * detector rather than the limiter's post-output true peak.
+     */
+    private fun measureMatchedWindowDetectorUnderRead(
+        samples: ShortArray
+    ): MatchedWindowDiagnostic {
+        require(samples.size % TruePeakLimiterAudioProcessor.CHANNEL_COUNT == 0) {
+            "Matched-window input must contain complete stereo frames."
+        }
+        val frameCount = samples.size / TruePeakLimiterAudioProcessor.CHANNEL_COUNT
+        val referencePeakByInterval = measureWindowedSincPeakPerFrameInInterior(
+            samples = samples,
+            oversamplingFactor = 64,
+            tapCount = 96
+        )
+        val detectorPeakByFrame = FloatArray(
+            frameCount + TruePeakLimiterAudioProcessor.LOOK_AHEAD_FRAMES
+        )
+        val detectorMeter = OversampledTruePeakMeter(channelCount = 2)
+        repeat(frameCount) { frame ->
+            detectorPeakByFrame[frame] = detectorMeter.processStereoFrame(
+                samples[frame * 2].toFloat() / 32_768f,
+                samples[frame * 2 + 1].toFloat() / 32_768f
+            )
+        }
+        repeat(TruePeakLimiterAudioProcessor.LOOK_AHEAD_FRAMES) { tailFrame ->
+            detectorPeakByFrame[frameCount + tailFrame] = detectorMeter.processStereoFrame(0f, 0f)
+        }
+
+        val firstOutputFrame = 50
+        val endOutputFrameExclusive = frameCount - 52
+        require(firstOutputFrame < endOutputFrameExclusive) {
+            "Matched-window input must be long enough for the interior reference."
+        }
+        val underReadDb = ArrayList<Double>(endOutputFrameExclusive - firstOutputFrame)
+        var maximumLocalFourTimesPeak = 0f
+        var maximumReferenceSixtyFourTimesPeak = 0f
+
+        for (outputFrame in firstOutputFrame until endOutputFrameExclusive) {
+            var localFourTimesPeak = 0f
+            for (detectorFrame in outputFrame + 3..outputFrame + 10) {
+                localFourTimesPeak = maxOf(localFourTimesPeak, detectorPeakByFrame[detectorFrame])
+            }
+
+            var alignedSixtyFourTimesPeak = 0f
+            for (referenceFrame in outputFrame - 3..outputFrame + 4) {
+                alignedSixtyFourTimesPeak = maxOf(
+                    alignedSixtyFourTimesPeak,
+                    referencePeakByInterval[referenceFrame]
+                )
+            }
+
+            require(localFourTimesPeak.isFinite() && localFourTimesPeak > 0f) {
+                "Matched 4x detector window must be finite and positive."
+            }
+            require(alignedSixtyFourTimesPeak.isFinite() && alignedSixtyFourTimesPeak > 0f) {
+                "Matched 64x reference window must be finite and positive."
+            }
+            val windowUnderReadDb = 20.0 * kotlin.math.log10(
+                alignedSixtyFourTimesPeak.toDouble() / localFourTimesPeak.toDouble()
+            )
+            require(windowUnderReadDb.isFinite()) {
+                "Matched-window under-read must be finite."
+            }
+            underReadDb += windowUnderReadDb
+            maximumLocalFourTimesPeak = maxOf(maximumLocalFourTimesPeak, localFourTimesPeak)
+            maximumReferenceSixtyFourTimesPeak = maxOf(
+                maximumReferenceSixtyFourTimesPeak,
+                alignedSixtyFourTimesPeak
+            )
+        }
+
+        val sortedUnderReadDb = underReadDb.sorted()
+        val percentile95Index = (
+            kotlin.math.ceil(sortedUnderReadDb.size * 0.95).toInt() - 1
+            ).coerceIn(0, sortedUnderReadDb.lastIndex)
+        return MatchedWindowDiagnostic(
+            windowCount = underReadDb.size,
+            maximumUnderReadDb = sortedUnderReadDb.last(),
+            percentile95UnderReadDb = sortedUnderReadDb[percentile95Index],
+            maximumLocalFourTimesPeak = maximumLocalFourTimesPeak,
+            maximumReferenceSixtyFourTimesPeak = maximumReferenceSixtyFourTimesPeak
+        )
+    }
+
     private fun measureWindowedSincPeak(
         samples: ShortArray,
         oversamplingFactor: Int,
