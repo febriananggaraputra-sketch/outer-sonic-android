@@ -544,7 +544,7 @@ The same five-case matched-window diagnostic now evaluates test-only **8x/32-tap
 
 The reported `maxUnderReadNxDb` values are the maximum positive difference between the Nx candidate estimate and the aligned local 4x detector window, in dB. They are **not** the Nx candidate's error against an independently certified ground truth. The `maxAbsDeltaAtoBDb` values are the maximum absolute pairwise difference between the two named candidate estimates across the selected windows.
 
-| Synthetic case | Windows / intervals | 8x vs 4x (dB) | 16x vs 4x (dB) | 64x vs 4x (dB) | 128x vs 4x (dB) | 256x vs 4x (dB) | max |8x–16x| (dB) | max |16x–64x| (dB) | max |64x–128x| (dB) | max |128x–256x| (dB) |
+| Synthetic case | Windows / intervals | 8x vs 4x (dB) | 16x vs 4x (dB) | 64x vs 4x (dB) | 128x vs 4x (dB) | 256x vs 4x (dB) | max abs Δ 8x–16x (dB) | max abs Δ 16x–64x (dB) | max abs Δ 64x–128x (dB) | max abs Δ 128x–256x (dB) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Near-Nyquist seed 23 — General Stereo | 8 / 57 | 1.789910 | 1.800853 | 2.583880 | 2.581982 | 2.582603 | 0.097812 | 1.624001 | 0.002803 | 0.002023 |
 | Near-Nyquist seed 31 — Stereo Speakers | 8 / 43 | 1.505926 | 1.539564 | 1.938732 | 1.940523 | 1.939140 | 0.062487 | 0.501852 | 0.001916 | 0.001635 |
