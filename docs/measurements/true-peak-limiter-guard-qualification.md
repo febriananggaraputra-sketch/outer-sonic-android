@@ -536,3 +536,42 @@ GitHub Actions [run #493](https://github.com/febriananggaraputra-sketch/outer-so
 - The hosted emulator used TCG software emulation because KVM was unavailable; Android API 35 instrumentation and Compose UI tests completed successfully.
 
 This run validates the expanded JVM diagnostic and emulator test suite only. It is not a physical-device benchmark, acoustic measurement, or level-matched listening test. The experimental limiter remains disconnected from the Internal Player. No production DSP coefficients, detector defaults, guard factor, or playback wiring changed.
+
+
+## Matched-window comparison adds 8x and 16x candidates — CI #495
+
+The same five-case matched-window diagnostic now evaluates test-only **8x/32-tap** and **16x/32-tap** Blackman-windowed-sinc candidates alongside the existing **64x/96-tap**, **128x/192-tap**, and **256x/384-tap** references. All candidates are measured over the exact same selected eight-window detector intervals per fixture. The eight windows are selected by the largest 4x-versus-64x gaps; the interval union is 31–57 intervals per fixture because adjacent windows overlap.
+
+The reported `maxUnderReadNxDb` values are the maximum positive difference between the Nx candidate estimate and the aligned local 4x detector window, in dB. They are **not** the Nx candidate's error against an independently certified ground truth. The `maxAbsDeltaAtoBDb` values are the maximum absolute pairwise difference between the two named candidate estimates across the selected windows.
+
+| Synthetic case | Windows / intervals | 8x vs 4x (dB) | 16x vs 4x (dB) | 64x vs 4x (dB) | 128x vs 4x (dB) | 256x vs 4x (dB) | max |8x–16x| (dB) | max |16x–64x| (dB) | max |64x–128x| (dB) | max |128x–256x| (dB) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Near-Nyquist seed 23 — General Stereo | 8 / 57 | 1.789910 | 1.800853 | 2.583880 | 2.581982 | 2.582603 | 0.097812 | 1.624001 | 0.002803 | 0.002023 |
+| Near-Nyquist seed 31 — Stereo Speakers | 8 / 43 | 1.505926 | 1.539564 | 1.938732 | 1.940523 | 1.939140 | 0.062487 | 0.501852 | 0.001916 | 0.001635 |
+| Near-Nyquist seed 17 — Headphones TWS | 8 / 45 | 1.557831 | 1.634718 | 1.923402 | 1.923618 | 1.923653 | 0.076887 | 0.450418 | 0.001737 | 0.003079 |
+| Near-Nyquist seed 41 — Stereo Speakers | 8 / 36 | 2.081557 | 2.088346 | 5.066707 | 5.062292 | 5.062951 | 0.089003 | 3.673680 | 0.046074 | 0.006198 |
+| Programme transient seed 3 — burst 3 | 8 / 31 | 1.157152 | 1.157152 | 1.157152 | 1.157152 | 1.157152 | 0.046286 | 0.311338 | 0.003546 | 0.000506 |
+
+### Interpretation
+
+- The largest observed 8x-to-16x difference on the selected windows is **0.097812 dB**. This close agreement alone does not establish accuracy: both low-cost candidates can share substantial error relative to higher-resolution local references.
+- The largest observed 16x-to-64x difference is **3.673680 dB**, on the selected seed 41 Stereo Speakers windows. The 16x/32-tap candidate is therefore not sufficiently converged against the higher-resolution references for this stress case.
+- The largest observed 64x-to-128x difference is **0.046074 dB**, and the largest 128x-to-256x difference is **0.006198 dB**. These are useful local convergence indicators for the selected synthetic windows, not proof that 256x is an exact or standards-certified reference.
+- The seed 41 case is particularly important: the maximum 64x/128x/256x estimates are about **5.06 dB above** the corresponding local 4x detector window in the selected intervals. This is a synthetic near-Nyquist diagnostic, not evidence that ordinary music will exhibit the same margin.
+- The 8x and 16x candidates use 32 taps, whereas the higher-resolution candidates use progressively longer filters. The comparison changes both phase-grid density and filter length; it must not be interpreted as isolating oversampling factor alone.
+
+### CI #495 exact-head verification — 24 December 2026
+
+GitHub Actions [run #495](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51540997593) completed successfully on exact source head `48d2c53dd6040976157557597f30e45b305abf6a`; all **18 workflow steps** succeeded. The JUnit report artifact was downloaded and independently parsed:
+
+- Audio Engine JVM: **165 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **327 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **32 methods passed** (suite **20.079 s**); the expanded matched-window method passed in **0.707 s**.
+- Debug APK [17750540168](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51540997593/artifacts/17750540168), unsigned Release APK [17749382998](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51540997593/artifacts/17749382998), test reports [17749649621](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51540997593/artifacts/17749649621), and Audio Engine benchmark APK [17749858573](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51540997593/artifacts/17749858573) were uploaded. Benchmark APK packaging is not benchmark execution.
+- The hosted emulator used the TCG software-emulation fallback because KVM was unavailable; the configured API 35 emulator tests nevertheless completed successfully.
+
+The JUnit XML `system-out` contains the five per-case reference summaries shown above. This is deterministic synthetic 48 kHz stereo PCM16 input-window analysis using local test-only Blackman-windowed-sinc estimators. It is not a certified true-peak result, EBU/ITU conformance result, production limiter output guarantee, acoustic measurement, or physical-device benchmark.
+
+No production DSP, detector coefficients, limiter defaults, guard factor, or Internal Player wiring changed. The experimental limiter remains disconnected from the Internal Player. No guard-factor or production oversampling decision is authorized by this diagnostic alone. Physical CPU/allocation/latency, thermal behavior, transient integrity, pumping, output-route playback, and level-matched listening remain open validation gates.
