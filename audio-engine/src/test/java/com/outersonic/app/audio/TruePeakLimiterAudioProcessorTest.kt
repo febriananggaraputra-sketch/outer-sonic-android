@@ -390,6 +390,112 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
     @Test
+    fun detectorFrameDelayMatchesIntegerAndFractionalImpulseReferenceIntervals() {
+        val frameCount = 1_024
+        val events = listOf(
+            128 to 0.125,
+            320 to 0.375,
+            512 to 0.625,
+            704 to 0.875
+        )
+        val samples = ShortArray(frameCount * 2)
+
+        // Build four finite, Blackman-windowed fractional-delay sinc impulses.
+        // Alternating channels confirms that the linked detector's frame timing
+        // remains correct regardless of which stereo channel contains the event.
+        events.forEachIndexed { eventIndex, event ->
+            val (centerFrame, fractionalDelay) = event
+            val channel = eventIndex % 2
+            repeat(96) { tap ->
+                val frame = centerFrame - 47 + tap
+                val distance = frame - (centerFrame + fractionalDelay)
+                val sinc = if (kotlin.math.abs(distance) < 1.0e-12) {
+                    1.0
+                } else {
+                    sin(PI * distance) / (PI * distance)
+                }
+                val windowPosition = tap.toDouble() / 95.0
+                val window = 0.42 -
+                    0.5 * cos(2.0 * PI * windowPosition) +
+                    0.08 * cos(4.0 * PI * windowPosition)
+                val pcm = (0.8 * sinc * window * 32_768.0)
+                    .roundToInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                samples[frame * 2 + channel] = pcm.toShort()
+            }
+        }
+
+        val referencePeakByInterval = measureWindowedSincPeakPerFrameInInterior(
+            samples = samples,
+            oversamplingFactor = 64,
+            tapCount = 96
+        )
+        val detectorPeakByFrame = FloatArray(frameCount)
+        val detectorMeter = OversampledTruePeakMeter(channelCount = 2)
+        repeat(frameCount) { frame ->
+            detectorPeakByFrame[frame] = detectorMeter.processStereoFrame(
+                samples[frame * 2].toFloat() / 32_768f,
+                samples[frame * 2 + 1].toFloat() / 32_768f
+            )
+        }
+        detectorMeter.finish()
+
+        events.forEachIndexed { eventIndex, event ->
+            val (centerFrame, fractionalDelay) = event
+            val referencePeakInterval = (centerFrame - 4..centerFrame + 4)
+                .maxByOrNull { referencePeakByInterval[it] }
+                ?: error("Reference search window must not be empty.")
+            val detectorPeakFrame = (centerFrame + 1..centerFrame + 11)
+                .maxByOrNull { detectorPeakByFrame[it] }
+                ?: error("Detector search window must not be empty.")
+
+            assertEquals(
+                "Fractional impulse $eventIndex ($fractionalDelay): 64x reference must peak in the interval containing the fractional event",
+                centerFrame,
+                referencePeakInterval
+            )
+            assertEquals(
+                "Fractional impulse $eventIndex ($fractionalDelay): 4x detector output must be delayed by six frames",
+                centerFrame + 6,
+                detectorPeakFrame
+            )
+            assertEquals(
+                "Fractional impulse $eventIndex ($fractionalDelay): detector frame n must map to reference interval n-6",
+                6,
+                detectorPeakFrame - referencePeakInterval
+            )
+
+            // Also verify the exact offset relationship used by the limiter:
+            // detector k+3..k+10 corresponds to reference intervals k-3..k+4.
+            val pendingOutputFrame = centerFrame - 2
+            val detectorWindowPeakFrame =
+                (pendingOutputFrame + 3..pendingOutputFrame + 10)
+                    .maxByOrNull { detectorPeakByFrame[it] }
+                    ?: error("Detector look-ahead window must not be empty.")
+            val referenceWindowPeakFrame =
+                (pendingOutputFrame - 3..pendingOutputFrame + 4)
+                    .maxByOrNull { referencePeakByInterval[it] }
+                    ?: error("Aligned reference window must not be empty.")
+
+            assertEquals(centerFrame + 6, detectorWindowPeakFrame)
+            assertEquals(centerFrame, referenceWindowPeakFrame)
+            assertEquals(
+                "The limiter's eight-frame detector window and matched 64x window must identify the same impulse",
+                6,
+                detectorWindowPeakFrame - referenceWindowPeakFrame
+            )
+            System.out.println(
+                "TRUE_PEAK_IMPULSE_ALIGNMENT " +
+                    "event=$eventIndex fractionalDelay=$fractionalDelay " +
+                    "referenceInterval=$referencePeakInterval detectorFrame=$detectorPeakFrame " +
+                    "delayFrames=${detectorPeakFrame - referencePeakInterval} " +
+                    "referencePeak=${referencePeakByInterval[referencePeakInterval]} " +
+                    "detectorPeak=${detectorPeakByFrame[detectorPeakFrame]}"
+            )
+        }
+    }
+
+    @Test
     fun fullEqOsUltraLimiterOutputIsCrossCheckedAt64x96TapResolution() {
         val scene = EqStressScene(
             name = "impact-presence-manual",
