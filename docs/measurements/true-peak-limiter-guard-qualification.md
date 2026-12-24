@@ -128,7 +128,7 @@ GitHub Actions [run #465](https://github.com/febriananggaraputra-sketch/outer-so
 
 The sinusoid amplitude error ranges were:
 | Reference | Error range |
-|---|---:|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Production 4x / 12-tap | −0.2954121682 to +0.2170558122 dB |
 | Test-only 8x / 32-tap | −0.1078350693 to +0.0022811067 dB |
 | Test-only 16x / 32-tap | −0.0456529894 to +0.0027640771 dB |
@@ -575,3 +575,13 @@ GitHub Actions [run #495](https://github.com/febriananggaraputra-sketch/outer-so
 The JUnit XML `system-out` contains the five per-case reference summaries shown above. This is deterministic synthetic 48 kHz stereo PCM16 input-window analysis using local test-only Blackman-windowed-sinc estimators. It is not a certified true-peak result, EBU/ITU conformance result, production limiter output guarantee, acoustic measurement, or physical-device benchmark.
 
 No production DSP, detector coefficients, limiter defaults, guard factor, or Internal Player wiring changed. The experimental limiter remains disconnected from the Internal Player. No guard-factor or production oversampling decision is authorized by this diagnostic alone. Physical CPU/allocation/latency, thermal behavior, transient integrity, pumping, output-route playback, and level-matched listening remain open validation gates.
+
+## Documentation table correction and CI #498 verification
+- The matched-window comparison table separator was corrected to align all **11 columns** with its header and data rows.
+- GitHub Actions [run #498](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51552163400) completed successfully on documentation commit `8571e0a6d91f79bdec992d8e4063d30f7dbcc76f`; all **18 workflow steps** succeeded.
+- Its test-report artifact was downloaded and independently parsed: **165 Audio Engine JVM + 115 App JVM + 47 Android API 35 emulator = 327 passed, 0 failures, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **32 methods passed** (suite **22.685 s**); `matchedWindowHighResolutionReferencesAreComparedOnIdenticalDetectorIntervals` passed in **0.322 s**.
+- The JUnit-generated HTML test detail contains all five `system-out` reference summaries. They match the five-case values recorded above; the maximum absolute 16x-to-64x delta remains **3.673680 dB** on near-Nyquist seed 41 / Stereo Speakers.
+- Artifacts: Debug APK [17754249035](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51552163400/artifacts/17754249035), unsigned Release APK [17754822050](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51552163400/artifacts/17754822050), test reports [17754643968](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51552163400/artifacts/17754643968), and Audio Engine benchmark APK [17754298843](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51552163400/artifacts/17754298843). The benchmark APK was packaged, not executed as a physical benchmark.
+- API 35 emulator tests completed successfully under the configured TCG software-emulation fallback because hosted KVM was unavailable.
+- This documentation-only run adds no new DSP measurement beyond the already reported five-case matched-window diagnostic. The local windowed-sinc candidates are not certified true-peak meters. The experimental limiter remains disconnected from the Internal Player; no production coefficients, detector defaults, limiter settings, or guard factor changed.
