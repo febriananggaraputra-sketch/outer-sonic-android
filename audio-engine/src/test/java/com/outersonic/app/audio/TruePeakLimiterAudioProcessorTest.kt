@@ -3235,6 +3235,108 @@ class TruePeakLimiterAudioProcessorTest {
     }
 
 
+    @Test
+    fun analyticNearNyquistMultitonePeakCrossChecksWindowedSincEstimatorsAtFractionalPhases() {
+        val sampleRate = 48_000.0
+        val frameCount = 4_096
+        val frequencyBanks = listOf(
+            listOf(20_800.0, 21_700.0, 22_600.0, 23_500.0),
+            listOf(18_200.0, 20_100.0, 22_000.0, 23_800.0)
+        )
+        val amplitudes = listOf(0.14, 0.11, 0.09, 0.06)
+        val fractionalPeakOffsets = listOf(0.125, 0.375, 0.625, 0.875)
+        val estimatorConfigurations = listOf(
+            Triple("64x/32-tap", 64, 32),
+            Triple("64x/96-tap", 64, 96),
+            Triple("128x/192-tap", 128, 192),
+            Triple("256x/384-tap", 256, 384)
+        )
+        val widestTapCount = estimatorConfigurations.maxOf { it.third }
+        val firstValidFrame = widestTapCount / 2 - 1
+        val endValidFrameExclusive = frameCount - widestTapCount / 2
+        val maximumErrorsByEstimator = estimatorConfigurations.associate { it.first to 0.0 }
+            .toMutableMap()
+        var fixtureCount = 0
+
+        frequencyBanks.forEachIndexed { bankIndex, frequencies ->
+            assertEquals("Each analytic multitone bank needs four tones", 4, frequencies.size)
+            assertTrue("All analytic tones must remain below Nyquist",
+                frequencies.all { it > 0.0 && it < sampleRate / 2.0 })
+            fractionalPeakOffsets.forEach { fractionalOffset ->
+                val exactPeakFrame = 2_048.0 + fractionalOffset
+                val tones = frequencies.mapIndexed { index, frequencyHz ->
+                    Tone(
+                        frequencyHz = frequencyHz,
+                        amplitude = amplitudes[index],
+                        phaseRadians = PI / 2.0 -
+                            2.0 * PI * frequencyHz * exactPeakFrame / sampleRate
+                    )
+                }
+                val exactAnalyticPeak = amplitudes.sum()
+
+                // Every tone is exactly +amplitude at exactPeakFrame. Since
+                // |sum(A_i * sin(...))| <= sum(A_i), this is the exact global
+                // continuous-time peak, independent of any interpolation FIR.
+                val rendered = ShortArray(frameCount * 2) { sampleIndex ->
+                    val frame = sampleIndex / 2
+                    val timeSeconds = frame / sampleRate
+                    val value = tones.sumOf { tone ->
+                        tone.amplitude * sin(
+                            2.0 * PI * tone.frequencyHz * timeSeconds + tone.phaseRadians
+                        )
+                    }
+                    toPcm16(value)
+                }
+                val peakFrame = exactPeakFrame.toInt()
+                val selectedIntervals = (peakFrame - 6..peakFrame + 6)
+                    .filter { it in firstValidFrame until endValidFrameExclusive }
+                    .toSet()
+                assertEquals("The analytic peak must have full 384-tap context", 13, selectedIntervals.size)
+
+                estimatorConfigurations.forEach { (label, oversamplingFactor, tapCount) ->
+                    val estimatedPeak = measureWindowedSincPeakForIntervalsInInterior(
+                        samples = rendered,
+                        intervalFrames = selectedIntervals,
+                        oversamplingFactor = oversamplingFactor,
+                        tapCount = tapCount
+                    ).values.maxOrNull() ?: error("$label returned no analytic test intervals")
+                    val errorDb = 20.0 * kotlin.math.log10(
+                        estimatedPeak.toDouble() / exactAnalyticPeak
+                    )
+                    assertTrue("$label produced a non-finite analytic peak error", errorDb.isFinite())
+                    maximumErrorsByEstimator[label] = maxOf(
+                        maximumErrorsByEstimator.getValue(label),
+                        kotlin.math.abs(errorDb)
+                    )
+                    System.out.println(
+                        "TRUE_PEAK_ANALYTIC_MULTITONE " +
+                            "bank=$bankIndex fractionalOffset=$fractionalOffset " +
+                            "estimator=$label exactPeak=$exactAnalyticPeak " +
+                            "estimatedPeak=$estimatedPeak errorDb=$errorDb"
+                    )
+                }
+                fixtureCount += 1
+            }
+        }
+
+        assertEquals("Both frequency banks must cover all four fractional phases", 8, fixtureCount)
+        assertTrue(
+            "64x/96-tap must remain within 0.45 dB on this analytic near-Nyquist corpus: " +
+                maximumErrorsByEstimator.getValue("64x/96-tap"),
+            maximumErrorsByEstimator.getValue("64x/96-tap") <= 0.45
+        )
+        assertTrue(
+            "128x/192-tap must remain within 0.04 dB on this analytic near-Nyquist corpus: " +
+                maximumErrorsByEstimator.getValue("128x/192-tap"),
+            maximumErrorsByEstimator.getValue("128x/192-tap") <= 0.04
+        )
+        assertTrue(
+            "256x/384-tap must remain within 0.002 dB on this analytic near-Nyquist corpus: " +
+                maximumErrorsByEstimator.getValue("256x/384-tap"),
+            maximumErrorsByEstimator.getValue("256x/384-tap") <= 0.002
+        )
+    }
+
     private fun nearNyquistFullChainFixture(seed: Int): Fixture {
         val baseFrequencyHz = 20_800.0 + (seed * 137 % 2_000)
         val frequencies = doubleArrayOf(
