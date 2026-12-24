@@ -657,6 +657,20 @@ class TruePeakLimiterAudioProcessorTest {
         val selectedIntervals = candidates
             .flatMap { (it.outputFrame - 3..it.outputFrame + 4).toList() }
             .toSet()
+        // Lower-cost 8x and 16x candidates are evaluated on these same selected
+        // detector intervals, not on a separately selected or shifted window set.
+        val reference8ByInterval = measureWindowedSincPeakForIntervalsInInterior(
+            samples = samples,
+            intervalFrames = selectedIntervals,
+            oversamplingFactor = 8,
+            tapCount = 32
+        )
+        val reference16ByInterval = measureWindowedSincPeakForIntervalsInInterior(
+            samples = samples,
+            intervalFrames = selectedIntervals,
+            oversamplingFactor = 16,
+            tapCount = 32
+        )
         val reference128ByInterval = measureWindowedSincPeakForIntervalsInInterior(
             samples = samples,
             intervalFrames = selectedIntervals,
@@ -670,17 +684,33 @@ class TruePeakLimiterAudioProcessorTest {
             tapCount = 384
         )
 
+        var maximumUnderRead8Db = Double.NEGATIVE_INFINITY
+        var maximumUnderRead16Db = Double.NEGATIVE_INFINITY
         var maximumUnderRead64Db = Double.NEGATIVE_INFINITY
         var maximumUnderRead128Db = Double.NEGATIVE_INFINITY
         var maximumUnderRead256Db = Double.NEGATIVE_INFINITY
+        var maximumAbsolute8To16DeltaDb = 0.0
+        var maximumAbsolute16To64DeltaDb = 0.0
         var maximumAbsolute64To128DeltaDb = 0.0
         var maximumAbsolute128To256DeltaDb = 0.0
         var maximumAbsolute64To256DeltaDb = 0.0
 
         candidates.forEach { candidate ->
+            var peak8 = 0f
+            var peak16 = 0f
             var peak128 = 0f
             var peak256 = 0f
             for (referenceFrame in candidate.outputFrame - 3..candidate.outputFrame + 4) {
+                peak8 = maxOf(
+                    peak8,
+                    reference8ByInterval[referenceFrame]
+                        ?: error("$label missing 8x reference interval $referenceFrame")
+                )
+                peak16 = maxOf(
+                    peak16,
+                    reference16ByInterval[referenceFrame]
+                        ?: error("$label missing 16x reference interval $referenceFrame")
+                )
                 peak128 = maxOf(
                     peak128,
                     reference128ByInterval[referenceFrame]
@@ -692,14 +722,24 @@ class TruePeakLimiterAudioProcessorTest {
                         ?: error("$label missing 256x reference interval $referenceFrame")
                 )
             }
-            require(peak128.isFinite() && peak128 > 0f && peak256.isFinite() && peak256 > 0f) {
+                "$label high-resolution reference windows must be finite and positive."
                 "$label high-resolution reference windows must be finite and positive."
             }
+            val underRead8Db = 20.0 * kotlin.math.log10(
+                peak8.toDouble() / candidate.localFourTimesPeak.toDouble()
+            )
+            val underRead16Db = 20.0 * kotlin.math.log10(
+                peak16.toDouble() / candidate.localFourTimesPeak.toDouble()
+            )
             val underRead128Db = 20.0 * kotlin.math.log10(
                 peak128.toDouble() / candidate.localFourTimesPeak.toDouble()
             )
             val underRead256Db = 20.0 * kotlin.math.log10(
                 peak256.toDouble() / candidate.localFourTimesPeak.toDouble()
+            )
+            val delta8To16Db = 20.0 * kotlin.math.log10(peak16.toDouble() / peak8.toDouble())
+            val delta16To64Db = 20.0 * kotlin.math.log10(
+                candidate.referenceSixtyFourTimesPeak.toDouble() / peak16.toDouble()
             )
             val delta64To128Db = 20.0 * kotlin.math.log10(
                 peak128.toDouble() / candidate.referenceSixtyFourTimesPeak.toDouble()
@@ -709,8 +749,12 @@ class TruePeakLimiterAudioProcessorTest {
                 peak256.toDouble() / candidate.referenceSixtyFourTimesPeak.toDouble()
             )
 
+            maximumUnderRead8Db = maxOf(maximumUnderRead8Db, underRead8Db)
+            maximumUnderRead16Db = maxOf(maximumUnderRead16Db, underRead16Db)
             maximumUnderRead64Db = maxOf(maximumUnderRead64Db, candidate.underReadSixtyFourDb)
             maximumUnderRead128Db = maxOf(maximumUnderRead128Db, underRead128Db)
+            maximumAbsolute8To16DeltaDb = maxOf(maximumAbsolute8To16DeltaDb, kotlin.math.abs(delta8To16Db))
+            maximumAbsolute16To64DeltaDb = maxOf(maximumAbsolute16To64DeltaDb, kotlin.math.abs(delta16To64Db))
             maximumUnderRead256Db = maxOf(maximumUnderRead256Db, underRead256Db)
             maximumAbsolute64To128DeltaDb = maxOf(
                 maximumAbsolute64To128DeltaDb,
@@ -727,11 +771,15 @@ class TruePeakLimiterAudioProcessorTest {
             System.out.println(
                 "TRUE_PEAK_MATCHED_WINDOW_REFERENCE_CANDIDATE " +
                     "case=$label outputFrame=${candidate.outputFrame} " +
+                    "underRead8Db=$underRead8Db underRead16Db=$underRead16Db " +
                     "underRead64Db=${candidate.underReadSixtyFourDb} " +
                     "underRead128Db=$underRead128Db underRead256Db=$underRead256Db " +
+                    "delta8To16Db=$delta8To16Db delta16To64Db=$delta16To64Db " +
                     "delta64To128Db=$delta64To128Db delta128To256Db=$delta128To256Db"
             )
         }
+        assertTrue(maximumUnderRead8Db.isFinite())
+        assertTrue(maximumUnderRead16Db.isFinite())
         assertTrue(maximumUnderRead64Db.isFinite())
         assertTrue(maximumUnderRead128Db.isFinite())
         assertTrue(maximumUnderRead256Db.isFinite())
@@ -742,9 +790,13 @@ class TruePeakLimiterAudioProcessorTest {
             "TRUE_PEAK_MATCHED_WINDOW_REFERENCE_SUMMARY " +
                 "case=$label selectedWindows=${candidates.size} " +
                 "selectedIntervals=${selectedIntervals.size} " +
+                "maxUnderRead8Db=$maximumUnderRead8Db " +
+                "maxUnderRead16Db=$maximumUnderRead16Db " +
                 "maxUnderRead64Db=$maximumUnderRead64Db " +
-                "maxUnderRead128Db=$maximumUnderRead128Db " +
+                "maxUnderRead128Db=$maximumUnderRead128Db " + +
                 "maxUnderRead256Db=$maximumUnderRead256Db " +
+                "maxAbsDelta8To16Db=$maximumAbsolute8To16DeltaDb " +
+                "maxAbsDelta16To64Db=$maximumAbsolute16To64DeltaDb " +
                 "maxAbsDelta64To128Db=$maximumAbsolute64To128DeltaDb " +
                 "maxAbsDelta128To256Db=$maximumAbsolute128To256DeltaDb " +
                 "maxAbsDelta64To256Db=$maximumAbsolute64To256DeltaDb"
