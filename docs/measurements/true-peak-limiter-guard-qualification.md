@@ -424,3 +424,42 @@ No production DSP, FIR coefficients, limiter guard factor, detector-window defau
 2. Expand the same matched-window method to the existing four-burst programme-like transient fixtures and a lower-frequency broadband/transient corpus.
 3. Separate amplitude under-read from estimator and finite-window sensitivity before proposing detector changes.
 4. Evaluate any candidate detector only in an isolated research/test branch, with CPU, allocation, latency, and chunk-invariance measurements before considering production integration.
+
+
+## Expanded matched-window detector corpus — CI #488 verified — 24 December 2026
+
+The JVM-only matched-window diagnostic was expanded to cover one additional near-Nyquist multitone seed across all three OS ULTRA output profiles, plus eight programme-like transient burst windows extracted after the complete EQ + OS ULTRA render. Each measured window compares the production candidate's 4x detector frames `k+3..k+10` with the local 64x/96-tap reference intervals `k-3..k+4`. The test records finite measurements and coverage; it does not assert an accuracy threshold.
+
+### Per-case pre-limiter detector under-read
+
+| Synthetic case | Matched windows | Maximum under-read | Per-case p95 under-read | Maximum local 4x | Maximum 64x reference |
+|---|---:|---:|---:|---:|---:|
+| Near-Nyquist seed 31 — General Stereo | 1,946 | 1.907520 dB | 1.027275 dB | 0.9512249 | 1.0100042 |
+| Near-Nyquist seed 31 — Headphones TWS | 1,946 | 1.935161 dB | 1.027275 dB | 0.9555324 | 1.0152576 |
+| Near-Nyquist seed 31 — Stereo Speakers | 1,946 | 1.938732 dB | 1.027275 dB | 0.9560884 | 1.0159558 |
+| Transient seed 3 — burst 1 | 410 | 1.016585 dB | 0.413828 dB | 0.9996366 | 1.0484158 |
+| Transient seed 3 — burst 2 | 410 | 1.306678 dB | 0.495701 dB | 1.1001167 | 1.1360990 |
+| Transient seed 3 — burst 3 | 410 | 1.575790 dB | 0.547254 dB | 1.1364893 | 1.1635113 |
+| Transient seed 3 — burst 4 | 410 | 1.511293 dB | 0.475136 dB | 0.9598478 | 0.9628774 |
+| Transient seed 11 — burst 1 | 410 | 1.324243 dB | 0.353581 dB | 0.9917515 | 1.0043147 |
+| Transient seed 11 — burst 2 | 410 | 1.157292 dB | 0.432371 dB | 0.9499922 | 0.9831339 |
+| Transient seed 11 — burst 3 | 410 | 1.190770 dB | 0.459517 dB | 0.9738510 | 1.0025530 |
+| Transient seed 11 — burst 4 | 410 | 1.242883 dB | 0.574568 dB | 0.9784056 | 1.0150105 |
+
+Across all **11 cases / 9,118 matched windows**, the maximum observed under-read is **1.938732 dB** and the maximum per-case p95 is **1.027275 dB**. The largest maximum-under-read occurs in the seed 31 Stereo Speakers near-Nyquist case. The largest transient-only under-read is **1.575790 dB** in seed 3 burst 3. Maximum local 4x and maximum 64x values are aggregated maxima and need not occur in the same window.
+
+These results characterize the selected synthetic pre-limiter detector inputs; they are not post-limiter output measurements. The seed 31 near-Nyquist result is a separate stimulus from the earlier seed 23 test (2.583880 dB maximum / 1.703480 dB p95), so the differing maxima must not be interpreted as a demonstrated improvement. The local 64x/96-tap estimator remains a test-only numerical reference, not a certified true-peak meter. No detector correction, guard-factor change, or production integration is justified by this diagnostic alone.
+
+### CI #488 verification — exact source head — 24 December 2026
+
+GitHub Actions [run #488](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51511492074) completed successfully on exact source commit `49a2e9b88c1d065441b9ba32560da36bcb5dc4f4`. The test-report artifact was downloaded and its JUnit XML independently parsed:
+- Audio Engine JVM: **164 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **326 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **31 methods passed**; the new 11-case matched-window diagnostic completed in **0.454 s**.
+- All 18 workflow steps completed successfully, including lint/build/unit checks, Debug APK, unsigned Release APK, benchmark APK packaging, and Compose UI API 35 emulator tests.
+
+Uploaded artifacts: Debug APK [17738780808](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51511492074/artifacts/17738780808), unsigned Release APK [17738422457](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51511492074/artifacts/17738422457), test reports [17738268056](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51511492074/artifacts/17738268056), and Audio Engine benchmark APK [17737239817](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51511492074/artifacts/17737239817). Benchmark APK packaging is not benchmark execution. The hosted emulator used the software-emulation fallback because KVM was unavailable; its API 35 tests nevertheless completed successfully.
+
+This run validates JVM and API 35 emulator behavior only. It does not establish physical-device playback, acoustic response, CPU/allocation/latency performance, thermal stability, level-matched listening quality, or standardized true-peak compliance. Emulator smoke timing is not treated as comparative benchmark evidence. The experimental limiter remains disconnected from the Internal Player; no production DSP coefficients, detector defaults, guard factor, or playback wiring changed.
