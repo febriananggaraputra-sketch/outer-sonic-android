@@ -585,3 +585,18 @@ No production DSP, detector coefficients, limiter defaults, guard factor, or Int
 - Artifacts: Debug APK [17754249035](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51552163400/artifacts/17754249035), unsigned Release APK [17754822050](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51552163400/artifacts/17754822050), test reports [17754643968](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51552163400/artifacts/17754643968), and Audio Engine benchmark APK [17754298843](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51552163400/artifacts/17754298843). The benchmark APK was packaged, not executed as a physical benchmark.
 - API 35 emulator tests completed successfully under the configured TCG software-emulation fallback because hosted KVM was unavailable.
 - This documentation-only run adds no new DSP measurement beyond the already reported five-case matched-window diagnostic. The local windowed-sinc candidates are not certified true-peak meters. The experimental limiter remains disconnected from the Internal Player; no production coefficients, detector defaults, limiter settings, or guard factor changed.
+
+## Exact-head documentation verification — CI #499
+
+GitHub Actions [run #499](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51554442372) completed successfully on exact PR #46 head `6ea3a92c129d625220c6a2beda7f69a9392635de`; all **18 workflow steps** succeeded. The downloaded test-report ZIP was independently inspected and its JUnit XML parsed:
+
+- Audio Engine JVM: **165 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **327 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **32 methods passed** (suite **18.168 s**); `matchedWindowHighResolutionReferencesAreComparedOnIdenticalDetectorIntervals` passed in **0.228 s**.
+- The HTML test report retained all **40 per-window diagnostic lines** from the five-case matched-window test. The numerical method and selected fixtures are unchanged from the CI #495/#498 results recorded above; this run is an exact-head re-verification, not a new independent corpus.
+- Artifacts: Debug APK [17754824985](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51554442372/artifacts/17754824985), unsigned Release APK [17755027302](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51554442372/artifacts/17755027302), test reports [17755097394](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51554442372/artifacts/17755097394), and Audio Engine benchmark APK [17755069231](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51554442372/artifacts/17755069231). Benchmark APK packaging is not benchmark execution.
+- API 35 emulator tests completed successfully using the configured TCG software-emulation fallback because hosted KVM was unavailable.
+
+This run verifies automated JVM and emulator/build behavior only. The local windowed-sinc references remain test-only and are not standards-certified true-peak meters. No new physical-device, acoustic, sustained-performance, thermal, latency, or level-matched listening result is claimed. The experimental limiter remains disconnected from the Internal Player. No production DSP coefficients, detector defaults, limiter settings, guard factor, or playback wiring changed.
