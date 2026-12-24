@@ -5,7 +5,7 @@ import kotlin.math.log10
 
 /**
  * Four-phase, 12-tap oversampled peak estimator based on the FIR interpolator
- * described in Annex 2 of ITU-R BS.1770-5.
+ * described in Annex 2 of ITU-R BS.1770-6.
  *
  * This is a measurement utility only. It is not connected to the playback
  * limiter and does not alter audio samples.
@@ -44,7 +44,7 @@ class OversampledTruePeakMeter(
         private const val PHASE_COUNT = 4
         internal const val INTEGER_DELAY = 5
 
-        // 4-phase, 12-tap FIR coefficients from the BS.1770-5 Annex 2 example.
+        // 4-phase, 12-tap FIR coefficients from the BS.1770-6 Annex 2 table.
         private val PHASE_COEFFICIENTS = arrayOf(
             floatArrayOf(
                 0.001708984375f, 0.010986328125f, -0.0196533203125f,
