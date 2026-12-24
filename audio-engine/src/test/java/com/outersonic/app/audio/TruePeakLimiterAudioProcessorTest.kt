@@ -722,8 +722,11 @@ class TruePeakLimiterAudioProcessorTest {
                         ?: error("$label missing 256x reference interval $referenceFrame")
                 )
             }
-                "$label high-resolution reference windows must be finite and positive."
-                "$label high-resolution reference windows must be finite and positive."
+            require(
+                peak8.isFinite() && peak8 > 0f && peak16.isFinite() && peak16 > 0f &&
+                    peak128.isFinite() && peak128 > 0f && peak256.isFinite() && peak256 > 0f
+            ) {
+                "$label matched-window reference windows must be finite and positive."
             }
             val underRead8Db = 20.0 * kotlin.math.log10(
                 peak8.toDouble() / candidate.localFourTimesPeak.toDouble()
@@ -783,6 +786,8 @@ class TruePeakLimiterAudioProcessorTest {
         assertTrue(maximumUnderRead64Db.isFinite())
         assertTrue(maximumUnderRead128Db.isFinite())
         assertTrue(maximumUnderRead256Db.isFinite())
+        assertTrue(maximumAbsolute8To16DeltaDb.isFinite())
+        assertTrue(maximumAbsolute16To64DeltaDb.isFinite())
         assertTrue(maximumAbsolute64To128DeltaDb.isFinite())
         assertTrue(maximumAbsolute128To256DeltaDb.isFinite())
         assertTrue(maximumAbsolute64To256DeltaDb.isFinite())
@@ -793,7 +798,7 @@ class TruePeakLimiterAudioProcessorTest {
                 "maxUnderRead8Db=$maximumUnderRead8Db " +
                 "maxUnderRead16Db=$maximumUnderRead16Db " +
                 "maxUnderRead64Db=$maximumUnderRead64Db " +
-                "maxUnderRead128Db=$maximumUnderRead128Db " + +
+                "maxUnderRead128Db=$maximumUnderRead128Db " +
                 "maxUnderRead256Db=$maximumUnderRead256Db " +
                 "maxAbsDelta8To16Db=$maximumAbsolute8To16DeltaDb " +
                 "maxAbsDelta16To64Db=$maximumAbsolute16To64DeltaDb " +
