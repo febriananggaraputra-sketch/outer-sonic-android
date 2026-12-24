@@ -652,3 +652,17 @@ GitHub Actions [run #501](https://github.com/febriananggaraputra-sketch/outer-so
 - The hosted API 35 emulator used TCG software emulation because KVM was unavailable.
 
 The new estimates remain test-only synthetic 48 kHz stereo PCM16 measurements over selected windows. They do not certify arbitrary programme audio, DAC reconstruction, acoustic response, or the production 4x detector. The experimental limiter remains disconnected from the Internal Player. No production DSP coefficients, detector defaults, limiter settings, guard factor, or playback wiring changed. Physical CPU/allocation/latency, thermal behavior, transient integrity, audible pumping, route-specific playback, and level-matched listening remain outstanding.
+
+## Exact-head documentation verification — CI #502
+
+GitHub Actions [run #502](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51581391108) completed successfully on documentation commit 932fd8d48ea01035756eb66f74d6d5e6d2686a65; all **18 workflow steps** succeeded. The report artifact was downloaded and its JUnit XML independently parsed:
+
+- Audio Engine JVM: **165 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **327 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **32 methods passed** (suite **15.022 s**); `matchedWindowHighResolutionReferencesAreComparedOnIdenticalDetectorIntervals` passed in **0.360 s**.
+- The 47 API 35 instrumentation/Compose UI tests passed. CI logs explicitly report KVM unavailable and the configured TCG software-emulation fallback was used.
+- Artifacts: Debug APK [17766354058](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51581391108/artifacts/17766354058), unsigned Release APK [17765908258](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51581391108/artifacts/17765908258), test reports [17767505407](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51581391108/artifacts/17767505407), and Audio Engine benchmark APK [17765748431](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51581391108/artifacts/17765748431). Benchmark APK packaging is not benchmark execution.
+
+This is exact-head verification of the documentation-only commit. It does not add a new DSP measurement or alter the equal-tap values reported under CI #501. The interpolators remain test-only local numerical estimates, not standards-certified true-peak meters. No production DSP, detector defaults, limiter settings, guard factor, or Internal Player wiring changed. Physical performance, acoustic, thermal, latency, and level-matched listening validation remain outstanding.
