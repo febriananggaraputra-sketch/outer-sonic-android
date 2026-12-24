@@ -463,3 +463,46 @@ GitHub Actions [run #488](https://github.com/febriananggaraputra-sketch/outer-so
 Uploaded artifacts: Debug APK [17738780808](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51511492074/artifacts/17738780808), unsigned Release APK [17738422457](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51511492074/artifacts/17738422457), test reports [17738268056](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51511492074/artifacts/17738268056), and Audio Engine benchmark APK [17737239817](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51511492074/artifacts/17737239817). Benchmark APK packaging is not benchmark execution. The hosted emulator used the software-emulation fallback because KVM was unavailable; its API 35 tests nevertheless completed successfully.
 
 This run validates JVM and API 35 emulator behavior only. It does not establish physical-device playback, acoustic response, CPU/allocation/latency performance, thermal stability, level-matched listening quality, or standardized true-peak compliance. Emulator smoke timing is not treated as comparative benchmark evidence. The experimental limiter remains disconnected from the Internal Player; no production DSP coefficients, detector defaults, guard factor, or playback wiring changed.
+
+
+## Matched-window high-resolution reference comparison — CI #490
+
+The JVM-only diagnostic in source commit `986f0382d6007f52670d357abaaa62a6e9320204` compares the 4x detector and 64x/96-tap, 128x/192-tap, and 256x/384-tap local references over identical selected detector intervals. It selects the eight largest 4x under-read windows for each of three deterministic synthetic inputs; the selected interval count differs when selected output windows overlap.
+
+| Synthetic input | Selected windows | Selected intervals | Maximum under-read vs 64x | vs 128x | vs 256x | Maximum absolute 128x-to-256x delta |
+|---|---:|---:|---:|---:|---:|---:|
+| Near-Nyquist seed 23 — General Stereo | 8 | 57 | **2.583880 dB** | **2.581982 dB** | **2.582603 dB** | **0.002023 dB** |
+| Near-Nyquist seed 31 — Stereo Speakers | 8 | 43 | **1.938732 dB** | **1.940523 dB** | **1.939140 dB** | **0.001635 dB** |
+| Programme transient seed 3 — burst 3 | 8 | 31 | **1.157152 dB** | **1.157152 dB** | **1.157152 dB** | **0.000506 dB** |
+
+Across the selected intervals, the 128x and 256x references are numerically close for these three cases (maximum reported absolute 128x-to-256x delta: **0.002023 dB**). The seed 23 4x detector under-read remains approximately **2.58 dB** against all three references; this indicates that the observed gap in this selected corpus is not explained solely by 64x reference under-resolution. Seed 31 and the selected transient window also show material under-read. These are selected synthetic windows, not a population estimate for arbitrary music.
+
+### CI #490 verification — 24 December 2026
+
+GitHub Actions [run #490](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51521771816) completed successfully on exact source head `986f0382d6007f52670d357abaaa62a6e9320204`; all 18 workflow steps succeeded. Its JUnit artifact was independently downloaded and parsed:
+- Audio Engine JVM: **165 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **327 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **32 methods passed**; the new matched-window high-resolution comparison passed.
+- Debug APK, unsigned Release APK, test-report archive, and Audio Engine benchmark APK were uploaded. Benchmark APK packaging is not physical benchmark execution.
+
+### Exact-head follow-up — CI #491
+
+The follow-up test-only commit `fca25152167d40c0e15e0e5e60bb0e1a8851f15f` corrects Kotlin string interpolation in the per-window diagnostic output (`underRead64Db` now prints the numeric property value). The calculation, assertions, fixtures, and production source are unchanged.
+
+GitHub Actions [run #491](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51523936507) completed successfully on that exact head; all 18 workflow steps succeeded. The downloaded JUnit report was independently parsed:
+- Audio Engine JVM: **165 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **327 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **32 methods passed** (suite **21.579 s**); the matched-window high-resolution comparison passed in **0.292 s**.
+- The per-window report now contains numeric `underRead64Db`, `underRead128Db`, and `underRead256Db` values, verifying the diagnostic logging correction.
+
+Artifacts from CI #491: Debug APK [17743700148](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51523936507/artifacts/17743700148), unsigned Release APK [17743246601](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51523936507/artifacts/17743246601), test reports [17743550827](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51523936507/artifacts/17743550827), and Audio Engine benchmark APK [17743450480](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51523936507/artifacts/17743450480). The benchmark APK was packaged, not executed as a physical benchmark.
+
+### Interpretation and limits
+
+These are deterministic synthetic 48 kHz PCM16 stereo, test-only, pre-limiter input-window measurements. The 64x/96-tap, 128x/192-tap, and 256x/384-tap windowed-sinc estimators are not standards-certified true-peak meters. Close numerical agreement among these local references on the selected windows is useful convergence evidence, not a conformance result or universal error bound. It does not qualify the production 4x detector, measure post-limiter output, establish the 0.8188 internal guard target, or justify detector compensation, guard-factor changes, or production integration. `TruePeakLimiterAudioProcessor` remains disconnected from the Internal Player. No production DSP coefficients, detector defaults, guard factor, or playback wiring changed.
+
+CI #490 and #491 include JVM and API 35 emulator validation only. The benchmark APK was packaged but not run on physical hardware. No physical-device acoustic, performance, thermal, end-to-end latency, or level-matched listening result is claimed.
