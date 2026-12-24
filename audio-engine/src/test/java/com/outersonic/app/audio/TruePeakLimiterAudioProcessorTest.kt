@@ -625,7 +625,7 @@ class TruePeakLimiterAudioProcessorTest {
             val underReadSixtyFourDb: Double
         )
 
-        val candidates = (firstOutputFrame until endOutputFrameExclusive).map { outputFrame ->
+        val allCandidates = (firstOutputFrame until endOutputFrameExclusive).map { outputFrame ->
             var localFourTimesPeak = 0f
             for (detectorFrame in outputFrame + 3..outputFrame + 10) {
                 localFourTimesPeak = maxOf(localFourTimesPeak, detectorPeakByFrame[detectorFrame])
@@ -651,12 +651,32 @@ class TruePeakLimiterAudioProcessorTest {
                     referenceSixtyFourTimesPeak.toDouble() / localFourTimesPeak.toDouble()
                 )
             )
-        }.sortedByDescending { it.underReadSixtyFourDb }.take(8)
+        }
 
-        assertEquals("$label must select eight windows", 8, candidates.size)
-        val selectedIntervals = candidates
-            .flatMap { (it.outputFrame - 3..it.outputFrame + 4).toList() }
-            .toSet()
+        val gapSelectedCandidates = allCandidates
+            .sortedByDescending { it.underReadSixtyFourDb }
+            .take(8)
+        assertEquals("$label gap selection must contain eight windows", 8, gapSelectedCandidates.size)
+
+        // Independent selection: choose the center frame of each of eight equal
+        // temporal strata. No signal peak, detector reading, or interpolation
+        // candidate value participates in this selection.
+        val stratifiedCandidates = (0 until 8).map { stratum ->
+            val candidateIndex = (
+                ((2L * stratum + 1L) * allCandidates.size) / 16L
+            ).toInt().coerceIn(allCandidates.indices)
+            allCandidates[candidateIndex]
+        }.distinctBy { it.outputFrame }
+        assertEquals("$label stratified selection must contain eight unique windows", 8, stratifiedCandidates.size)
+
+        val selectionSets = listOf(
+            "64x96-gap-selected" to gapSelectedCandidates,
+            "fixed-frame-stratified" to stratifiedCandidates
+        )
+        selectionSets.forEach { (selectionMode, candidates) ->
+            val selectedIntervals = candidates
+                .flatMap { (it.outputFrame - 3..it.outputFrame + 4).toList() }
+                .toSet()
         // The 8x, 16x, 32x, and 64x candidates below all use 32 taps, so
         // their pairwise deltas isolate phase-grid density at fixed filter length.
         // All candidates use these exact selected detector intervals.
@@ -834,7 +854,7 @@ class TruePeakLimiterAudioProcessorTest {
             )
             System.out.println(
                 "TRUE_PEAK_MATCHED_WINDOW_REFERENCE_CANDIDATE " +
-                    "case=$label outputFrame=${candidate.outputFrame} " +
+                    "case=$label selection=$selectionMode outputFrame=${candidate.outputFrame} " +
                     "underRead8Db=$underRead8Db underRead16Db=$underRead16Db " +
                     "underRead32Tap32Db=$underRead32Tap32Db underRead64Tap32Db=$underRead64Tap32Db " +
                     "underRead64Tap96Db=${candidate.underReadSixtyFourDb} " +
@@ -863,7 +883,7 @@ class TruePeakLimiterAudioProcessorTest {
         assertTrue(maximumAbsolute64To256DeltaDb.isFinite())
         System.out.println(
             "TRUE_PEAK_MATCHED_WINDOW_REFERENCE_SUMMARY " +
-                "case=$label selectedWindows=${candidates.size} " +
+                "case=$label selection=$selectionMode selectedWindows=${candidates.size} " +
                 "selectedIntervals=${selectedIntervals.size} " +
                 "maxUnderRead8Db=$maximumUnderRead8Db " +
                 "maxUnderRead16Db=$maximumUnderRead16Db " +
@@ -880,7 +900,8 @@ class TruePeakLimiterAudioProcessorTest {
                 "maxAbsDelta64To128Db=$maximumAbsolute64To128DeltaDb " +
                 "maxAbsDelta128To256Db=$maximumAbsolute128To256DeltaDb " +
                 "maxAbsDelta64To256Db=$maximumAbsolute64To256DeltaDb"
-        )
+            )
+        }
     }
 
     /**
