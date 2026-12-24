@@ -600,3 +600,55 @@ GitHub Actions [run #499](https://github.com/febriananggaraputra-sketch/outer-so
 - API 35 emulator tests completed successfully using the configured TCG software-emulation fallback because hosted KVM was unavailable.
 
 This run verifies automated JVM and emulator/build behavior only. The local windowed-sinc references remain test-only and are not standards-certified true-peak meters. No new physical-device, acoustic, sustained-performance, thermal, latency, or level-matched listening result is claimed. The experimental limiter remains disconnected from the Internal Player. No production DSP coefficients, detector defaults, limiter settings, guard factor, or playback wiring changed.
+
+## Exact-head CI #500 verification — 24 December 2026
+
+The follow-up documentation commit a55abd6bbf635bc953e48ccee33da515debc411b passed GitHub Actions [run #500](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51573699987); all **18 workflow steps** succeeded. The downloaded JUnit report was independently parsed:
+
+- Audio Engine JVM: **165 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **327 passed, 0 failed, 0 errors, 0 skipped**.
+
+The run verified the documentation-only follow-up and did not add any new DSP measurement. Debug APK, unsigned Release APK, test reports, and Audio Engine benchmark APK were uploaded. The benchmark APK was packaged, not executed on physical hardware.
+
+## Equal-tap matched-window phase-grid and filter-length comparison — CI #501
+
+The five-case matched-window diagnostic now evaluates **8x/32-tap, 16x/32-tap, 32x/32-tap, and 64x/32-tap** local windowed-sinc estimates on the exact same selected sample intervals. It also compares **64x/32-tap against 64x/96-tap** at a fixed phase-grid density, while retaining the existing 128x/192-tap and 256x/384-tap local high-resolution candidates.
+
+Eight output windows are still selected per fixture using the largest 4x-versus-64x/96-tap gap. Their interval union is **31–57 unique intervals per fixture** because adjacent windows overlap. All reported pairwise maxima are computed on those same per-window interval sets. The maxUnderReadNxDb values remain differences versus the aligned local 4x detector window, not error against a certified true-peak ground truth.
+
+### Per-fixture diagnostic maxima
+
+All values are dB. Pairwise columns are the maximum absolute estimate difference over the eight selected windows.
+
+| Synthetic case | Windows / intervals | max abs Δ 8x–16x / 32 taps | max abs Δ 16x–32x / 32 taps | max abs Δ 32x–64x / 32 taps | max abs Δ 64x/32–64x/96 | max 64x/96 vs local 4x | max 128x/192 vs local 4x | max 256x/384 vs local 4x | max abs Δ 64x/96–128x/192 | max abs Δ 128x/192–256x/384 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Near-Nyquist seed 23 — General Stereo | 8 / 57 | 0.097812 | 0.024406 | 0.005683 | 1.620252 | 2.583880 | 2.581982 | 2.582603 | 0.002803 | 0.002023 |
+| Near-Nyquist seed 31 — Stereo Speakers | 8 / 43 | 0.062487 | 0.022229 | 0.005777 | 0.493041 | 1.938732 | 1.940523 | 1.939140 | 0.001916 | 0.001635 |
+| Near-Nyquist seed 17 — Headphones TWS | 8 / 45 | 0.076887 | 0.018358 | 0.004265 | 0.433221 | 1.923402 | 1.923618 | 1.923653 | 0.001737 | 0.003079 |
+| Near-Nyquist seed 41 — Stereo Speakers | 8 / 36 | 0.089003 | 0.017696 | 0.005898 | 3.666866 | 5.066707 | 5.062292 | 5.062951 | 0.046074 | 0.006198 |
+| Programme transient seed 3 — burst 3 | 8 / 31 | 0.046286 | 0.011296 | 0.002694 | 0.297348 | 1.157152 | 1.157152 | 1.157152 | 0.003546 | 0.000506 |
+
+### Interpretation and limits
+
+- With the tap count held at 32, the largest observed phase-grid deltas decreased from **0.097812 dB (8x→16x)** to **0.024406 dB (16x→32x)** and **0.005898 dB (32x→64x)** on this selected corpus. This is evidence of close agreement among these same-length local candidates on the selected intervals, not proof of their absolute accuracy.
+- At the fixed 64x phase grid, changing from 32 taps to 96 taps produced a maximum absolute delta of **3.666866 dB**, on near-Nyquist seed 41 / Stereo Speakers. This shows that filter length/window response materially changes the estimate in at least one stress case; oversampling factor alone was not the cause of the earlier 16x-to-64x/96-tap discrepancy.
+- The 64x/96-tap and 128x/192-tap candidates differed by at most **0.046074 dB**, and 128x/192-tap versus 256x/384-tap by at most **0.006198 dB**, on these selected intervals. This is local numerical convergence evidence only. Neither candidate is a standards-certified true-peak meter or an independently certified ground truth.
+- The programme-transient fixture has selected windows in which the exact endpoint/sample peak dominates multiple estimates; equal estimates in those windows should not be misread as proof that interpolation candidates are universally equivalent.
+- In the seed 41 near-Nyquist case, the 64x/96-tap estimate was as much as **5.066707 dB above** the aligned local 4x detector window. This is a deliberately selected synthetic near-Nyquist stress condition, not a claim about ordinary music or typical listening.
+
+### CI #501 exact-head verification — 24 December 2026
+
+GitHub Actions [run #501](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51576974779) completed successfully on exact test commit 888bebadb5ed033f4e1fbb1f612335a6f8809031; all **18 workflow steps** succeeded. Its test-report ZIP was downloaded and its JUnit XML independently parsed:
+
+- Audio Engine JVM: **165 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **327 passed, 0 failed, 0 errors, 0 skipped**.
+- TruePeakLimiterAudioProcessorTest: **32 methods passed** (suite **26.033 s**); matchedWindowHighResolutionReferencesAreComparedOnIdenticalDetectorIntervals passed in **0.832 s**.
+- Its HTML test detail retained all **40 per-window diagnostic lines** and the five summary lines recorded above.
+- Artifacts: Debug APK [17764419761](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51576974779/artifacts/17764419761), unsigned Release APK [17763834048](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51576974779/artifacts/17763834048), test reports [17765252145](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51576974779/artifacts/17765252145), and Audio Engine benchmark APK [17764143222](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51576974779/artifacts/17764143222). Benchmark APK packaging is not benchmark execution.
+- The hosted API 35 emulator used TCG software emulation because KVM was unavailable.
+
+The new estimates remain test-only synthetic 48 kHz stereo PCM16 measurements over selected windows. They do not certify arbitrary programme audio, DAC reconstruction, acoustic response, or the production 4x detector. The experimental limiter remains disconnected from the Internal Player. No production DSP coefficients, detector defaults, limiter settings, guard factor, or playback wiring changed. Physical CPU/allocation/latency, thermal behavior, transient integrity, audible pumping, route-specific playback, and level-matched listening remain outstanding.
