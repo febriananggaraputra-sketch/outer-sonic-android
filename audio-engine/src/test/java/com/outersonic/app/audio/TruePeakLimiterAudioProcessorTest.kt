@@ -540,6 +540,21 @@ class TruePeakLimiterAudioProcessorTest {
             frameCount = 2_048
         )
 
+        cases += "near-Nyquist seed 17 / Headphones TWS" to renderEqualizerAndOsUltra(
+            fixture = nearNyquistFullChainFixture(seed = 17),
+            scene = scene,
+            outputProfile = OsUltraOutputProfile.HEADPHONES_TWS,
+            chunkPattern = sourceChunkPattern,
+            frameCount = 2_048
+        )
+        cases += "near-Nyquist seed 41 / Stereo Speakers" to renderEqualizerAndOsUltra(
+            fixture = nearNyquistFullChainFixture(seed = 41),
+            scene = scene,
+            outputProfile = OsUltraOutputProfile.STEREO_SPEAKERS,
+            chunkPattern = sourceChunkPattern,
+            frameCount = 2_048
+        )
+
         // Render the full programme first so the EQ and spatial filters retain
         // their history, then inspect the complete local context of burst 3.
         val programme = programmeLikeStressFixture(frameCount = 16_384, seed = 3)
@@ -556,7 +571,7 @@ class TruePeakLimiterAudioProcessorTest {
             (burstCenter + contextFrames) * 2
         )
 
-        assertEquals(3, cases.size)
+        assertEquals(5, cases.size)
         cases.forEach { (label, samples) ->
             measureMatchedWindowReferenceConvergence(label, samples)
         }
