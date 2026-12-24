@@ -798,3 +798,32 @@ GitHub Actions [run #508](https://github.com/febriananggaraputra-sketch/outer-so
 - Artifacts: test reports [17780741907](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51615904680/artifacts/17780741907), Debug APK [17780832665](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51615904680/artifacts/17780832665), unsigned Release APK [17780532481](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51615904680/artifacts/17780532481), and Audio Engine benchmark APK [17781325425](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51615904680/artifacts/17781325425). The test-report ZIP SHA-256 is `392fc6723c300a6c08e5a3bc36e3c8a66c69460cc083c585333d3a7f6c71dc91`. Benchmark APK packaging is not benchmark execution.
 
 This CI result validates code/build checks and automated emulator tests only. No physical-device benchmark, acoustic measurement, route-specific listening, thermal or latency qualification was performed. No production DSP coefficients, detector defaults, limiter settings, guard factor, or Internal Player playback wiring changed. `TruePeakLimiterAudioProcessor` remains experimental and disconnected from the Internal Player.
+
+
+## ITU-R BS.1770-6 provenance refresh — current true-peak meter
+
+The official ITU-R Recommendation index now lists **BS.1770-6 (12/2026)** as approved on **15 December 2026** and In force (Main); BS.1770-5 (11/2023) is listed as superseded. The BS.1770-6 English PDF was posted by ITU on 24 December 2026. Sources: [official BS.1770 index](https://www.itu.int/rec/R-REC-BS.1770) and [BS.1770-6 recommendation PDF](https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.1770-6-202612-I%21%21PDF-E.pdf).
+
+Annex 2 in BS.1770-6 continues to:
+- Define true-peak as the maximum positive or negative value of the continuous-time waveform, which can exceed the largest time-sampled value.
+- Describe 48 kHz input with 4× oversampling to 192 kHz, low-pass interpolation, absolute-value peak detection and dBTP conversion.
+- Publish an order-48, four-phase FIR interpolation table (12 taps per phase).
+- State that the initial 12.04 dB attenuation is unnecessary when calculations are performed in floating point.
+
+The four 12-coefficient phase arrays in `OversampledTruePeakMeter.kt` match the 48 coefficient values in the BS.1770-6 Annex 2 table. The source update associated with this section changes only the two provenance comments from BS.1770-5 to BS.1770-6; **no coefficient, data path, arithmetic, supported sample rate, delay, or runtime behavior changed**. The implementation uses Float processing, so it does not need the integer-headroom attenuation stage.
+
+This refresh establishes current document provenance and a coefficient-table cross-check. It does **not** establish that the production meter is standards-certified or independently compliant across all required programme material. ITU-R BS.1770-6 recommends an Annex 2-based method or one with similar or superior results; qualification of the complete implementation still requires a suitable independent test corpus, additional estimator analysis, and documented accuracy limits.
+
+### CI #509 — documentation-head verification
+
+GitHub Actions [run #509](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51655230451) succeeded on exact documentation head `a1ab6211228eaf997efa77f8387f0935e7b6b9c1`; all workflow steps passed. The downloaded JUnit XML was independently parsed:
+
+- Audio Engine JVM: **166 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **328 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **33 methods passed**; `OversampledTruePeakMeterTest`: **18 methods passed**.
+- JUnit report ZIP SHA-256: `e31b0976c2b4c575c9059cb3d2c0420dee95cc2bd0170cead8a3895cc771c4bb`.
+- The hosted emulator used TCG software emulation because KVM was unavailable. Debug and unsigned Release APKs, test reports, and the Audio Engine benchmark APK were uploaded. Benchmark APK packaging is not physical benchmark execution.
+
+This is exact-head verification of the preceding documentation update. It adds no new DSP measurement and does not change the status of physical benchmark, acoustic, latency, thermal, or route-specific listening validation.
