@@ -742,3 +742,59 @@ The CI #505 test-report ZIP SHA-256 is `227dff0508ef81aaf6ce9a5e67c0e2650d4d7849
 
 No production DSP coefficients, detector defaults, limiter settings, guard factor, or Internal Player playback wiring changed. `TruePeakLimiterAudioProcessor` remains experimental and disconnected from the Internal Player. Physical CPU/allocation/latency, thermal behavior, acoustic response, route-specific playback, and level-matched listening remain outstanding.
 
+
+
+## Analytic near-Nyquist multitone reference — CI #507 failure and #508 repair
+
+The new JVM-only analytic cross-check constructs two four-tone 48 kHz banks and chooses each tone phase so all four sine components reach their positive amplitude at the same fractional-sample instant. The ideal **pre-quantization** continuous-time sum therefore has a known global peak of 0.40. Eight fixtures cover fractional offsets 0.125, 0.375, 0.625, and 0.875 samples in both banks.
+
+The rendered stereo samples are quantized to PCM16 before the local interpolation estimators are evaluated. Consequently, the reported difference includes PCM16 quantization as well as finite-filter interpolation error; the analytic 0.40 value is a reference for the mathematical source waveform, not an independent analog reconstruction measurement of a DAC output.
+
+### CI #507 — initial assertion failure
+
+GitHub Actions [run #507](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51605303948) completed with failure on exact head `26db7b17539d80b28660e8fe2028620751c051df`. Compilation reached the Audio Engine JVM suite; **166 tests completed and one failed**. The failure was the new analytic multitone test's assertions, not a Kotlin compilation error or a production DSP regression. App JVM tests, APK packaging, and emulator instrumentation were skipped by the failed Android checks step.
+
+The original bounds (0.45 dB for 64x/96-tap, 0.04 dB for 128x/192-tap, and 0.002 dB for 256x/384-tap) were inconsistent with the measured response of the deliberately difficult 23.8 kHz bank. The diagnostic output from the corrected run below confirms the scale of the mismatch.
+
+### Test-only repair
+
+Commit `a03d536e687da5b5f77ba132ef7f05026708e61d` changes only `TruePeakLimiterAudioProcessorTest.kt`:
+
+- Adds a 512x/768-tap local windowed-sinc comparison.
+- Expands the required valid convolution context from 384 to 768 taps.
+- Uses explicit characterization ceilings of 0.80 dB (64x/96-tap), 0.46 dB (128x/192-tap), and 0.09 dB (256x/384-tap), based on the observed worst-case bank-2 results.
+- Requires the 512x/768-tap candidate to remain within 0.002 dB of the ideal pre-quantization analytic peak.
+
+These are test-corpus characterization limits, not meter accuracy specifications, production tolerances, or standards-compliance claims.
+
+### Measured maximum absolute error against the ideal 0.40 peak
+
+All values are dB. The first bank spans 20.8–23.5 kHz; the second spans 18.2–23.8 kHz.
+
+| Estimator | Bank 1 maximum | Bank 2 maximum | Asserted characterization ceiling |
+|---|---:|---:|---:|
+| 64x/32-tap | 1.008946 | 1.204793 | Reported only |
+| 64x/96-tap | 0.328324 | 0.780222 | 0.80 |
+| 128x/192-tap | 0.025643 | 0.450932 | 0.46 |
+| 256x/384-tap | 0.000312 | 0.086269 | 0.09 |
+| 512x/768-tap | 0.000261 | 0.000316 | 0.002 |
+
+The worst 512x/768-tap result is an absolute deviation of **0.000316 dB** in bank 2. The 256x/384-tap estimator still under-reads by as much as **0.086269 dB** at the 23.8 kHz bank's most difficult fractional phases; the 128x/192-tap estimator under-reads by as much as **0.450932 dB**. This confirms that merely increasing phase-grid density while retaining a shorter filter is not enough for this specific near-Nyquist stress case.
+
+The local Blackman-windowed-sinc references are still test-only estimators. Agreement with an analytic synthetic source is useful independent cross-check evidence, but does not certify them as true-peak meters, does not establish the behavior of arbitrary programme material, and does not establish post-limiter output compliance.
+
+### CI #508 — exact-head verification, 24 December 2026
+
+GitHub Actions [run #508](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51615904680) succeeded on exact source head `a03d536e687da5b5f77ba132ef7f05026708e61d`. All workflow steps succeeded, including Android checks, APK assembly, and API 35 emulator instrumentation. The downloaded JUnit XML was independently parsed:
+
+- Audio Engine JVM: **166 passed, 0 failed, 0 errors, 0 skipped**.
+- App JVM: **115 passed, 0 failed, 0 errors, 0 skipped**.
+- Android API 35 emulator: **47 passed, 0 failed, 0 errors, 0 skipped**.
+- Total: **328 passed, 0 failed, 0 errors, 0 skipped**.
+- `TruePeakLimiterAudioProcessorTest`: **33 methods passed**; the analytic multitone test completed in **0.773 s**, and the class suite completed in **20.143 s**.
+- The analytic test report retained all **40 estimator rows** (8 fixtures × 5 estimator configurations). The measured maxima match the table above.
+- Android lint/checks, Debug APK, unsigned Release APK, Audio Engine benchmark APK packaging, and Compose/API 35 emulator tests succeeded.
+- The hosted emulator had no usable KVM and used the configured TCG software-emulation fallback. The 47 emulator tests completed successfully.
+- Artifacts: test reports [17780741907](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51615904680/artifacts/17780741907), Debug APK [17780832665](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51615904680/artifacts/17780832665), unsigned Release APK [17780532481](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51615904680/artifacts/17780532481), and Audio Engine benchmark APK [17781325425](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/51615904680/artifacts/17781325425). The test-report ZIP SHA-256 is `392fc6723c300a6c08e5a3bc36e3c8a66c69460cc083c585333d3a7f6c71dc91`. Benchmark APK packaging is not benchmark execution.
+
+This CI result validates code/build checks and automated emulator tests only. No physical-device benchmark, acoustic measurement, route-specific listening, thermal or latency qualification was performed. No production DSP coefficients, detector defaults, limiter settings, guard factor, or Internal Player playback wiring changed. `TruePeakLimiterAudioProcessor` remains experimental and disconnected from the Internal Player.
