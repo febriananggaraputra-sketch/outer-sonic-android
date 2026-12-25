@@ -156,14 +156,21 @@ class InternalPlayerDspPlaybackInstrumentedTest {
             )
             controller = reconnectedController
 
+            var reconnectedPlayWhenReady = false
+            var reconnectedPlaybackState = Player.STATE_IDLE
+            instrumentation.runOnMainSync {
+                reconnectedPlayWhenReady = reconnectedController.playWhenReady
+                reconnectedPlaybackState = reconnectedController.playbackState
+            }
             assertTrue(
                 "Playback should remain requested after the UI controller disconnects.",
-                reconnectedController.playWhenReady
+                reconnectedPlayWhenReady
             )
             assertTrue(
-                "The media session should remain prepared or buffering after reconnect.",
-                reconnectedController.playbackState == Player.STATE_READY ||
-                    reconnectedController.playbackState == Player.STATE_BUFFERING
+                "The media session should remain prepared or buffering after reconnect; " +
+                    "state=$reconnectedPlaybackState.",
+                reconnectedPlaybackState == Player.STATE_READY ||
+                    reconnectedPlaybackState == Player.STATE_BUFFERING
             )
             assertSame(
                 "Reconnecting the UI must attach to the existing playback service processor.",
