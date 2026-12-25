@@ -3,12 +3,15 @@ package com.outersonic.app.player
 import android.net.Uri
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.outersonic.app.audio.OuterSonicAudioEngine
+import com.outersonic.app.audio.OsVirtualSurroundProcessor
+import com.outersonic.app.audio.TenBandEqualizerProcessor
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -46,20 +49,31 @@ class InternalPlayerDspPlaybackInstrumentedTest {
         )
         val controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
         var controller: MediaController? = null
+        var equalizer: TenBandEqualizerProcessor? = null
+        var osUltra: OsVirtualSurroundProcessor? = null
+        var originalEqualizerSettings: TenBandEqualizerProcessor.Settings? = null
+        var originalOsUltraSettings: OsVirtualSurroundProcessor.Settings? = null
 
         try {
             controller = controllerFuture.get(CONTROLLER_TIMEOUT_SECONDS, TimeUnit.SECONDS)
 
             // The MediaSession is published only after the playback service has
             // created and attached both processors.
-            val equalizer = requireNotNull(OuterSonicAudioEngine.processor) {
+            equalizer = requireNotNull(OuterSonicAudioEngine.processor) {
                 "Playback service did not attach the TenBandEqualizerProcessor."
             }
-            val osUltra = requireNotNull(OuterSonicAudioEngine.virtualSurroundProcessor) {
+            osUltra = requireNotNull(OuterSonicAudioEngine.virtualSurroundProcessor) {
                 "Playback service did not attach the OS ULTRA processor."
             }
-            val equalizerFramesBefore = equalizer.processedFrameCount
-            val osUltraFramesBefore = osUltra.processedFrameCount
+            originalEqualizerSettings = equalizer.snapshot()
+            originalOsUltraSettings = osUltra.snapshot()
+
+            // Exercise an enabled EQ curve and the active OS ULTRA branch rather
+            // than only proving that both processors received bypassed PCM.
+            equalizer.setEnabled(true)
+            equalizer.setBandGainDb(TEST_EQ_BAND_INDEX, TEST_EQ_GAIN_DB)
+            osUltra.setIntensityPercent(TEST_OS_ULTRA_INTENSITY_PERCENT)
+            osUltra.setEnabled(true)
 
             instrumentation.runOnMainSync {
                 controller!!.setMediaItem(MediaItem.fromUri(Uri.fromFile(wavFile)))
@@ -70,27 +84,47 @@ class InternalPlayerDspPlaybackInstrumentedTest {
             val deadline = SystemClock.elapsedRealtime() + PLAYBACK_TIMEOUT_MS
             while (
                 SystemClock.elapsedRealtime() < deadline &&
-                (
-                    equalizer.processedFrameCount <= equalizerFramesBefore ||
-                        osUltra.processedFrameCount <= osUltraFramesBefore
-                    )
+                controller.playbackState != Player.STATE_ENDED
             ) {
                 SystemClock.sleep(POLL_INTERVAL_MS)
             }
 
             assertTrue(
-                "Media3 did not deliver PCM frames to the Internal Player equalizer.",
+                "Media3 did not finish the generated PCM16 WAV before the timeout.",
+                controller.playbackState == Player.STATE_ENDED
+            )
+
+            // A complete six-second stereo file should yield at least 90% of
+            // its frames at the lowest expected supported output rate (44.1 kHz).
+            val minimumExpectedFrames = (
+                MIN_EXPECTED_SAMPLE_RATE_HZ.toLong() *
+                    WAV_DURATION_SECONDS *
+                    MIN_EXPECTED_FRAME_FRACTION
+                ).toLong()
+
+            assertTrue(
+                "EQ processed only ${equalizer.processedFrameCount} frames; expected at least $minimumExpectedFrames.",
                 equalizer.hasProcessedAudio &&
-                    equalizer.processedFrameCount > equalizerFramesBefore
+                    equalizer.processedFrameCount >= minimumExpectedFrames
             )
             assertTrue(
-                "Media3 did not deliver stereo PCM frames to OS ULTRA.",
+                "OS ULTRA processed only ${osUltra.processedFrameCount} frames; expected at least $minimumExpectedFrames.",
                 osUltra.hasReceivedPcmAudio &&
-                    osUltra.processedFrameCount > osUltraFramesBefore
+                    osUltra.processedFrameCount >= minimumExpectedFrames
+            )
+            assertTrue(
+                "OS ULTRA received PCM but did not apply its enabled stereo effect.",
+                osUltra.hasAppliedEffect
             )
         } finally {
             instrumentation.runOnMainSync {
                 controller?.stop()
+                if (equalizer != null && originalEqualizerSettings != null) {
+                    equalizer.applySettingsSnapshot(originalEqualizerSettings)
+                }
+                if (osUltra != null && originalOsUltraSettings != null) {
+                    osUltra.applySettingsSnapshot(originalOsUltraSettings)
+                }
                 MediaController.releaseFuture(controllerFuture)
             }
             wavFile.delete()
@@ -151,6 +185,11 @@ class InternalPlayerDspPlaybackInstrumentedTest {
         const val PCM_AMPLITUDE = 6_000
         const val LEFT_FREQUENCY_HZ = 440.0
         const val RIGHT_FREQUENCY_HZ = 660.0
+        const val TEST_EQ_BAND_INDEX = 4
+        const val TEST_EQ_GAIN_DB = 4f
+        const val TEST_OS_ULTRA_INTENSITY_PERCENT = 100f
+        const val MIN_EXPECTED_SAMPLE_RATE_HZ = 44_100
+        const val MIN_EXPECTED_FRAME_FRACTION = 0.9
         const val FILE_PREFIX = "outer-sonic-dsp-smoke-"
         const val CONTROLLER_TIMEOUT_SECONDS = 20L
         const val PLAYBACK_TIMEOUT_MS = 12_000L
