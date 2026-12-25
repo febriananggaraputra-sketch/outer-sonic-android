@@ -1069,12 +1069,23 @@ private fun DeviceCenterScreen(
         BrandHeader()
         SonicGlassPanel {
             SectionHeading("DEVICE CENTER")
-            Text(
-                text = "Audio outputs",
-                color = SonicColors.textPrimary,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Audio outputs",
+                    color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                ContextualHelpButton(
+                    title = "Audio outputs",
+                    message = "This is Android's inventory of available output endpoints. A listed speaker, Bluetooth device or USB DAC does not prove that media is using it. The active Internal Player route is read separately from the AudioTrack during playback. Device inventory and route detection do not prove that an external app is being processed or provide acoustic calibration.",
+                    testTag = "contextual_help_device_outputs"
+                )
+            }
             Text(
                 text = "This list updates automatically when Android reports an output device connected or disconnected. These endpoints do not confirm the active media route or Outer Sonic processing.",
                 color = SonicColors.textSecondary,
