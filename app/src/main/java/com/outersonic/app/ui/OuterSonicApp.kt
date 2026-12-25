@@ -36,6 +36,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -105,11 +106,14 @@ private enum class MorePage {
 @Composable
 fun OuterSonicApp() {
     val context = LocalContext.current
-    val firstRunGuidePreferences = remember(context) { FirstRunGuidePreferences(context) }
-    var showFirstRunGuide by remember(firstRunGuidePreferences) {
+    val appContext = context.applicationContext
+    val firstRunGuidePreferences = remember(appContext) {
+        FirstRunGuidePreferences(appContext)
+    }
+    var showFirstRunGuide by rememberSaveable {
         mutableStateOf(!firstRunGuidePreferences.isComplete())
     }
-    var firstRunGuideStep by remember { mutableStateOf(0) }
+    var firstRunGuideStep by rememberSaveable { mutableStateOf(0) }
     fun completeFirstRunGuide() {
         firstRunGuidePreferences.setCompleted(true)
         showFirstRunGuide = false
