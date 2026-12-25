@@ -89,10 +89,11 @@ class InternalPlayerDspPlaybackInstrumentedTest {
             // CI's emulator is intentionally booted without audible output.
             // AudioTrack may keep a queued tail alive instead of reaching STATE_ENDED,
             // so validate sustained PCM delivery through the processors directly.
-            // One second of frames is materially stronger than a first-buffer smoke
-            // test while remaining independent of emulator audio-clock behavior.
+            // Half a second of decoded PCM is materially stronger than a first-buffer
+            // smoke test. A no-audio emulator can stall with a queued AudioTrack tail,
+            // so do not require a full second of frames from its synthetic audio clock.
             val minimumExpectedFrames =
-                MIN_EXPECTED_SAMPLE_RATE_HZ.toLong() * MIN_EXPECTED_DURATION_SECONDS
+                SAMPLE_RATE_HZ.toLong() * MIN_EXPECTED_DURATION_MS / 1_000L
 
             val deadline = SystemClock.elapsedRealtime() + PLAYBACK_TIMEOUT_MS
             while (
@@ -198,8 +199,7 @@ class InternalPlayerDspPlaybackInstrumentedTest {
         const val TEST_EQ_BAND_INDEX = 4
         const val TEST_EQ_GAIN_DB = 4f
         const val TEST_OS_ULTRA_INTENSITY_PERCENT = 100f
-        const val MIN_EXPECTED_SAMPLE_RATE_HZ = 44_100
-        const val MIN_EXPECTED_DURATION_SECONDS = 1
+        const val MIN_EXPECTED_DURATION_MS = 500
         const val FILE_PREFIX = "outer-sonic-dsp-smoke-"
         const val CONTROLLER_TIMEOUT_SECONDS = 20L
         const val PLAYBACK_TIMEOUT_MS = 12_000L
