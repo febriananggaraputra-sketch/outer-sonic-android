@@ -576,6 +576,12 @@ fun InternalPlayerScreen(
                 }
             }
 
+            Text(
+                text = "Offline: choose files saved on this device. Online: direct HTTPS streams require internet; cloud-backed files may also need a connection.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+
             OutlinedButton(
                 onClick = {
                     streamValidationError = null
@@ -1158,7 +1164,7 @@ fun InternalPlayerScreen(
                         Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                     Text(
-                        "Use a direct media URL, not a webpage link.",
+                        "Online only: enter a direct HTTPS media URL, not a webpage. The stream needs internet and is not downloaded or cached. For offline playback, use Open audio/video and select media stored on this device.",
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )

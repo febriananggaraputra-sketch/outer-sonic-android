@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,8 +28,9 @@ import org.junit.runner.RunWith
  * Verifies the real Media3 playback path feeds supported PCM16 stereo frames
  * through both processors installed in OuterSonicPlaybackService.
  *
- * This is a digital pipeline integration test. The emulator is configured
- * without audible output, so this test makes no acoustic or device-quality claim.
+ * The fixture is a generated local file-URI WAV, so this exercises the local-media
+ * input path used for offline playback. It does not disable emulator networking,
+ * validate cloud-provider URIs, or make an acoustic/device-quality claim.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -82,8 +84,12 @@ class InternalPlayerDspPlaybackInstrumentedTest {
             activeOsUltra.setIntensityPercent(TEST_OS_ULTRA_INTENSITY_PERCENT)
             activeOsUltra.setEnabled(true)
 
+            val localMediaUri = Uri.fromFile(wavFile)
+            assertTrue("The generated offline fixture must exist", wavFile.isFile)
+            assertEquals("The integration fixture must use a local file URI", "file", localMediaUri.scheme)
+
             instrumentation.runOnMainSync {
-                connectedController.setMediaItem(MediaItem.fromUri(Uri.fromFile(wavFile)))
+                connectedController.setMediaItem(MediaItem.fromUri(localMediaUri))
                 connectedController.prepare()
                 connectedController.play()
             }
