@@ -3,6 +3,7 @@ package com.outersonic.app.player
 import android.net.Uri
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,8 +48,9 @@ class InternalPlayerDspPlaybackInstrumentedTest {
             context,
             android.content.ComponentName(context, OuterSonicPlaybackService::class.java)
         )
-        val controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
+        var controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
         var controller: MediaController? = null
+        var controllerFutureReleased = false
         var equalizer: TenBandEqualizerProcessor? = null
         var osUltra: OsVirtualSurroundProcessor? = null
         var originalEqualizerSettings: TenBandEqualizerProcessor.Settings? = null
@@ -123,6 +126,55 @@ class InternalPlayerDspPlaybackInstrumentedTest {
                 "OS ULTRA received PCM but did not apply its enabled stereo effect.",
                 activeOsUltra.hasAppliedEffect
             )
+
+            // The UI owns the MediaController, not the playback engine. Releasing
+            // that controller simulates leaving the player screen or destroying
+            // the Activity while audio is still active. The service must retain
+            // the same processors and MediaSession so playback can be reattached.
+            instrumentation.runOnMainSync {
+                MediaController.releaseFuture(controllerFuture)
+            }
+            controller = null
+            controllerFutureReleased = true
+
+            assertSame(
+                "The playback service must retain the EQ processor after the UI controller disconnects.",
+                activeEqualizer,
+                OuterSonicAudioEngine.processor
+            )
+            assertSame(
+                "The playback service must retain the OS ULTRA processor after the UI controller disconnects.",
+                activeOsUltra,
+                OuterSonicAudioEngine.virtualSurroundProcessor
+            )
+
+            controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
+            controllerFutureReleased = false
+            val reconnectedController = controllerFuture.get(
+                CONTROLLER_TIMEOUT_SECONDS,
+                TimeUnit.SECONDS
+            )
+            controller = reconnectedController
+
+            assertTrue(
+                "Playback should remain requested after the UI controller disconnects.",
+                reconnectedController.playWhenReady
+            )
+            assertTrue(
+                "The media session should remain prepared or buffering after reconnect.",
+                reconnectedController.playbackState == Player.STATE_READY ||
+                    reconnectedController.playbackState == Player.STATE_BUFFERING
+            )
+            assertSame(
+                "Reconnecting the UI must attach to the existing playback service processor.",
+                activeEqualizer,
+                OuterSonicAudioEngine.processor
+            )
+            assertSame(
+                "Reconnecting the UI must attach to the existing OS ULTRA processor.",
+                activeOsUltra,
+                OuterSonicAudioEngine.virtualSurroundProcessor
+            )
         } finally {
             instrumentation.runOnMainSync {
                 controller?.stop()
@@ -136,7 +188,9 @@ class InternalPlayerDspPlaybackInstrumentedTest {
                 if (osUltraToRestore != null && osUltraSettingsToRestore != null) {
                     osUltraToRestore.applySettingsSnapshot(osUltraSettingsToRestore)
                 }
-                MediaController.releaseFuture(controllerFuture)
+                if (!controllerFutureReleased) {
+                    MediaController.releaseFuture(controllerFuture)
+                }
             }
             wavFile.delete()
         }
