@@ -168,7 +168,7 @@ fun ExternalAudioControlCard(
             )
         }
 
-        if (selectedPreset.tier == PresetTier.PREMIUM && (!compact || detailsExpanded)) {
+        if (selectedPreset.tier == PresetTier.PREMIUM) {
             Text(
                 text = "OS ULTRA's combined tonal response is mapped to the device's native EQ bands for external apps. Spatial widening/reflection remains exclusive to Internal Player.",
                 color = SonicColors.textSecondary,

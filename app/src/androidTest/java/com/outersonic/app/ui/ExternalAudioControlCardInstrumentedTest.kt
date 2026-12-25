@@ -85,6 +85,22 @@ class ExternalAudioControlCardInstrumentedTest {
         assertTrue(
             composeRule.onAllNodesWithText("OS ULTRA · Cinema Spatial").fetchSemanticsNodes().isEmpty()
         )
+
+        composeRule.onNodeWithText("OS ULTRA · Hip Hop Studio Pro")
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithText(
+            "OS ULTRA's combined tonal response is mapped to the device's native EQ bands for external apps. Spatial widening/reflection remains exclusive to Internal Player."
+        ).performScrollTo().assertIsDisplayed()
+
+        // Restore the default external preset so this test does not leak state
+        // into other Home tests.
+        composeRule.onNodeWithText("OS ULTRA · Hip Hop Studio Pro")
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithText("Balanced Daily")
+            .performScrollTo()
+            .performClick()
     }
 
     @Test
