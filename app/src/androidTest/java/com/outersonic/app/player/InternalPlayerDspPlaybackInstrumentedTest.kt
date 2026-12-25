@@ -87,17 +87,27 @@ class InternalPlayerDspPlaybackInstrumentedTest {
                 connectedController.play()
             }
 
+            // MediaController is bound to the main application looper.
+            // Read its state on that looper instead of from the instrumentation thread.
+            fun readPlaybackStateOnMainThread(): Int {
+                var playbackState = Player.STATE_IDLE
+                instrumentation.runOnMainSync {
+                    playbackState = connectedController.playbackState
+                }
+                return playbackState
+            }
+
             val deadline = SystemClock.elapsedRealtime() + PLAYBACK_TIMEOUT_MS
             while (
                 SystemClock.elapsedRealtime() < deadline &&
-                connectedController.playbackState != Player.STATE_ENDED
+                readPlaybackStateOnMainThread() != Player.STATE_ENDED
             ) {
                 SystemClock.sleep(POLL_INTERVAL_MS)
             }
 
             assertTrue(
                 "Media3 did not finish the generated PCM16 WAV before the timeout.",
-                connectedController.playbackState == Player.STATE_ENDED
+                readPlaybackStateOnMainThread() == Player.STATE_ENDED
             )
 
             // A complete six-second stereo file should yield at least 90% of
