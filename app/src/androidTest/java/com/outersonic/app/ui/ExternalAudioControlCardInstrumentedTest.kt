@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -124,7 +125,8 @@ class ExternalAudioControlCardInstrumentedTest {
             assertTrue(
                 composeRule.onAllNodesWithText(diagnostic).fetchSemanticsNodes().isEmpty()
             )
-            composeRule.onNodeWithText("More details").performScrollTo().performClick()
+            composeRule.onNodeWithTag("outer_sonic_external_audio_details_toggle")
+                .performScrollTo().performClick()
             composeRule.onNodeWithText(diagnostic).performScrollTo().assertIsDisplayed()
         } finally {
             composeRule.runOnIdle {
@@ -175,7 +177,7 @@ class ExternalAudioControlCardInstrumentedTest {
                 .performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText(sessionDiagnostic)
                 .performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("More details")
+            composeRule.onNodeWithTag("outer_sonic_external_audio_details_toggle")
                 .performScrollTo().assertIsDisplayed()
         } finally {
             composeRule.runOnIdle {

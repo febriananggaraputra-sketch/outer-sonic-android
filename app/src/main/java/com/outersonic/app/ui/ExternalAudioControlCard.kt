@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -342,7 +343,7 @@ fun ExternalAudioControlCard(
         if (compact) {
             OutlinedButton(
                 onClick = { detailsExpanded = !detailsExpanded },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag("outer_sonic_external_audio_details_toggle")
             ) {
                 Text(if (detailsExpanded) "Less details" else "More details")
             }
