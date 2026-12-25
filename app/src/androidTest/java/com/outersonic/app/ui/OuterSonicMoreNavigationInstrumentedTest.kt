@@ -8,7 +8,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import com.outersonic.app.onboarding.FirstRunGuidePreferences
@@ -76,7 +77,10 @@ class OuterSonicMoreNavigationInstrumentedTest {
 
         composeRule.onNodeWithContentDescription("PRESETS").assertIsSelected()
         composeRule.onNodeWithText("FREE SOUND COLLECTION").assertExists()
-        composeRule.onNodeWithContentDescription("PLAYER").assertDoesNotExist()
+        assertTrue(
+            "The preset destination should not expose the Player-only tab",
+            composeRule.onAllNodesWithContentDescription("PLAYER").fetchSemanticsNodes().isEmpty()
+        )
 
         composeRule.onNodeWithContentDescription("STUDIO").performClick()
         composeRule.onNodeWithContentDescription("PLAYER").assertIsSelected()
@@ -97,7 +101,10 @@ class OuterSonicMoreNavigationInstrumentedTest {
         composeRule.onNodeWithText("Notification Access is optional")
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Graphic EQ and Parametric EQ").assertDoesNotExist()
+        assertTrue(
+            "Search should hide unrelated Help Center articles",
+            composeRule.onAllNodesWithText("Graphic EQ and Parametric EQ").fetchSemanticsNodes().isEmpty()
+        )
 
         composeRule.onNodeWithText("Replay guided setup")
             .performScrollTo()
