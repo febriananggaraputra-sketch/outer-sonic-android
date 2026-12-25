@@ -15,6 +15,9 @@ import com.outersonic.app.audio.external.ExternalAudioStatusHub
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerSnapshot
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerState
 import org.junit.Assert.assertTrue
+import androidx.test.platform.app.InstrumentationRegistry
+import com.outersonic.app.onboarding.FirstRunGuidePreferences
+import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +27,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 class ExternalAudioControlCardInstrumentedTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun completeFirstRunGuideBeforeLaunchingMainActivity() {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            FirstRunGuidePreferences(context).setCompleted(true)
+        }
+    }
 
     @Test
     fun runningStatusOnlyServiceOffersRetryAndDisplaysNativeFailureDetails() {

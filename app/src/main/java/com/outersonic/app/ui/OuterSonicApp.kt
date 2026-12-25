@@ -77,6 +77,10 @@ import com.outersonic.app.ui.theme.SonicAnimatedSpectrum
 import com.outersonic.app.ui.theme.SonicFuturisticBackdrop
 import com.outersonic.app.ui.theme.SonicGlassPanel
 import com.outersonic.app.ui.theme.SonicSectionCaption
+import com.outersonic.app.onboarding.FIRST_RUN_GUIDE_STEP_COUNT
+import com.outersonic.app.onboarding.FirstRunGuideDialog
+import com.outersonic.app.onboarding.FirstRunGuidePreferences
+import com.outersonic.app.onboarding.HelpCenterScreen
 
 private enum class AppTab {
     HOME,
@@ -101,6 +105,16 @@ private enum class MorePage {
 @Composable
 fun OuterSonicApp() {
     val context = LocalContext.current
+    val firstRunGuidePreferences = remember(context) { FirstRunGuidePreferences(context) }
+    var showFirstRunGuide by remember(firstRunGuidePreferences) {
+        mutableStateOf(!firstRunGuidePreferences.isComplete())
+    }
+    var firstRunGuideStep by remember { mutableStateOf(0) }
+    fun completeFirstRunGuide() {
+        firstRunGuidePreferences.setCompleted(true)
+        showFirstRunGuide = false
+        firstRunGuideStep = 0
+    }
     val deviceReader = remember(context) { AndroidOutputDeviceReader(context) }
     val systemEffectInventoryReader = remember(context) {
         SystemAudioEffectInventoryReader()
@@ -226,11 +240,26 @@ fun OuterSonicApp() {
                 page = selectedMorePage,
                 membershipStatus = membershipStatus,
                 onNavigate = { selectedMorePage = it },
+                onReplayGuide = {
+                    firstRunGuideStep = 0
+                    showFirstRunGuide = true
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             )
         }
+        }
+        if (showFirstRunGuide) {
+            FirstRunGuideDialog(
+                stepIndex = firstRunGuideStep,
+                onBack = { firstRunGuideStep = (firstRunGuideStep - 1).coerceAtLeast(0) },
+                onNext = {
+                    firstRunGuideStep = (firstRunGuideStep + 1).coerceAtMost(FIRST_RUN_GUIDE_STEP_COUNT - 1)
+                },
+                onSkip = ::completeFirstRunGuide,
+                onFinish = ::completeFirstRunGuide
+            )
         }
     }
 }
@@ -340,6 +369,7 @@ private fun MoreScreen(
     page: MorePage,
     membershipStatus: PremiumMembershipStatus,
     onNavigate: (MorePage) -> Unit,
+    onReplayGuide: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val pageTitle = when (page) {
@@ -424,8 +454,14 @@ private fun MoreScreen(
                     onClick = { onNavigate(MorePage.CHANGELOG) }
                 )
                 MoreMenuItemCard(
+                    title = "Replay Guided Setup",
+                    subtitle = "Open the beginner-friendly app tour again",
+                    marker = "GO",
+                    onClick = onReplayGuide
+                )
+                MoreMenuItemCard(
                     title = "Help & Support",
-                    subtitle = "Playback, presets, OS ULTRA and compatibility",
+                    subtitle = "Search guides, permissions, troubleshooting and glossary",
                     marker = "?",
                     onClick = { onNavigate(MorePage.HELP) }
                 )
@@ -608,25 +644,9 @@ private fun MoreScreen(
             }
 
             MorePage.HELP -> {
-                MoreInfoCard(
-                    heading = "INTERNAL PLAYER",
-                    title = "Keep playback running outside the app",
-                    body = "Start a supported track in Studio. You can then return to Home, open another app or lock the screen. The Android media playback notification provides system playback controls."
-                )
-                MoreInfoCard(
-                    heading = "PRESETS",
-                    title = "Select once; the active preset remains selected",
-                    body = "Changing Home/Studio pages should not reset the sound. Manual EQ edits turn the built-in preset selection into a custom sound state. Enabling OS ULTRA should not turn off the selected EQ."
-                )
-                MoreInfoCard(
-                    heading = "OS ULTRA",
-                    title = "Premium member sound space",
-                    body = "Available only with verified Premium membership. Current v1 is conservative stereo widening with a short side reflection; it is not Dolby Atmos, HRTF or discrete multichannel surround."
-                )
-                MoreInfoCard(
-                    heading = "COMPATIBILITY",
-                    title = "Know what is actually processed",
-                    body = "Current DSP is for supported PCM16 playback in Outer Sonic's Internal Player. Third-party app processing is device- and session-dependent and must be physically verified; it is not guaranteed by media-session detection."
+                HelpCenterScreen(
+                    onReplayGuide = onReplayGuide,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
