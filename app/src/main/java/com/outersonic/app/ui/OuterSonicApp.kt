@@ -252,8 +252,11 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         BrandHeader()
-        ExternalAudioControlCard(membershipStatus = membershipStatus, isDevelopmentBuild = isDevelopmentBuild)
-        ExternalMediaSessionStatusCard(onOpenSettings = onOpenMediaSettings)
+        ExternalAudioControlCard(
+            membershipStatus = membershipStatus,
+            isDevelopmentBuild = isDevelopmentBuild,
+            compact = true
+        )
 
         SectionHeading("QUICK ACCESS")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -262,6 +265,7 @@ private fun HomeScreen(
                 subtitle = "Audio · Video · Stream",
                 marker = "PLAY",
                 modifier = Modifier.weight(1f),
+                compact = true,
                 onClick = { onOpenStudio(StudioSection.PLAYER) }
             )
             StudioQuickLinkCard(
@@ -269,6 +273,7 @@ private fun HomeScreen(
                 subtitle = "Graphic EQ · PEQ",
                 marker = "EQ",
                 modifier = Modifier.weight(1f),
+                compact = true,
                 onClick = { onOpenStudio(StudioSection.SOUND) }
             )
         }
@@ -278,6 +283,7 @@ private fun HomeScreen(
                 subtitle = "Ready sound profiles",
                 marker = "FREE",
                 modifier = Modifier.weight(1f),
+                compact = true,
                 onClick = onOpenPresets
             )
             StudioQuickLinkCard(
@@ -285,6 +291,7 @@ private fun HomeScreen(
                 subtitle = "Flagship member sound space",
                 marker = "OS",
                 modifier = Modifier.weight(1f),
+                compact = true,
                 onClick = { onOpenStudio(StudioSection.OS_ULTRA) }
             )
         }
@@ -294,6 +301,7 @@ private fun HomeScreen(
                 subtitle = "Device profile",
                 marker = "AI",
                 modifier = Modifier.weight(1f),
+                compact = true,
                 onClick = { onOpenStudio(StudioSection.TOOLS) }
             )
             StudioQuickLinkCard(
@@ -301,9 +309,15 @@ private fun HomeScreen(
                 subtitle = "Audio outputs and status",
                 marker = "DEV",
                 modifier = Modifier.weight(1f),
+                compact = true,
                 onClick = onOpenDevices
             )
         }
+
+        ExternalMediaSessionStatusCard(
+            onOpenSettings = onOpenMediaSettings,
+            compact = true
+        )
 
         SonicGlassPanel(modifier = Modifier.fillMaxWidth()) {
             SonicSectionCaption("ABOUT OUTER SONIC")
@@ -314,14 +328,13 @@ private fun HomeScreen(
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                "DSP runs on supported PCM playback in the Internal Player. External output EQ remains experimental and device-dependent; its signal path is not yet verified.",
+                "Full PCM DSP is supported in the Internal Player. External output EQ remains experimental and device-dependent; media-session detection does not prove that audio is processed.",
                 color = SonicColors.textSecondary,
                 style = MaterialTheme.typography.labelSmall
             )
         }
     }
 }
-
 @Composable
 private fun MoreScreen(
     page: MorePage,
@@ -862,11 +875,12 @@ private fun StudioQuickLinkCard(
     subtitle: String,
     marker: String,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     Card(
         modifier = modifier
-            .height(94.dp)
+            .height(if (compact) 78.dp else 94.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
@@ -886,12 +900,15 @@ private fun StudioQuickLinkCard(
                         )
                     )
                 )
-                .padding(horizontal = 10.dp, vertical = 9.dp),
+                .padding(
+                    horizontal = if (compact) 8.dp else 10.dp,
+                    vertical = if (compact) 7.dp else 9.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
         ) {
             Surface(
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(if (compact) 36.dp else 42.dp),
                 shape = RoundedCornerShape(13.dp),
                 color = SonicColors.electricCyan.copy(alpha = 0.13f),
                 border = BorderStroke(1.dp, SonicColors.electricCyan.copy(alpha = 0.38f))
@@ -912,7 +929,7 @@ private fun StudioQuickLinkCard(
                 Text(
                     title,
                     color = SonicColors.textPrimary,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 11.sp else 12.sp),
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Clip
@@ -920,7 +937,7 @@ private fun StudioQuickLinkCard(
                 Text(
                     subtitle,
                     color = SonicColors.textSecondary,
-                    fontSize = 9.sp,
+                    fontSize = if (compact) 8.sp else 9.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

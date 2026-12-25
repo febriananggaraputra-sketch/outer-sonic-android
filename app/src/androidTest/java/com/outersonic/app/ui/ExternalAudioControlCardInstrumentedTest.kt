@@ -88,7 +88,37 @@ class ExternalAudioControlCardInstrumentedTest {
     }
 
     @Test
-    fun homePutsExternalAudioControlsAndExistingStudioFeaturesFirst() {
+    fun compactHomeKeepsPathStatusVisibleAndRevealsTechnicalDetailsOnDemand() {
+        val diagnostic = "Native control detail for compact-card test."
+        composeRule.runOnIdle {
+            ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                LegacyGlobalEqualizerSnapshot(
+                    state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
+                    message = diagnostic
+                )
+            )
+        }
+
+        try {
+            composeRule.onNodeWithText(
+                "Global EQ control acquired · path not verified"
+            ).performScrollTo().assertIsDisplayed()
+            assertTrue(
+                composeRule.onAllNodesWithText(diagnostic).fetchSemanticsNodes().isEmpty()
+            )
+            composeRule.onNodeWithText("More EQ details").performScrollTo().performClick()
+            composeRule.onNodeWithText(diagnostic).performScrollTo().assertIsDisplayed()
+        } finally {
+            composeRule.runOnIdle {
+                ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+                ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
+            }
+        }
+    }
+
+    @Test
+    fun homePutsExternalAudioControlsAndQuickAccessBeforeMediaSessionDetails() {
         composeRule.onNodeWithText("EXTERNAL AUDIO").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Nonaktif").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Start Experimental Global EQ").performScrollTo().assertIsDisplayed()
@@ -106,6 +136,14 @@ class ExternalAudioControlCardInstrumentedTest {
 
         composeRule.onNodeWithText("Device Center").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("ABOUT OUTER SONIC").performScrollTo().assertIsDisplayed()
+        val quickAccessTop = composeRule.onNodeWithText("Internal Player", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.top
+        val mediaSessionTop = composeRule.onNodeWithText("MEDIA SESSION")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "Quick Access should appear before Media Session on Home",
+            quickAccessTop < mediaSessionTop
+        )
 
         composeRule.onNodeWithText("Equalizer").performScrollTo().performClick()
         composeRule.onNodeWithContentDescription("SOUND").assertIsSelected()

@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -40,7 +41,8 @@ import com.outersonic.app.ui.theme.SonicGlassPanel
 @Composable
 fun ExternalAudioControlCard(
     membershipStatus: PremiumMembershipStatus = PremiumMembershipStatus.FREE,
-    isDevelopmentBuild: Boolean = BuildConfig.DEBUG
+    isDevelopmentBuild: Boolean = BuildConfig.DEBUG,
+    compact: Boolean = false
 ) {
     val context = LocalContext.current
     var status by remember { mutableStateOf(ExternalAudioStatusHub.current) }
@@ -58,6 +60,7 @@ fun ExternalAudioControlCard(
         )
     }
     var presetMenuExpanded by remember { mutableStateOf(false) }
+    var detailsExpanded by rememberSaveable(compact) { mutableStateOf(!compact) }
     val freePresets = selectableExternalPresets.filter { it.isSelectable }
     val selectedPreset = selectableExternalPresets.firstOrNull { it.id == selectedPresetId } ?: freePresets.first()
     val serviceStartFailedMessage = stringResource(R.string.external_audio_service_start_failed)
@@ -165,7 +168,7 @@ fun ExternalAudioControlCard(
             )
         }
 
-        if (selectedPreset.tier == PresetTier.PREMIUM) {
+        if (selectedPreset.tier == PresetTier.PREMIUM && (!compact || detailsExpanded)) {
             Text(
                 text = "OS ULTRA's combined tonal response is mapped to the device's native EQ bands for external apps. Spatial widening/reflection remains exclusive to Internal Player.",
                 color = SonicColors.textSecondary,
@@ -229,11 +232,13 @@ fun ExternalAudioControlCard(
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            Text(
-                text = effect.message,
-                color = SonicColors.textSecondary,
-                fontSize = 10.sp
-            )
+            if (!compact || detailsExpanded) {
+                Text(
+                    text = effect.message,
+                    color = SonicColors.textSecondary,
+                    fontSize = 10.sp
+                )
+            }
         }
 
         if (status.serviceRunning) {
@@ -310,8 +315,14 @@ fun ExternalAudioControlCard(
             color = SonicColors.textSecondary,
             fontSize = 11.sp
         )
-        if (status.appAudioSessionEqualizers.isEmpty() ||
-            globalStatus.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+        val globalStatusHasActionableDiagnostic =
+            globalStatus.state == LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED ||
+                globalStatus.state == LegacyGlobalEqualizerState.CONTROL_LOST ||
+                globalStatus.state == LegacyGlobalEqualizerState.UNSUPPORTED ||
+                globalStatus.state == LegacyGlobalEqualizerState.ERROR
+        if ((!compact || detailsExpanded || globalStatusHasActionableDiagnostic) &&
+            (status.appAudioSessionEqualizers.isEmpty() ||
+                globalStatus.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED)
         ) {
             Text(
                 globalStatus.message,
@@ -321,6 +332,14 @@ fun ExternalAudioControlCard(
         }
         accessHint?.let { hint ->
             Text(text = hint, color = SonicColors.turquoise, fontSize = 11.sp)
+        }
+        if (compact) {
+            OutlinedButton(
+                onClick = { detailsExpanded = !detailsExpanded },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (detailsExpanded) "Less EQ details" else "More EQ details")
+            }
         }
     }
 }

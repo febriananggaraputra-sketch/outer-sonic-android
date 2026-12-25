@@ -22,9 +22,9 @@ class OuterSonicMoreNavigationInstrumentedTest {
             OuterSonicApp()
         }
 
-        // The Home quick link sits below the external-media cards. Bring it
-        // into view before clicking, then verify that it selected the OS ULTRA
-        // Studio tab rather than merely matching a label elsewhere.
+        // Quick Access is intentionally near the top of Home. Verify that the
+        // shortcut selects the OS ULTRA Studio tab rather than only matching
+        // a label elsewhere.
         composeRule.onNodeWithText("OS ULTRA")
             .performScrollTo()
             .performClick()
