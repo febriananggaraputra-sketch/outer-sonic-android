@@ -25,6 +25,20 @@ The Internal Player supports compatible direct HTTPS media URLs through Media3. 
 - A dropped connection may stop the remote item and report a player error; it must not disable local presets, local DSP settings, or local-file playback.
 - External Audio is a separate experimental Android effect path and remains dependent on OEM, Android version, source app, and route. Online/offline availability does not make it universal third-party audio processing.
 
+## Internal Player connectivity status
+
+The Internal Player observes Android's current default network only while its screen is composed. The app declares `ACCESS_NETWORK_STATE` (a normal permission; no runtime prompt is required) and uses `ConnectivityManager.registerDefaultNetworkCallback` rather than deprecated network-info APIs.
+
+- **ONLINE** is reported only when the active default network has both `NET_CAPABILITY_INTERNET` and `NET_CAPABILITY_VALIDATED`.
+- **LIMITED** means a network is present but Android has not verified working internet access.
+- **OFFLINE** means Android reports no active default network.
+- **CHECKING** and **UNAVAILABLE** are kept distinct from OFFLINE when capabilities are not yet available or the status cannot be read.
+- ONLINE does not guarantee that a particular host, URL, media format, or remote server is reachable. Media3 playback remains responsible for validating a selected stream.
+- The status monitor does not gate local files, presets, DSP, or playback-service lifecycle. Cloud-backed document URIs may still depend on their provider's network.
+- A network-connection stream error is shown with a retry-oriented message; local media and presets remain available.
+
+The callback is unregistered when the Internal Player composable leaves composition. It does not keep a background network observer running and does not change audio routing.
+
 ## Free-tier advertisement contract
 
 A Free account may receive **at most one small banner slot on the currently visible Home or Free Preset surface**. The ad policy is deliberately conservative:

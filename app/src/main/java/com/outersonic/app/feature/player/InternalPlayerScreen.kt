@@ -178,6 +178,7 @@ fun InternalPlayerScreen(
     var seekPreviewMs by remember { mutableFloatStateOf(0f) }
     var hasVideoTrack by remember { mutableStateOf(false) }
     var playbackError by remember { mutableStateOf<String?>(null) }
+    var playerConnectivityState by remember { mutableStateOf(PlayerConnectivityState.CHECKING) }
     var showStreamDialog by remember { mutableStateOf(false) }
     var streamUrl by remember { mutableStateOf("") }
     var streamValidationError by remember { mutableStateOf<String?>(null) }
@@ -230,6 +231,17 @@ fun InternalPlayerScreen(
     var dspHasProcessedAudio by remember { mutableStateOf(false) }
     var routedOutputs by remember {
         mutableStateOf(OuterSonicAudioEngine.routedOutputs)
+    }
+
+    DisposableEffect(context, mainExecutor) {
+        val connectivityMonitor = PlayerConnectivityMonitor(
+            context = context,
+            callbackExecutor = mainExecutor
+        ) { state ->
+            playerConnectivityState = state
+        }
+        connectivityMonitor.start()
+        onDispose { connectivityMonitor.stop() }
     }
 
     val selectedOutput = outputs.firstOrNull {
@@ -314,7 +326,7 @@ fun InternalPlayerScreen(
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    playbackError = error.errorCodeName
+                    playbackError = describePlayerPlaybackError(error.errorCodeName)
                     isPlaying = false
                 }
 
@@ -576,11 +588,7 @@ fun InternalPlayerScreen(
                 }
             }
 
-            Text(
-                text = "Offline: choose files saved on this device. Online: direct HTTPS streams require internet; cloud-backed files may also need a connection.",
-                color = SonicColors.textSecondary,
-                style = MaterialTheme.typography.bodySmall
-            )
+            PlayerConnectivityStatusCard(playerConnectivityState)
 
             OutlinedButton(
                 onClick = {
@@ -2766,5 +2774,54 @@ private fun formatTime(positionMs: Long): String {
         "%d:%02d:%02d".format(hours, minutes, seconds)
     } else {
         "%d:%02d".format(minutes, seconds)
+    }
+}
+
+
+@Composable
+internal fun PlayerConnectivityStatusCard(status: PlayerConnectivityState) {
+    val statusColor = when (status) {
+        PlayerConnectivityState.ONLINE -> SonicColors.electricCyan
+        PlayerConnectivityState.LIMITED -> MaterialTheme.colorScheme.error
+        PlayerConnectivityState.CHECKING,
+        PlayerConnectivityState.OFFLINE,
+        PlayerConnectivityState.UNAVAILABLE -> SonicColors.textSecondary
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)
+        ),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "NETWORK STATUS",
+                    color = SonicColors.turquoise,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = status.label,
+                    color = statusColor,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = status.description,
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }
