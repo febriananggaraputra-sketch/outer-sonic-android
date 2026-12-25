@@ -179,6 +179,7 @@ fun InternalPlayerScreen(
     var hasVideoTrack by remember { mutableStateOf(false) }
     var playbackError by remember { mutableStateOf<String?>(null) }
     var playerConnectivityState by remember { mutableStateOf(PlayerConnectivityState.CHECKING) }
+    var canRetryPlayback by remember { mutableStateOf(false) }
     var showStreamDialog by remember { mutableStateOf(false) }
     var streamUrl by remember { mutableStateOf("") }
     var streamValidationError by remember { mutableStateOf<String?>(null) }
@@ -315,6 +316,7 @@ fun InternalPlayerScreen(
                     currentTitle = mediaItem?.mediaMetadata?.title?.toString()
                         ?.ifBlank { null } ?: "Unknown media"
                     playbackError = null
+                    canRetryPlayback = false
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -326,6 +328,7 @@ fun InternalPlayerScreen(
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
+                    canRetryPlayback = isRetryablePlayerNetworkError(error.errorCodeName)
                     playbackError = describePlayerPlaybackError(error.errorCodeName)
                     isPlaying = false
                 }
@@ -606,17 +609,21 @@ fun InternalPlayerScreen(
             }
 
             playbackError?.let { error ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(
-                        text = "Playback error: $error",
-                        modifier = Modifier.padding(14.dp),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+                PlaybackErrorCard(
+                    message = error,
+                    canRetry = canRetryPlayback,
+                    retryEnabled = controller != null,
+                    onRetry = {
+                        controller?.let { player ->
+                            playbackError = null
+                            canRetryPlayback = false
+                            // Media3 retains the current item after an I/O error.
+                            // Re-prepare only on an explicit user action; never loop retries.
+                            player.prepare()
+                            player.play()
+                        }
+                    }
+                )
             }
 
             Card(
@@ -2777,6 +2784,42 @@ private fun formatTime(positionMs: Long): String {
     }
 }
 
+
+@Composable
+internal fun PlaybackErrorCard(
+    message: String,
+    canRetry: Boolean,
+    retryEnabled: Boolean,
+    onRetry: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)
+        ),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Playback error: $message",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (canRetry) {
+                OutlinedButton(
+                    onClick = onRetry,
+                    enabled = retryEnabled,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Retry playback", color = SonicColors.electricCyan)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun PlayerConnectivityStatusCard(status: PlayerConnectivityState) {

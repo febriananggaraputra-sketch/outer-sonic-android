@@ -43,12 +43,12 @@ internal fun classifyPlayerConnectivity(
     else -> PlayerConnectivityState.LIMITED
 }
 
-internal fun describePlayerPlaybackError(errorCodeName: String): String {
-    val isNetworkConnectionError =
-        errorCodeName.contains("NETWORK_CONNECTION_FAILED") ||
-            errorCodeName.contains("NETWORK_CONNECTION_TIMEOUT")
+internal fun isRetryablePlayerNetworkError(errorCodeName: String): Boolean =
+    errorCodeName.contains("NETWORK_CONNECTION_FAILED") ||
+        errorCodeName.contains("NETWORK_CONNECTION_TIMEOUT")
 
-    return if (isNetworkConnectionError) {
+internal fun describePlayerPlaybackError(errorCodeName: String): String {
+    return if (isRetryablePlayerNetworkError(errorCodeName)) {
         "The online stream could not connect. Check your internet connection and retry. " +
             "On-device files and local presets remain available."
     } else {

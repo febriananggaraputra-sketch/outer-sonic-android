@@ -86,6 +86,18 @@ class PlayerConnectivityStateTest {
     }
 
     @Test
+    fun networkConnectionFailureAndTimeoutAreRetryable() {
+        assertEquals(true, isRetryablePlayerNetworkError("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"))
+        assertEquals(true, isRetryablePlayerNetworkError("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT"))
+    }
+
+    @Test
+    fun unrelatedPlaybackErrorsAreNotRetryable() {
+        assertEquals(false, isRetryablePlayerNetworkError("ERROR_CODE_IO_FILE_NOT_FOUND"))
+        assertEquals(false, isRetryablePlayerNetworkError("ERROR_CODE_IO_BAD_HTTP_STATUS"))
+    }
+
+    @Test
     fun unrelatedPlaybackErrorsKeepTheirOriginalCode() {
         assertEquals(
             "ERROR_CODE_IO_FILE_NOT_FOUND",
