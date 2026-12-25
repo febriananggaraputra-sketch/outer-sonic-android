@@ -232,7 +232,12 @@ fun ExternalAudioControlCard(
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            if (!compact || detailsExpanded) {
+            val effectHasActionableDiagnostic =
+                effect.state == LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED ||
+                    effect.state == LegacyGlobalEqualizerState.CONTROL_LOST ||
+                    effect.state == LegacyGlobalEqualizerState.UNSUPPORTED ||
+                    effect.state == LegacyGlobalEqualizerState.ERROR
+            if (!compact || detailsExpanded || effectHasActionableDiagnostic) {
                 Text(
                     text = effect.message,
                     color = SonicColors.textSecondary,
@@ -322,7 +327,8 @@ fun ExternalAudioControlCard(
                 globalStatus.state == LegacyGlobalEqualizerState.ERROR
         if ((!compact || detailsExpanded || globalStatusHasActionableDiagnostic) &&
             (status.appAudioSessionEqualizers.isEmpty() ||
-                globalStatus.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED)
+                globalStatus.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ||
+                globalStatusHasActionableDiagnostic)
         ) {
             Text(
                 globalStatus.message,
@@ -338,7 +344,7 @@ fun ExternalAudioControlCard(
                 onClick = { detailsExpanded = !detailsExpanded },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (detailsExpanded) "Less EQ details" else "More EQ details")
+                Text(if (detailsExpanded) "Less details" else "More details")
             }
         }
     }

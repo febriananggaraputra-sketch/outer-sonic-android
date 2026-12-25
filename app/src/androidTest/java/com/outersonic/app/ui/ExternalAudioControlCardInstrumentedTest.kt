@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.outersonic.app.MainActivity
+import com.outersonic.app.audio.external.AppAudioSessionEqualizerSnapshot
 import com.outersonic.app.audio.external.ExternalAudioStatusHub
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerSnapshot
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerState
@@ -123,11 +124,63 @@ class ExternalAudioControlCardInstrumentedTest {
             assertTrue(
                 composeRule.onAllNodesWithText(diagnostic).fetchSemanticsNodes().isEmpty()
             )
-            composeRule.onNodeWithText("More EQ details").performScrollTo().performClick()
+            composeRule.onNodeWithText("More details").performScrollTo().performClick()
             composeRule.onNodeWithText(diagnostic).performScrollTo().assertIsDisplayed()
         } finally {
             composeRule.runOnIdle {
                 ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+                ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
+            }
+        }
+    }
+
+    @Test
+    fun compactCardKeepsActionableGlobalAndPerSessionDiagnosticsVisible() {
+        val globalDiagnostic =
+            "Global output EQ control was not acquired; app-session EQ remains separate."
+        val sessionDiagnostic =
+            "YouTube audio-session EQ control was lost."
+        composeRule.runOnIdle {
+            ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
+            ExternalAudioStatusHub.setAppAudioSessionEqualizers(
+                listOf(
+                    AppAudioSessionEqualizerSnapshot(
+                        packageName = "com.spotify.music",
+                        appLabel = "Spotify",
+                        audioSessionId = 21,
+                        state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
+                        message = "Spotify session EQ control acquired; audible path is not verified."
+                    ),
+                    AppAudioSessionEqualizerSnapshot(
+                        packageName = "com.google.android.youtube",
+                        appLabel = "YouTube",
+                        audioSessionId = 22,
+                        state = LegacyGlobalEqualizerState.CONTROL_LOST,
+                        message = sessionDiagnostic
+                    )
+                )
+            )
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                LegacyGlobalEqualizerSnapshot(
+                    state = LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED,
+                    message = globalDiagnostic
+                )
+            )
+        }
+
+        try {
+            composeRule.onNodeWithText("Spotify app-session EQ attached")
+                .performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(globalDiagnostic)
+                .performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(sessionDiagnostic)
+                .performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("More details")
+                .performScrollTo().assertIsDisplayed()
+        } finally {
+            composeRule.runOnIdle {
+                ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+                ExternalAudioStatusHub.setAppAudioSessionEqualizers(emptyList())
                 ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
             }
         }

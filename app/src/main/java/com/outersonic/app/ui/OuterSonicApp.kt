@@ -328,7 +328,7 @@ private fun HomeScreen(
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                "Full PCM DSP is supported in the Internal Player. External output EQ remains experimental and device-dependent; media-session detection does not prove that audio is processed.",
+                "The full supported PCM16 DSP chain runs inside the Internal Player. External output EQ remains experimental and device-dependent; media-session detection does not prove that audio is processed.",
                 color = SonicColors.textSecondary,
                 style = MaterialTheme.typography.labelSmall
             )
