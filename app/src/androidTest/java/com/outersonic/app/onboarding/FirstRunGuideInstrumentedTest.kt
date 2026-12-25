@@ -24,6 +24,13 @@ class FirstRunGuideInstrumentedTest {
         composeRule.onNodeWithText("Welcome to Outer Sonic").assertIsDisplayed()
         composeRule.onNodeWithText("No permission is requested by this tour.").assertIsDisplayed()
 
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Choose an audio output").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Back").performClick()
+        composeRule.onNodeWithText("Welcome to Outer Sonic").assertIsDisplayed()
         composeRule.onNodeWithText("Skip setup").performClick()
         composeRule.waitForIdle()
 
