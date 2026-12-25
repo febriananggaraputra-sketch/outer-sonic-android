@@ -31,6 +31,25 @@ class FirstRunGuideInstrumentedTest {
 
         composeRule.onNodeWithText("Back").performClick()
         composeRule.onNodeWithText("Welcome to Outer Sonic").assertIsDisplayed()
+
+        // Verify that the guide distinguishes Android's output inventory from the
+        // active AudioTrack route and explains the Android 13 notification behavior.
+        repeat(6) {
+            composeRule.onNodeWithText("Next").performClick()
+        }
+        composeRule.onNodeWithText("Use AI Pickup recommendations").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "AI Pickup starts with the output endpoints Android reports.",
+            substring = true
+        ).assertExists()
+
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("Understand media detection and permissions").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "POST_NOTIFICATIONS is not required to start a foreground service.",
+            substring = true
+        ).assertExists()
+
         composeRule.onNodeWithText("Skip setup").performClick()
         composeRule.waitForIdle()
 

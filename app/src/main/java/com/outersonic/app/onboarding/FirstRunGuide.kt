@@ -56,12 +56,12 @@ private val firstRunGuideSteps = listOf(
     ),
     FirstRunGuideStep(
         "Use AI Pickup recommendations",
-        "AI Pickup reads available output information from the Internal Player route and recommends a device-aware starting profile when enough information is available. Review the recommendation and choose when to apply it; profiles are not applied automatically. A device suggestion is not a laboratory measurement or verified headphone calibration."
+        "AI Pickup starts with the output endpoints Android reports. While the Internal Player is playing, Outer Sonic can match a single AudioTrack-routed output to one unique entry in that inventory and select it as the recommendation target. The profile itself is chosen from Android-reported output type and, for Bluetooth, the reported product name—not by analysing the audio signal or measuring the headphones or speaker. Review the conservative starting profile and explicitly apply it; no profile is auto-applied and none is measured calibration."
     ),
     FirstRunGuideStep(
         "Understand media detection and permissions",
-        "Notification Access is optional. When enabled, Outer Sonic reads public media-session app identity and playback state; it does not read notification text, track titles or artists. Detection does not prove that Spotify, YouTube or another app passes through Outer Sonic DSP. Internal Player does not need this access.",
-        "The Android notification permission is separate and affects notification-shade controls. This tour never opens permission settings or requests access."
+        "Notification Access is optional. When enabled, Outer Sonic uses Android's media-session API to read the app identity and playback state associated with active sessions. It deliberately ignores notification payloads, track titles, artists and message text. This is metadata only; it does not place Spotify, YouTube or other external apps on the supported Internal Player DSP path. Internal Player does not need this access. Android notification permission (POST_NOTIFICATIONS) is separate.",
+        "On Android 13 and later, POST_NOTIFICATIONS is not required to start a foreground service. If denied, non-exempt notifications—including External Audio's foreground-service notification and its available drawer actions—are hidden from the notification drawer; Android still lists the running service in Task Manager. Internal Player media-session notifications are exempt from this permission change. This tour never opens Settings or requests either permission."
     )
 )
 
