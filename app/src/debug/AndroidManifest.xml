@@ -12,7 +12,7 @@
         </intent>
     </queries>
 
-    <application>
+    <application android:usesCleartextTraffic="true">
         <!-- Diagnostic-only candidate. Disabled by default and never present in release. -->
         <receiver
             android:name=".audio.external.debug.AudioEffectControlSessionProbeReceiver"
