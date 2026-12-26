@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.os.Build
 import android.os.SystemClock
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.outersonic.app.MainActivity
@@ -21,6 +22,7 @@ class ExternalAudioEffectServiceInstrumentedTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val scenario = ActivityScenario.launch(MainActivity::class.java)
+        var activityScenarioClosed = false
 
         try {
             if (Build.VERSION.SDK_INT >= 33) {
@@ -61,6 +63,28 @@ class ExternalAudioEffectServiceInstrumentedTest {
             assertFalse(notificationText(statusOnly).contains("Spotify", ignoreCase = true))
             assertEquals("A status-only service has no effect Bypass action", 1, statusOnly.actions.size)
             assertEquals("Turn Off", statusOnly.actions[0].title.toString())
+
+            // Move the Activity out of the foreground, then finish it entirely.
+            // The user-started foreground service and its stop control must remain
+            // available independently of the UI lifecycle. This test covers service
+            // liveness only; it does not claim that any third-party audio is processed.
+            scenario.moveToState(Lifecycle.State.CREATED)
+            assertTrue(
+                "External Audio service and notification should remain active when the Activity is backgrounded",
+                awaitCondition(5_000) {
+                    ExternalAudioStatusHub.current.serviceRunning &&
+                        currentNotification(manager) != null
+                }
+            )
+            scenario.close()
+            activityScenarioClosed = true
+            assertTrue(
+                "External Audio service and notification should remain active after the Activity is destroyed",
+                awaitCondition(5_000) {
+                    ExternalAudioStatusHub.current.serviceRunning &&
+                        currentNotification(manager) != null
+                }
+            )
 
             // A stale action must be rejected by the service itself, not merely hidden in UI.
             ExternalAudioEffectService.sendAction(context, ExternalAudioEffectService.ACTION_BYPASS)
@@ -118,7 +142,7 @@ class ExternalAudioEffectServiceInstrumentedTest {
             )
             ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
             ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
-            scenario.close()
+            if (!activityScenarioClosed) scenario.close()
         }
     }
 

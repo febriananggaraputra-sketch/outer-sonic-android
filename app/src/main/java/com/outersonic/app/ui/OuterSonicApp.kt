@@ -525,7 +525,7 @@ private fun MoreScreen(
                             membershipStatus.hasOwnerTeamAccess ->
                                 "Owner Team access is limited to the specific capabilities assigned to this account by the primary Owner. It does not grant Owner status or global Premium benefits."
                             else ->
-                                "Premium is an account membership, not a separate sound workspace. An active, verified subscription unlocks OS ULTRA."
+                                "Premium is an account membership, not a separate sound workspace. An active, verified subscription unlocks OS ULTRA and removes all in-app ads."
                         },
                         color = SonicColors.textPrimary,
                         style = MaterialTheme.typography.bodyMedium,
@@ -538,7 +538,7 @@ private fun MoreScreen(
                             membershipStatus.hasOwnerTeamAccess ->
                                 "The primary Owner alone can manage team invitations and permissions. This account cannot invite, remove or promote other members."
                             else ->
-                                "Account sign-in, Google Play Billing, purchase verification and restore-purchase have not been implemented yet. No purchase can be made or verified in this build. When Billing is connected, available member presets will apply immediately when selected—without a QA test switch."
+                                "Account sign-in, Google Play Billing, purchase verification/restore, and AdMob/UMP are not connected in this build. No purchase can be made or verified, and no live ads are served. The planned Free policy is one small banner on Home or Free Presets only while online and idle; no full-screen, pop-up, rewarded/video, or playback-screen ads. Verified Premium will be ad-free and unlock OS ULTRA."
                         },
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
@@ -1069,12 +1069,23 @@ private fun DeviceCenterScreen(
         BrandHeader()
         SonicGlassPanel {
             SectionHeading("DEVICE CENTER")
-            Text(
-                text = "Audio outputs",
-                color = SonicColors.textPrimary,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Audio outputs",
+                    color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                ContextualHelpButton(
+                    title = "Audio outputs",
+                    message = "This is Android's inventory of available output endpoints. A listed speaker, Bluetooth device or USB DAC does not prove that media is using it. The active Internal Player route is read separately from the AudioTrack during playback. Device inventory and route detection do not prove that an external app is being processed or provide acoustic calibration.",
+                    testTag = "contextual_help_device_outputs"
+                )
+            }
             Text(
                 text = "This list updates automatically when Android reports an output device connected or disconnected. These endpoints do not confirm the active media route or Outer Sonic processing.",
                 color = SonicColors.textSecondary,
