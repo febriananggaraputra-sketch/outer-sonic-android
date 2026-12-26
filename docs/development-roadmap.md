@@ -186,13 +186,16 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 - Verified Premium, primary Owner, and Owner Team accounts must not request ads. Premium benefits are ad-free use plus access to implemented OS ULTRA and available Premium recipes.
 - No local switch or client-only preference may grant paid Premium entitlement.
 
-**Current verified implementation (25 December 2026)**
+**Current verified implementation (26 December 2026)**
 - The Internal Player already accepts local file/document URIs and compatible direct HTTPS media URLs. The PCM16 integration test uses a generated local file-URI WAV fixture; this verifies a local digital playback route, not an Airplane Mode physical test.
 - Built-in presets, DSP settings, Personal Presets, and per-output profiles are stored locally.
 - HLS/DASH Media3 modules are present. Direct streaming needs a network; there is no remote-stream download/cache feature.
 - FreeTierAdPolicy is a tested eligibility gate only. AdMob/UMP SDK integration and live ad serving are not configured; no ads are currently served.
 - The app still supplies PremiumMembershipStatus.FREE. Sign-in, Play Billing, backend purchase verification, subscription restore, and cloud entitlements are not implemented. No real Premium purchase can currently be made or verified.
 - In Debug, OS ULTRA access is intentionally opened for engineering QA; Release continues to enforce verified account access.
+- The Internal Player now reports Android-validated default-network status only while its screen is composed; this is informational and never gates local media or DSP.
+- Retry playback is shown only for Media3 network-connection failure/timeout errors and requires an explicit user action; no automatic retry loop is used.
+- The integrated Stage 7 branch passed CI #553 at `23f633f24b88c340ef32fd9908ae3a0db455855d`: 166 Audio Engine JVM + 135 App JVM + 60 API 35 emulator tests = **361 passed, 0 failed, 0 errors, 0 skipped**.
 
 **Deliverables**
 - Offline-first local playback regression tests and a documented online stream boundary.
