@@ -17,8 +17,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,12 +38,14 @@ import com.outersonic.app.audio.external.canToggleGlobalOutputEqualizer
 import com.outersonic.app.audio.external.externalAudioServiceStatusLabel
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerState
 import com.outersonic.app.ui.theme.SonicColors
+import com.outersonic.app.ui.ContextualHelpButton
 import com.outersonic.app.ui.theme.SonicGlassPanel
 
 @Composable
 fun ExternalAudioControlCard(
     membershipStatus: PremiumMembershipStatus = PremiumMembershipStatus.FREE,
-    isDevelopmentBuild: Boolean = BuildConfig.DEBUG
+    isDevelopmentBuild: Boolean = BuildConfig.DEBUG,
+    compact: Boolean = false
 ) {
     val context = LocalContext.current
     var status by remember { mutableStateOf(ExternalAudioStatusHub.current) }
@@ -58,6 +63,7 @@ fun ExternalAudioControlCard(
         )
     }
     var presetMenuExpanded by remember { mutableStateOf(false) }
+    var detailsExpanded by rememberSaveable(compact) { mutableStateOf(!compact) }
     val freePresets = selectableExternalPresets.filter { it.isSelectable }
     val selectedPreset = selectableExternalPresets.firstOrNull { it.id == selectedPresetId } ?: freePresets.first()
     val serviceStartFailedMessage = stringResource(R.string.external_audio_service_start_failed)
@@ -146,13 +152,23 @@ fun ExternalAudioControlCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                "EXTERNAL AUDIO",
-                color = SonicColors.electricCyan,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.4.sp
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    "EXTERNAL AUDIO",
+                    color = SonicColors.electricCyan,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp
+                )
+                ContextualHelpButton(
+                    title = "External Audio",
+                    message = "External Audio is an experimental Android output-effect route. Availability and audible behavior depend on Android, OEM firmware, the audio-effects stack and the active player route. A running service or acquired native effect control does not prove that an external app's audio is being processed. Media-session detection is metadata only. Use the Internal Player for Outer Sonic's supported PCM16 DSP path. Bypass suspends an available effect, Resume restores it, and Turn Off stops the service.",
+                    testTag = "contextual_help_external_audio"
+                )
+            }
             Text(
                 statusLabel,
                 color = if (status.processingPathVerified) {
@@ -229,11 +245,18 @@ fun ExternalAudioControlCard(
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            Text(
-                text = effect.message,
-                color = SonicColors.textSecondary,
-                fontSize = 10.sp
-            )
+            val effectHasActionableDiagnostic =
+                effect.state == LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED ||
+                    effect.state == LegacyGlobalEqualizerState.CONTROL_LOST ||
+                    effect.state == LegacyGlobalEqualizerState.UNSUPPORTED ||
+                    effect.state == LegacyGlobalEqualizerState.ERROR
+            if (!compact || detailsExpanded || effectHasActionableDiagnostic) {
+                Text(
+                    text = effect.message,
+                    color = SonicColors.textSecondary,
+                    fontSize = 10.sp
+                )
+            }
         }
 
         if (status.serviceRunning) {
@@ -310,8 +333,15 @@ fun ExternalAudioControlCard(
             color = SonicColors.textSecondary,
             fontSize = 11.sp
         )
-        if (status.appAudioSessionEqualizers.isEmpty() ||
-            globalStatus.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED
+        val globalStatusHasActionableDiagnostic =
+            globalStatus.state == LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED ||
+                globalStatus.state == LegacyGlobalEqualizerState.CONTROL_LOST ||
+                globalStatus.state == LegacyGlobalEqualizerState.UNSUPPORTED ||
+                globalStatus.state == LegacyGlobalEqualizerState.ERROR
+        if ((!compact || detailsExpanded || globalStatusHasActionableDiagnostic) &&
+            (status.appAudioSessionEqualizers.isEmpty() ||
+                globalStatus.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ||
+                globalStatusHasActionableDiagnostic)
         ) {
             Text(
                 globalStatus.message,
@@ -321,6 +351,14 @@ fun ExternalAudioControlCard(
         }
         accessHint?.let { hint ->
             Text(text = hint, color = SonicColors.turquoise, fontSize = 11.sp)
+        }
+        if (compact) {
+            OutlinedButton(
+                onClick = { detailsExpanded = !detailsExpanded },
+                modifier = Modifier.fillMaxWidth().testTag("outer_sonic_external_audio_details_toggle")
+            ) {
+                Text(if (detailsExpanded) "Less details" else "More details")
+            }
         }
     }
 }

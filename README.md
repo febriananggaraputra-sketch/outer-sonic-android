@@ -35,6 +35,18 @@ The Android application currently contains:
 
 AI Pickup profiles are conservative starting curves, not measured calibration. For example, an Android-reported product name such as AirPods Pro can be grouped into a generic TWS category; this is not an AirPods-specific frequency-response profile. Available outputs are not proof of the active media route.
 
+## Offline and online use
+
+Outer Sonic's core app and local audio workflow do not require sign-in or an internet connection. For reliable offline playback, choose audio/video files stored on the device with Open audio or Open video. Built-in presets, the supported Internal Player DSP path, AI Pickup v1 recommendations, saved Personal Presets, and local EQ/device-profile settings are on-device features.
+
+Online playback accepts compatible direct HTTPS media URLs in the Internal Player, including supported Media3 HLS/DASH streams. A URL is streamed, not downloaded or cached by Outer Sonic; it needs an active connection. A document provider such as a cloud drive may also need internet even when opened through the file picker, so save the file to device storage before relying on offline playback.
+
+External Audio remains a separate experimental Android effect path. Offline/online availability does not make it universal system-wide DSP and does not guarantee processing of Spotify, YouTube, or other third-party apps.
+
+The Free monetization rule is one small banner slot at most on Home or the Free Preset library, only when online, consent allows requests, an ad unit is configured, and audio is not actively playing. No full-screen, app-open, interstitial, rewarded, video, notification, or playback-screen ads are allowed. Verified Premium and Owner/Owner Team accounts must never request ads. No live ad SDK or AdMob IDs are configured in this build, so no ads are currently served. Premium is intended to include ad-free use and OS ULTRA, but sign-in, Play Billing, purchase verification and restore are not implemented yet; Premium cannot currently be purchased or activated.
+
+See docs/offline-online-and-monetization.md for the acceptance rules and integration gates.
+
 ## Not yet complete
 
 - Profile export/import, cloud sync, and profile history.
@@ -42,7 +54,7 @@ AI Pickup profiles are conservative starting curves, not measured calibration. F
 - Broad PCM encoding support and performance profiling.
 - Physical, repeatable A/B verification of the External Audio native-EQ signal path per Android/OEM, source app, and output route. The current adapter is experimental and best-effort; session detection, effect control, or band readback alone does not establish audible processing.
 - Physical listening and routing validation of OS Virtual Surround across supported output devices; HRTF/binaural processing, head tracking, and true multichannel rendering are not implemented.
-- Cloud sync, accounts, subscriptions, and premium entitlements.
+- AdMob/UMP consent and live Free banner serving; account sign-in, Play Billing, purchase verification/restoration, cloud sync, and Premium entitlements.
 - Signed release APK/AAB and release validation.
 
 The Internal Player EQ pipeline accepts supported PCM16 audio; OS ULTRA v1 specifically requires stereo PCM16. Unsupported formats may bypass the DSP. External Audio is a separate, best-effort path through Android native Equalizer effects when a compatible session or output-mix controller is available. It is not a universal post-mix processor, does not capture/re-inject other apps, and must not be described as guaranteed Spotify/YouTube or system-wide processing.
