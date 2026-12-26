@@ -196,7 +196,7 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 **Deliverables**
 - Offline-first local playback regression tests and a documented online stream boundary.
-- Connectivity-aware Internal Player status, graceful network-stream errors, and retry guidance without blocking local features.
+- Connectivity-aware Internal Player status, graceful network-stream errors, and an explicit user-triggered retry action for network failures without blocking local features.
 - Free-tier banner eligibility policy and consent-aware ad integration using the current supported Google Mobile Ads SDK path.
 - Account sign-in, account/data deletion and privacy flows.
 - Google Play monthly/yearly subscription offers with localized pricing read from Play, verified subscription state, restore, renewal/cancellation handling, and offline-cached signed entitlement.

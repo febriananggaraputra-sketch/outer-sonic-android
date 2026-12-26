@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertEquals
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -55,5 +57,40 @@ class PlayerConnectivityStatusCardTest {
         composeRule.onNodeWithText(
             "A network is present, but Android has not verified internet access. Online playback may fail."
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun retryablePlaybackErrorDisplaysButtonAndInvokesExplicitRetry() {
+        var retryCount = 0
+        composeRule.setContent {
+            MaterialTheme {
+                PlaybackErrorCard(
+                    message = "The online stream could not connect.",
+                    canRetry = true,
+                    retryEnabled = true,
+                    onRetry = { retryCount += 1 }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Retry playback").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(1, retryCount) }
+    }
+
+    @Test
+    fun nonRetryablePlaybackErrorDoesNotDisplayRetryButton() {
+        composeRule.setContent {
+            MaterialTheme {
+                PlaybackErrorCard(
+                    message = "ERROR_CODE_IO_FILE_NOT_FOUND",
+                    canRetry = false,
+                    retryEnabled = true,
+                    onRetry = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Playback error: ERROR_CODE_IO_FILE_NOT_FOUND").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry playback").assertDoesNotExist()
     }
 }

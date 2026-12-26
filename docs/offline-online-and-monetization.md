@@ -35,7 +35,7 @@ The Internal Player observes Android's current default network only while its sc
 - **CHECKING** and **UNAVAILABLE** are kept distinct from OFFLINE when capabilities are not yet available or the status cannot be read.
 - ONLINE does not guarantee that a particular host, URL, media format, or remote server is reachable. Media3 playback remains responsible for validating a selected stream.
 - The status monitor does not gate local files, presets, DSP, or playback-service lifecycle. Cloud-backed document URIs may still depend on their provider's network.
-- A network-connection stream error is shown with a retry-oriented message; local media and presets remain available.
+- A network-connection playback error offers an explicit **Retry playback** action that re-prepares the current Media3 item only after the user taps it; there is no automatic retry loop. Other error types do not show the network retry action. Local media and presets remain available.
 
 The callback is unregistered when the Internal Player composable leaves composition. It does not keep a background network observer running and does not change audio routing.
 
