@@ -8,13 +8,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,9 +41,11 @@ private const val MAX_VISIBLE_MEDIA_SESSIONS = 3
 @Composable
 fun ExternalMediaSessionStatusCard(
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     var status by remember { mutableStateOf(ExternalAudioStatusHub.current) }
+    var detailsExpanded by rememberSaveable(compact) { mutableStateOf(!compact) }
 
     DisposableEffect(Unit) {
         val observation = ExternalAudioStatusHub.observe { latest ->
@@ -121,16 +126,33 @@ fun ExternalMediaSessionStatusCard(
             )
         }
 
-        Text(
-            text = stringResource(R.string.external_audio_media_session_scope),
-            color = SonicColors.textSecondary,
-            style = MaterialTheme.typography.bodySmall
-        )
-        Text(
-            text = stringResource(R.string.external_audio_media_session_disclaimer),
-            color = SonicColors.textSecondary,
-            style = MaterialTheme.typography.labelSmall
-        )
+        if (compact && !detailsExpanded) {
+            Text(
+                text = "Detection reports app/playback metadata only · DSP path not verified.",
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+        if (!compact || detailsExpanded) {
+            Text(
+                text = stringResource(R.string.external_audio_media_session_scope),
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                text = stringResource(R.string.external_audio_media_session_disclaimer),
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+        if (compact) {
+            OutlinedButton(
+                onClick = { detailsExpanded = !detailsExpanded },
+                modifier = Modifier.fillMaxWidth().testTag("outer_sonic_media_session_details_toggle")
+            ) {
+                Text(if (detailsExpanded) "Less details" else "More details")
+            }
+        }
 
         if (needsSettings) {
             Row(
