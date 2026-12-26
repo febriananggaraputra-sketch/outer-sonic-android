@@ -1,6 +1,6 @@
 # Offline, Online and Monetization Contract
 
-**Status:** foundation and policy work, 25 December 2026. This document distinguishes current behavior from planned integrations.
+**Status:** foundation and policy work, 26 December 2026. This document distinguishes current behavior from planned integrations.
 
 ## Offline-first core
 
@@ -38,6 +38,17 @@ The Internal Player observes Android's current default network only while its sc
 - A network-connection playback error offers an explicit **Retry playback** action that re-prepares the current Media3 item only after the user taps it; there is no automatic retry loop. Other error types do not show the network retry action. Local media and presets remain available.
 
 The callback is unregistered when the Internal Player composable leaves composition. It does not keep a background network observer running and does not change audio routing.
+
+## Latest CI verification — 26 December 2026
+
+CI run #553 validated the integrated Stage 7 branch at commit `23f633f24b88c340ef32fd9908ae3a0db455855d`:
+- Audio Engine JVM: 166 passed.
+- App JVM: 135 passed.
+- API 35 emulator: 60 passed.
+- Total: **361 passed, 0 failed, 0 errors, 0 skipped**.
+- Android checks, lint, Debug APK, unsigned Release APK, and Audio Engine benchmark APK assembly completed successfully.
+
+The benchmark APK was assembled but not executed. The emulator results do not replace physical-device network-loss, Airplane Mode, audio-route, acoustic, latency, thermal, or battery validation.
 
 ## Free-tier advertisement contract
 
