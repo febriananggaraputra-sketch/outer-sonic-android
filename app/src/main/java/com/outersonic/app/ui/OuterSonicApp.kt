@@ -36,6 +36,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,6 +78,10 @@ import com.outersonic.app.ui.theme.SonicAnimatedSpectrum
 import com.outersonic.app.ui.theme.SonicFuturisticBackdrop
 import com.outersonic.app.ui.theme.SonicGlassPanel
 import com.outersonic.app.ui.theme.SonicSectionCaption
+import com.outersonic.app.onboarding.FIRST_RUN_GUIDE_STEP_COUNT
+import com.outersonic.app.onboarding.FirstRunGuideDialog
+import com.outersonic.app.onboarding.FirstRunGuidePreferences
+import com.outersonic.app.onboarding.HelpCenterScreen
 
 private enum class AppTab {
     HOME,
@@ -101,6 +106,19 @@ private enum class MorePage {
 @Composable
 fun OuterSonicApp() {
     val context = LocalContext.current
+    val appContext = context.applicationContext
+    val firstRunGuidePreferences = remember(appContext) {
+        FirstRunGuidePreferences(appContext)
+    }
+    var showFirstRunGuide by rememberSaveable {
+        mutableStateOf(!firstRunGuidePreferences.isComplete())
+    }
+    var firstRunGuideStep by rememberSaveable { mutableStateOf(0) }
+    fun completeFirstRunGuide() {
+        firstRunGuidePreferences.setCompleted(true)
+        showFirstRunGuide = false
+        firstRunGuideStep = 0
+    }
     val deviceReader = remember(context) { AndroidOutputDeviceReader(context) }
     val systemEffectInventoryReader = remember(context) {
         SystemAudioEffectInventoryReader()
@@ -226,11 +244,26 @@ fun OuterSonicApp() {
                 page = selectedMorePage,
                 membershipStatus = membershipStatus,
                 onNavigate = { selectedMorePage = it },
+                onReplayGuide = {
+                    firstRunGuideStep = 0
+                    showFirstRunGuide = true
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             )
         }
+        }
+        if (showFirstRunGuide) {
+            FirstRunGuideDialog(
+                stepIndex = firstRunGuideStep,
+                onBack = { firstRunGuideStep = (firstRunGuideStep - 1).coerceAtLeast(0) },
+                onNext = {
+                    firstRunGuideStep = (firstRunGuideStep + 1).coerceAtMost(FIRST_RUN_GUIDE_STEP_COUNT - 1)
+                },
+                onSkip = ::completeFirstRunGuide,
+                onFinish = ::completeFirstRunGuide
+            )
         }
     }
 }
@@ -340,6 +373,7 @@ private fun MoreScreen(
     page: MorePage,
     membershipStatus: PremiumMembershipStatus,
     onNavigate: (MorePage) -> Unit,
+    onReplayGuide: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val pageTitle = when (page) {
@@ -424,8 +458,14 @@ private fun MoreScreen(
                     onClick = { onNavigate(MorePage.CHANGELOG) }
                 )
                 MoreMenuItemCard(
+                    title = "Replay Guided Setup",
+                    subtitle = "Open the beginner-friendly app tour again",
+                    marker = "GO",
+                    onClick = onReplayGuide
+                )
+                MoreMenuItemCard(
                     title = "Help & Support",
-                    subtitle = "Playback, presets, OS ULTRA and compatibility",
+                    subtitle = "Search guides, permissions, troubleshooting and glossary",
                     marker = "?",
                     onClick = { onNavigate(MorePage.HELP) }
                 )
@@ -485,7 +525,7 @@ private fun MoreScreen(
                             membershipStatus.hasOwnerTeamAccess ->
                                 "Owner Team access is limited to the specific capabilities assigned to this account by the primary Owner. It does not grant Owner status or global Premium benefits."
                             else ->
-                                "Premium is an account membership, not a separate sound workspace. An active, verified subscription unlocks OS ULTRA."
+                                "Premium is an account membership, not a separate sound workspace. An active, verified subscription unlocks OS ULTRA and removes all in-app ads."
                         },
                         color = SonicColors.textPrimary,
                         style = MaterialTheme.typography.bodyMedium,
@@ -498,7 +538,7 @@ private fun MoreScreen(
                             membershipStatus.hasOwnerTeamAccess ->
                                 "The primary Owner alone can manage team invitations and permissions. This account cannot invite, remove or promote other members."
                             else ->
-                                "Account sign-in, Google Play Billing, purchase verification and restore-purchase have not been implemented yet. No purchase can be made or verified in this build. When Billing is connected, available member presets will apply immediately when selected—without a QA test switch."
+                                "Account sign-in, Google Play Billing, purchase verification/restore, and AdMob/UMP are not connected in this build. No purchase can be made or verified, and no live ads are served. The planned Free policy is one small banner on Home or Free Presets only while online and idle; no full-screen, pop-up, rewarded/video, or playback-screen ads. Verified Premium will be ad-free and unlock OS ULTRA."
                         },
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
@@ -608,25 +648,9 @@ private fun MoreScreen(
             }
 
             MorePage.HELP -> {
-                MoreInfoCard(
-                    heading = "INTERNAL PLAYER",
-                    title = "Keep playback running outside the app",
-                    body = "Start a supported track in Studio. You can then return to Home, open another app or lock the screen. The Android media playback notification provides system playback controls."
-                )
-                MoreInfoCard(
-                    heading = "PRESETS",
-                    title = "Select once; the active preset remains selected",
-                    body = "Changing Home/Studio pages should not reset the sound. Manual EQ edits turn the built-in preset selection into a custom sound state. Enabling OS ULTRA should not turn off the selected EQ."
-                )
-                MoreInfoCard(
-                    heading = "OS ULTRA",
-                    title = "Premium member sound space",
-                    body = "Available only with verified Premium membership. Current v1 is conservative stereo widening with a short side reflection; it is not Dolby Atmos, HRTF or discrete multichannel surround."
-                )
-                MoreInfoCard(
-                    heading = "COMPATIBILITY",
-                    title = "Know what is actually processed",
-                    body = "Current DSP is for supported PCM16 playback in Outer Sonic's Internal Player. Third-party app processing is device- and session-dependent and must be physically verified; it is not guaranteed by media-session detection."
+                HelpCenterScreen(
+                    onReplayGuide = onReplayGuide,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
@@ -1045,12 +1069,23 @@ private fun DeviceCenterScreen(
         BrandHeader()
         SonicGlassPanel {
             SectionHeading("DEVICE CENTER")
-            Text(
-                text = "Audio outputs",
-                color = SonicColors.textPrimary,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Audio outputs",
+                    color = SonicColors.textPrimary,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                ContextualHelpButton(
+                    title = "Audio outputs",
+                    message = "This is Android's inventory of available output endpoints. A listed speaker, Bluetooth device or USB DAC does not prove that media is using it. The active Internal Player route is read separately from the AudioTrack during playback. Device inventory and route detection do not prove that an external app is being processed or provide acoustic calibration.",
+                    testTag = "contextual_help_device_outputs"
+                )
+            }
             Text(
                 text = "This list updates automatically when Android reports an output device connected or disconnected. These endpoints do not confirm the active media route or Outer Sonic processing.",
                 color = SonicColors.textSecondary,

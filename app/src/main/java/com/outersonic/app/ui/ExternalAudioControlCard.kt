@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -37,6 +38,7 @@ import com.outersonic.app.audio.external.canToggleGlobalOutputEqualizer
 import com.outersonic.app.audio.external.externalAudioServiceStatusLabel
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerState
 import com.outersonic.app.ui.theme.SonicColors
+import com.outersonic.app.ui.ContextualHelpButton
 import com.outersonic.app.ui.theme.SonicGlassPanel
 
 @Composable
@@ -150,13 +152,23 @@ fun ExternalAudioControlCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                "EXTERNAL AUDIO",
-                color = SonicColors.electricCyan,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.4.sp
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    "EXTERNAL AUDIO",
+                    color = SonicColors.electricCyan,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp
+                )
+                ContextualHelpButton(
+                    title = "External Audio",
+                    message = "External Audio is an experimental Android output-effect route. Availability and audible behavior depend on Android, OEM firmware, the audio-effects stack and the active player route. A running service or acquired native effect control does not prove that an external app's audio is being processed. Media-session detection is metadata only. Use the Internal Player for Outer Sonic's supported PCM16 DSP path. Bypass suspends an available effect, Resume restores it, and Turn Off stops the service.",
+                    testTag = "contextual_help_external_audio"
+                )
+            }
             Text(
                 statusLabel,
                 color = if (status.processingPathVerified) {
