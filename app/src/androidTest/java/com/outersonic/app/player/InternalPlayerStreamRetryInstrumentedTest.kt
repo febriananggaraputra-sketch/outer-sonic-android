@@ -201,7 +201,7 @@ class InternalPlayerStreamRetryInstrumentedTest {
         private val serverSocket = ServerSocket().apply {
             reuseAddress = true
             bind(InetSocketAddress("127.0.0.1", port))
-            soTimeout = SERVER_RESPONSE_TIMEOUT_SECONDS * 1_000
+            soTimeout = (SERVER_RESPONSE_TIMEOUT_SECONDS * 1_000).toInt()
         }
         private val responseLatch = CountDownLatch(1)
         private val requestFailure = AtomicReference<Throwable?>(null)
