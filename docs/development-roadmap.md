@@ -173,18 +173,48 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 - Every supported route is named explicitly; unsupported paths bypass safely.
 - Any later HRTF/binaural feature uses properly licensed and attributable data and passes independent latency, phase, and listening validation.
 
-## Stage 7 — AI advanced, account, cloud, and monetization
+## Stage 7 — Offline/online resilience, account, and monetization
+
+**Product contract**
+- Core local playback, DSP, built-in presets, AI Pickup v1, saved Personal Presets, and local device profiles work without sign-in or internet.
+- Offline playback is guaranteed only for media stored on the device and accessible locally. A cloud document provider may still fetch content over a network.
+- Online playback uses compatible direct HTTPS media URLs in Media3, including supported HLS/DASH streams. Remote streams are not downloaded or cached for offline replay.
+- Internal Player connectivity status is derived from the Android default-network callback; ONLINE requires both internet capability and Android validation. Limited, checking, offline, and unavailable states are not conflated, and local playback is never gated by this indicator.
+- External Audio remains experimental and device-dependent; online/offline support does not imply universal third-party app processing.
+- Free-tier ads are limited to one small banner slot on Home or the Free Preset library, never both simultaneously. Requests are allowed only with validated internet, current consent approval, configured AdMob IDs, and no active audio playback.
+- No full-screen, interstitial, app-open, rewarded, autoplay-video, audio, notification, Player/EQ, Device Center, Account, or OS ULTRA ads.
+- Verified Premium, primary Owner, and Owner Team accounts must not request ads. Premium benefits are ad-free use plus access to implemented OS ULTRA and available Premium recipes.
+- No local switch or client-only preference may grant paid Premium entitlement.
+
+**Current verified implementation (26 December 2026)**
+- The Internal Player already accepts local file/document URIs and compatible direct HTTPS media URLs. The PCM16 integration test uses a generated local file-URI WAV fixture; this verifies a local digital playback route, not an Airplane Mode physical test.
+- Built-in presets, DSP settings, Personal Presets, and per-output profiles are stored locally.
+- HLS/DASH Media3 modules are present. Direct streaming needs a network; there is no remote-stream download/cache feature.
+- FreeTierAdPolicy is a tested eligibility gate only. AdMob/UMP SDK integration and live ad serving are not configured; no ads are currently served.
+- The app still supplies PremiumMembershipStatus.FREE. Sign-in, Play Billing, backend purchase verification, subscription restore, and cloud entitlements are not implemented. No real Premium purchase can currently be made or verified.
+- In Debug, OS ULTRA access is intentionally opened for engineering QA; Release continues to enforce verified account access.
+- The Internal Player now reports Android-validated default-network status only while its screen is composed; this is informational and never gates local media or DSP.
+- Retry playback is shown only for Media3 network-connection failure/timeout errors and requires an explicit user action; no automatic retry loop is used.
+- The integrated Stage 7 branch passed CI #553 at `23f633f24b88c340ef32fd9908ae3a0db455855d`: 166 Audio Engine JVM + 135 App JVM + 60 API 35 emulator tests = **361 passed, 0 failed, 0 errors, 0 skipped**.
+
 **Deliverables**
-- Advanced AI assistant and recommendations.
-- Optional account, profile sync, and backup.
-- Subscription entitlement and purchase restoration.
-- Free-tier ad policy without interrupting playback.
+- Offline-first local playback regression tests and a documented online stream boundary.
+- Connectivity-aware Internal Player status, graceful network-stream errors, and an explicit user-triggered retry action for network failures without blocking local features.
+- Free-tier banner eligibility policy and consent-aware ad integration using the current supported Google Mobile Ads SDK path.
+- Account sign-in, account/data deletion and privacy flows.
+- Google Play monthly/yearly subscription offers with localized pricing read from Play, verified subscription state, restore, renewal/cancellation handling, and offline-cached signed entitlement.
+- Ad-free Premium gate plus OS ULTRA entitlement, with server-side purchase verification and abuse protection.
 
 **Exit criteria**
-- Offline core remains functional.
-- Account/data deletion and privacy flows are implemented.
-- Entitlement tests pass.
-- No ad plays over active listening.
+- Physical Airplane Mode testing confirms app launch, local file playback, presets, EQ, OS ULTRA (for an entitled account), and saved settings remain usable offline.
+- Network loss during a remote stream produces a recoverable player error and does not disable local playback or local DSP.
+- A cloud-provider URI is not advertised as offline-ready unless it is actually stored locally.
+- Unit tests prove ads are blocked offline, without consent, without configured IDs, during audio playback, on restricted surfaces, and for Premium/Owner/Owner Team.
+- No ad interrupts, overlays, replaces, or plays over listening.
+- UMP consent is refreshed on app launch and canRequestAds() gates each request; privacy options are available when required.
+- Subscription product details and localized prices come from Google Play. Only server-verified active purchases grant Premium; pending, invalid, refunded, or expired purchases do not.
+- Offline Premium state uses a signed, time-bounded cached entitlement and is revalidated when network returns; it is not a locally editable boolean.
+- Account/data deletion and privacy flows are implemented before account services are released.
 
 ## Stage 8 — Professional sound-system capabilities
 **Deliverables**

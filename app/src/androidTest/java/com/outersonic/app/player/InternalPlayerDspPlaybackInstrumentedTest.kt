@@ -18,6 +18,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,8 +28,9 @@ import org.junit.runner.RunWith
  * Verifies the real Media3 playback path feeds supported PCM16 stereo frames
  * through both processors installed in OuterSonicPlaybackService.
  *
- * This is a digital pipeline integration test. The emulator is configured
- * without audible output, so this test makes no acoustic or device-quality claim.
+ * The fixture is a generated local file-URI WAV, so this exercises the local-media
+ * input path used for offline playback. It does not disable emulator networking,
+ * validate cloud-provider URIs, or make an acoustic/device-quality claim.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -46,8 +49,9 @@ class InternalPlayerDspPlaybackInstrumentedTest {
             context,
             android.content.ComponentName(context, OuterSonicPlaybackService::class.java)
         )
-        val controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
+        var controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
         var controller: MediaController? = null
+        var controllerFutureReleased = false
         var equalizer: TenBandEqualizerProcessor? = null
         var osUltra: OsVirtualSurroundProcessor? = null
         var originalEqualizerSettings: TenBandEqualizerProcessor.Settings? = null
@@ -80,8 +84,12 @@ class InternalPlayerDspPlaybackInstrumentedTest {
             activeOsUltra.setIntensityPercent(TEST_OS_ULTRA_INTENSITY_PERCENT)
             activeOsUltra.setEnabled(true)
 
+            val localMediaUri = Uri.fromFile(wavFile)
+            assertTrue("The generated offline fixture must exist", wavFile.isFile)
+            assertEquals("The integration fixture must use a local file URI", "file", localMediaUri.scheme)
+
             instrumentation.runOnMainSync {
-                connectedController.setMediaItem(MediaItem.fromUri(Uri.fromFile(wavFile)))
+                connectedController.setMediaItem(MediaItem.fromUri(localMediaUri))
                 connectedController.prepare()
                 connectedController.play()
             }
@@ -123,6 +131,51 @@ class InternalPlayerDspPlaybackInstrumentedTest {
                 "OS ULTRA received PCM but did not apply its enabled stereo effect.",
                 activeOsUltra.hasAppliedEffect
             )
+
+            // The UI owns the MediaController, not the playback engine. Releasing
+            // that controller simulates leaving the player screen or destroying
+            // the Activity while audio is still active. The service must retain
+            // the same processors and MediaSession so playback can be reattached.
+            instrumentation.runOnMainSync {
+                MediaController.releaseFuture(controllerFuture)
+            }
+            controller = null
+            controllerFutureReleased = true
+
+            assertSame(
+                "The playback service must retain the EQ processor after the UI controller disconnects.",
+                activeEqualizer,
+                OuterSonicAudioEngine.processor
+            )
+            assertSame(
+                "The playback service must retain the OS ULTRA processor after the UI controller disconnects.",
+                activeOsUltra,
+                OuterSonicAudioEngine.virtualSurroundProcessor
+            )
+
+            controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
+            controllerFutureReleased = false
+            val reconnectedController = controllerFuture.get(
+                CONTROLLER_TIMEOUT_SECONDS,
+                TimeUnit.SECONDS
+            )
+            controller = reconnectedController
+
+            // The CI emulator is deliberately configured with -noaudio. It may
+            // report an AudioTrack I/O error and transition ExoPlayer to paused/idle
+            // after the PCM smoke threshold is reached. That is an emulator output
+            // limitation, not a service-lifecycle signal, so do not use playWhenReady
+            // or playbackState as the persistence assertion here.
+            assertSame(
+                "Reconnecting the UI must attach to the existing playback service processor.",
+                activeEqualizer,
+                OuterSonicAudioEngine.processor
+            )
+            assertSame(
+                "Reconnecting the UI must attach to the existing OS ULTRA processor.",
+                activeOsUltra,
+                OuterSonicAudioEngine.virtualSurroundProcessor
+            )
         } finally {
             instrumentation.runOnMainSync {
                 controller?.stop()
@@ -136,7 +189,9 @@ class InternalPlayerDspPlaybackInstrumentedTest {
                 if (osUltraToRestore != null && osUltraSettingsToRestore != null) {
                     osUltraToRestore.applySettingsSnapshot(osUltraSettingsToRestore)
                 }
-                MediaController.releaseFuture(controllerFuture)
+                if (!controllerFutureReleased) {
+                    MediaController.releaseFuture(controllerFuture)
+                }
             }
             wavFile.delete()
         }
