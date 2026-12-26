@@ -2,6 +2,7 @@ package com.outersonic.app.player
 
 import android.content.ComponentName
 import android.net.Uri
+import android.security.NetworkSecurityPolicy
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -24,6 +25,7 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,6 +50,15 @@ class InternalPlayerStreamRetryInstrumentedTest {
     fun explicitPrepareAndPlayRecoversSameMediaItemAfterConnectionFailure() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
+        val networkSecurityPolicy = NetworkSecurityPolicy.getInstance()
+        assertTrue(
+            "The Debug loopback fixture must permit cleartext only for its local address.",
+            networkSecurityPolicy.isCleartextTrafficPermitted("127.0.0.1")
+        )
+        assertFalse(
+            "The Debug build must continue to reject cleartext traffic to public hosts.",
+            networkSecurityPolicy.isCleartextTrafficPermitted("example.com")
+        )
         val port = ServerSocket(0).use { it.localPort }
         val streamUri = Uri.parse("http://127.0.0.1:$port/retry.wav")
         val sessionToken = SessionToken(
@@ -95,9 +106,11 @@ class InternalPlayerStreamRetryInstrumentedTest {
             )
             val networkError = initialError.get()
             assertNotNull("Media3 must report the initial connection error.", networkError)
+            val errorCodeName = networkError!!.errorCodeName
             assertTrue(
-                "Expected a retryable Media3 network error, got ${networkError?.errorCodeName}.",
-                isRetryablePlayerNetworkError(networkError!!.errorCodeName)
+                "Expected a retryable Media3 network error, got $errorCodeName.",
+                errorCodeName == "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED" ||
+                    errorCodeName == "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT"
             )
 
             // Start serving the exact same URL only after Media3 has reported the failure.
