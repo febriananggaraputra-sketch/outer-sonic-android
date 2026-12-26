@@ -212,7 +212,7 @@ class InternalPlayerStreamRetryInstrumentedTest {
         private val worker = Thread({
             try {
                 serverSocket.accept().use { client ->
-                    client.soTimeout = SERVER_RESPONSE_TIMEOUT_SECONDS * 1_000
+                    client.soTimeout = (SERVER_RESPONSE_TIMEOUT_SECONDS * 1_000).toInt()
                     val reader = BufferedReader(
                         InputStreamReader(client.getInputStream(), Charsets.US_ASCII)
                     )
