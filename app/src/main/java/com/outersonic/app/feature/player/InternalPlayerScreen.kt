@@ -178,6 +178,8 @@ fun InternalPlayerScreen(
     var seekPreviewMs by remember { mutableFloatStateOf(0f) }
     var hasVideoTrack by remember { mutableStateOf(false) }
     var playbackError by remember { mutableStateOf<String?>(null) }
+    var playerConnectivityState by remember { mutableStateOf(PlayerConnectivityState.CHECKING) }
+    var canRetryPlayback by remember { mutableStateOf(false) }
     var showStreamDialog by remember { mutableStateOf(false) }
     var streamUrl by remember { mutableStateOf("") }
     var streamValidationError by remember { mutableStateOf<String?>(null) }
@@ -230,6 +232,17 @@ fun InternalPlayerScreen(
     var dspHasProcessedAudio by remember { mutableStateOf(false) }
     var routedOutputs by remember {
         mutableStateOf(OuterSonicAudioEngine.routedOutputs)
+    }
+
+    DisposableEffect(context, mainExecutor) {
+        val connectivityMonitor = PlayerConnectivityMonitor(
+            context = context,
+            callbackExecutor = mainExecutor
+        ) { state ->
+            playerConnectivityState = state
+        }
+        connectivityMonitor.start()
+        onDispose { connectivityMonitor.stop() }
     }
 
     val selectedOutput = outputs.firstOrNull {
@@ -303,6 +316,7 @@ fun InternalPlayerScreen(
                     currentTitle = mediaItem?.mediaMetadata?.title?.toString()
                         ?.ifBlank { null } ?: "Unknown media"
                     playbackError = null
+                    canRetryPlayback = false
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -314,7 +328,8 @@ fun InternalPlayerScreen(
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    playbackError = error.errorCodeName
+                    canRetryPlayback = isRetryablePlayerNetworkError(error.errorCodeName)
+                    playbackError = describePlayerPlaybackError(error.errorCodeName)
                     isPlaying = false
                 }
 
@@ -576,6 +591,8 @@ fun InternalPlayerScreen(
                 }
             }
 
+            PlayerConnectivityStatusCard(playerConnectivityState)
+
             OutlinedButton(
                 onClick = {
                     streamValidationError = null
@@ -592,17 +609,21 @@ fun InternalPlayerScreen(
             }
 
             playbackError?.let { error ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(
-                        text = "Playback error: $error",
-                        modifier = Modifier.padding(14.dp),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+                PlaybackErrorCard(
+                    message = error,
+                    canRetry = canRetryPlayback,
+                    retryEnabled = controller != null,
+                    onRetry = {
+                        controller?.let { player ->
+                            playbackError = null
+                            canRetryPlayback = false
+                            // Media3 retains the current item after an I/O error.
+                            // Re-prepare only on an explicit user action; never loop retries.
+                            player.prepare()
+                            player.play()
+                        }
+                    }
+                )
             }
 
             Card(
@@ -1158,7 +1179,7 @@ fun InternalPlayerScreen(
                         Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                     Text(
-                        "Use a direct media URL, not a webpage link.",
+                        "Online only: enter a direct HTTPS media URL, not a webpage. The stream needs internet and is not downloaded or cached. For offline playback, use Open audio/video and select media stored on this device.",
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -2760,5 +2781,90 @@ private fun formatTime(positionMs: Long): String {
         "%d:%02d:%02d".format(hours, minutes, seconds)
     } else {
         "%d:%02d".format(minutes, seconds)
+    }
+}
+
+
+@Composable
+internal fun PlaybackErrorCard(
+    message: String,
+    canRetry: Boolean,
+    retryEnabled: Boolean,
+    onRetry: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)
+        ),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Playback error: $message",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (canRetry) {
+                OutlinedButton(
+                    onClick = onRetry,
+                    enabled = retryEnabled,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Retry playback", color = SonicColors.electricCyan)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlayerConnectivityStatusCard(status: PlayerConnectivityState) {
+    val statusColor = when (status) {
+        PlayerConnectivityState.ONLINE -> SonicColors.electricCyan
+        PlayerConnectivityState.LIMITED -> MaterialTheme.colorScheme.error
+        PlayerConnectivityState.CHECKING,
+        PlayerConnectivityState.OFFLINE,
+        PlayerConnectivityState.UNAVAILABLE -> SonicColors.textSecondary
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)
+        ),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "NETWORK STATUS",
+                    color = SonicColors.turquoise,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = status.label,
+                    color = statusColor,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = status.description,
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }
