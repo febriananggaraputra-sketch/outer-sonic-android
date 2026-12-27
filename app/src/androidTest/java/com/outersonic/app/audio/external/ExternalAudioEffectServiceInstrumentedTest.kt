@@ -41,7 +41,7 @@ class ExternalAudioEffectServiceInstrumentedTest {
             )
             assertNotNull("External Audio channel should exist", notificationChannel)
             assertNull("External Audio channel must be silent", notificationChannel.sound)
-            assertFalse("External Audio channel must not vibrate", notificationChannel.shouldVibrate)
+            assertFalse("External Audio channel must not vibrate", notificationChannel.shouldVibrate())
 
             // Media-session presence is not a reason to claim DSP is active.
             ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
