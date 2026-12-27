@@ -599,6 +599,9 @@ class ExternalAudioEffectService : Service() {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(contentIntent)
             .setShowWhen(false)
+            // Preset/status updates reuse this foreground notification; never alert again.
+            .setOnlyAlertOnce(true)
+            .setDefaults(0)
             .setOngoing(true)
 
         if (toggleAction != null) notification.addAction(toggleAction)
@@ -627,7 +630,7 @@ class ExternalAudioEffectService : Service() {
         const val ACTION_REFRESH = "com.outersonic.app.action.EXTERNAL_AUDIO_REFRESH"
         const val EXTRA_PRESET_ID = "com.outersonic.app.extra.EXTERNAL_PRESET_ID"
 
-        const val NOTIFICATION_CHANNEL_ID = "outer_sonic_external_audio"
+        const val NOTIFICATION_CHANNEL_ID = "outer_sonic_external_audio_silent_v2"
         const val NOTIFICATION_ID = 5301
         private const val PREFERENCES_NAME = "external_audio_service"
         private const val KEY_ENABLED = "enabled"
@@ -653,6 +656,12 @@ class ExternalAudioEffectService : Service() {
                 ).apply {
                     description = context.getString(R.string.external_audio_notification_channel_description)
                     setShowBadge(false)
+                    // This is a persistent service-status notification, not an alert.
+                    // A new channel ID migrates existing installs away from any older
+                    // user/device channel configuration that may have enabled sound.
+                    setSound(null, null)
+                    enableVibration(false)
+                    enableLights(false)
                     lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 }
                 manager.createNotificationChannel(channel)
