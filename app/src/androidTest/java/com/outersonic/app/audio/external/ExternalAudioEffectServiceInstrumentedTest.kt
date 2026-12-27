@@ -36,13 +36,6 @@ class ExternalAudioEffectServiceInstrumentedTest {
             val manager = context.getSystemService(NotificationManager::class.java)
             assertNotNull(manager)
 
-            val notificationChannel = manager.getNotificationChannel(
-                ExternalAudioEffectService.NOTIFICATION_CHANNEL_ID
-            )
-            assertNotNull("External Audio channel should exist", notificationChannel)
-            assertNull("External Audio channel must be silent", notificationChannel.sound)
-            assertFalse("External Audio channel must not vibrate", notificationChannel.shouldVibrate())
-
             // Media-session presence is not a reason to claim DSP is active.
             ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
             ExternalAudioStatusHub.setMediaSessions(
@@ -65,6 +58,21 @@ class ExternalAudioEffectServiceInstrumentedTest {
                 "Foreground notification should be visible",
                 awaitCondition(5_000) { currentNotification(manager) != null }
             )
+
+            // The service start path creates the versioned channel. Inspect it only
+            // after the service has run, not before its lazy channel-creation point.
+            val notificationChannel = manager.getNotificationChannel(
+                ExternalAudioEffectService.NOTIFICATION_CHANNEL_ID
+            )
+            assertNotNull("External Audio channel should exist after service start", notificationChannel)
+            assertEquals(
+                "External Audio channel must use low, non-intrusive importance",
+                NotificationManager.IMPORTANCE_LOW,
+                notificationChannel.importance
+            )
+            assertNull("External Audio channel must be silent", notificationChannel.sound)
+            assertFalse("External Audio channel must not vibrate", notificationChannel.shouldVibrate())
+            assertFalse("External Audio channel must not use notification lights", notificationChannel.shouldShowLights())
 
             val statusOnly = currentNotification(manager)!!
             assertTrue(
