@@ -55,10 +55,7 @@ class OuterSonicPlaybackService : MediaSessionService() {
         processor.onSettingsChanged = settingsStore::save
 
         val surroundProcessor = OsVirtualSurroundProcessor()
-        settingsStore.loadOsUltraSettings()?.let { saved ->
-            surroundProcessor.setEnabled(saved.enabled)
-            surroundProcessor.setIntensityPercent(saved.intensityPercent)
-        }
+        settingsStore.loadOsUltraSettings()?.let(surroundProcessor::applySettingsSnapshot)
         surroundProcessor.onSettingsChanged = settingsStore::saveOsUltraSettings
 
         equalizerProcessor = processor

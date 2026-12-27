@@ -7,7 +7,14 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.platform.app.InstrumentationRegistry
+import com.outersonic.app.onboarding.FirstRunGuidePreferences
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
@@ -16,15 +23,21 @@ class OuterSonicMoreNavigationInstrumentedTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @Before
+    fun markFirstRunGuideCompleteForExistingNavigationJourneys() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        FirstRunGuidePreferences(context).setCompleted(true)
+    }
+
     @Test
     fun debugBuildOpensOsUltraWithoutPremiumOrOwnerMembership() {
         composeRule.setContent {
             OuterSonicApp()
         }
 
-        // The Home quick link sits below the external-media cards. Bring it
-        // into view before clicking, then verify that it selected the OS ULTRA
-        // Studio tab rather than merely matching a label elsewhere.
+        // Quick Access is intentionally near the top of Home. Verify that the
+        // shortcut selects the OS ULTRA Studio tab rather than only matching
+        // a label elsewhere.
         composeRule.onNodeWithText("OS ULTRA")
             .performScrollTo()
             .performClick()
@@ -65,9 +78,48 @@ class OuterSonicMoreNavigationInstrumentedTest {
 
         composeRule.onNodeWithContentDescription("PRESETS").assertIsSelected()
         composeRule.onNodeWithText("FREE SOUND COLLECTION").assertExists()
-        composeRule.onNodeWithContentDescription("PLAYER").assertDoesNotExist()
+        assertTrue(
+            "The preset destination should not expose the Player-only tab",
+            composeRule.onAllNodesWithContentDescription("PLAYER").fetchSemanticsNodes().isEmpty()
+        )
 
         composeRule.onNodeWithContentDescription("STUDIO").performClick()
         composeRule.onNodeWithContentDescription("PLAYER").assertIsSelected()
     }
+
+    @Test
+    fun helpCenterSearchesGuidanceAndCanReplayTheTourFromMore() {
+        composeRule.setContent {
+            OuterSonicApp()
+        }
+
+        composeRule.onNodeWithText("MORE").performClick()
+        composeRule.onNodeWithText("Help & Support").performClick()
+        composeRule.onNodeWithText("Search Help Center")
+            .performScrollTo()
+            .performTextInput("Notification Access")
+
+        composeRule.onNodeWithText("Notification Access is optional")
+            .performScrollTo()
+            .assertIsDisplayed()
+        assertTrue(
+            "Search should hide unrelated Help Center articles",
+            composeRule.onAllNodesWithText("Graphic EQ and Parametric EQ").fetchSemanticsNodes().isEmpty()
+        )
+
+        composeRule.onNodeWithText("Replay guided setup")
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithText("Welcome to Outer Sonic").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("Choose an audio output").assertIsDisplayed()
+        composeRule.onNodeWithText("Back").performClick()
+        composeRule.onNodeWithText("Welcome to Outer Sonic").assertIsDisplayed()
+        composeRule.onNodeWithText("Skip setup").performClick()
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        org.junit.Assert.assertTrue(FirstRunGuidePreferences(context).isComplete())
+    }
+
 }
