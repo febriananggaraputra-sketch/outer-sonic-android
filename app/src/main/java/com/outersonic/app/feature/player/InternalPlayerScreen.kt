@@ -114,6 +114,7 @@ import com.outersonic.app.audio.PresetCategory
 import com.outersonic.app.audio.TenBandEqualizerProcessor
 import com.outersonic.app.device.OutputDevice
 import com.outersonic.app.player.OuterSonicPlaybackService
+import com.outersonic.app.ui.ContextualHelpButton
 import com.outersonic.app.ui.theme.SonicColors
 import com.outersonic.app.ui.theme.SonicAnimatedSpectrum
 import com.outersonic.app.ui.theme.SonicGlassPanel
@@ -177,6 +178,8 @@ fun InternalPlayerScreen(
     var seekPreviewMs by remember { mutableFloatStateOf(0f) }
     var hasVideoTrack by remember { mutableStateOf(false) }
     var playbackError by remember { mutableStateOf<String?>(null) }
+    var playerConnectivityState by remember { mutableStateOf(PlayerConnectivityState.CHECKING) }
+    var canRetryPlayback by remember { mutableStateOf(false) }
     var showStreamDialog by remember { mutableStateOf(false) }
     var streamUrl by remember { mutableStateOf("") }
     var streamValidationError by remember { mutableStateOf<String?>(null) }
@@ -229,6 +232,17 @@ fun InternalPlayerScreen(
     var dspHasProcessedAudio by remember { mutableStateOf(false) }
     var routedOutputs by remember {
         mutableStateOf(OuterSonicAudioEngine.routedOutputs)
+    }
+
+    DisposableEffect(context, mainExecutor) {
+        val connectivityMonitor = PlayerConnectivityMonitor(
+            context = context,
+            callbackExecutor = mainExecutor
+        ) { state ->
+            playerConnectivityState = state
+        }
+        connectivityMonitor.start()
+        onDispose { connectivityMonitor.stop() }
     }
 
     val selectedOutput = outputs.firstOrNull {
@@ -302,6 +316,7 @@ fun InternalPlayerScreen(
                     currentTitle = mediaItem?.mediaMetadata?.title?.toString()
                         ?.ifBlank { null } ?: "Unknown media"
                     playbackError = null
+                    canRetryPlayback = false
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -313,7 +328,8 @@ fun InternalPlayerScreen(
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    playbackError = error.errorCodeName
+                    canRetryPlayback = isRetryablePlayerNetworkError(error.errorCodeName)
+                    playbackError = describePlayerPlaybackError(error.errorCodeName)
                     isPlaying = false
                 }
 
@@ -575,6 +591,8 @@ fun InternalPlayerScreen(
                 }
             }
 
+            PlayerConnectivityStatusCard(playerConnectivityState)
+
             OutlinedButton(
                 onClick = {
                     streamValidationError = null
@@ -591,17 +609,21 @@ fun InternalPlayerScreen(
             }
 
             playbackError?.let { error ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(
-                        text = "Playback error: $error",
-                        modifier = Modifier.padding(14.dp),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+                PlaybackErrorCard(
+                    message = error,
+                    canRetry = canRetryPlayback,
+                    retryEnabled = controller != null,
+                    onRetry = {
+                        controller?.let { player ->
+                            playbackError = null
+                            canRetryPlayback = false
+                            // Media3 retains the current item after an I/O error.
+                            // Re-prepare only on an explicit user action; never loop retries.
+                            player.prepare()
+                            player.play()
+                        }
+                    }
+                )
             }
 
             Card(
@@ -613,7 +635,18 @@ fun InternalPlayerScreen(
                     modifier = Modifier.padding(15.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("PLAYBACK STATUS", color = SonicColors.turquoise, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("PLAYBACK STATUS", color = SonicColors.turquoise, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        ContextualHelpButton(
+                            title = "Internal Player status",
+                            message = "This status describes the in-app Media3 playback and DSP state. It can report when the equalizer has received supported PCM audio, but it does not measure acoustic quality or prove that a particular speaker or headset is performing well. Third-party app audio is not routed through this supported Internal Player DSP path.",
+                            testTag = "contextual_help_internal_playback"
+                        )
+                    }
                     Text(
                         text = "Media3 playback service with audio focus and background media controls.",
                         color = SonicColors.textSecondary,
@@ -1146,7 +1179,7 @@ fun InternalPlayerScreen(
                         Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                     Text(
-                        "Use a direct media URL, not a webpage link.",
+                        "Online only: enter a direct HTTPS media URL, not a webpage. The stream needs internet and is not downloaded or cached. For offline playback, use Open audio/video and select media stored on this device.",
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -1201,13 +1234,24 @@ private fun ActiveOutputRouteCard(
             modifier = Modifier.padding(17.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                "ADAPTIVE INTEGRATION",
-                color = SonicColors.turquoise,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.4.sp
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "ADAPTIVE INTEGRATION",
+                    color = SonicColors.turquoise,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp
+                )
+                ContextualHelpButton(
+                    title = "Active output route",
+                    message = "The route shown here comes from the AudioTrack used by Media3 while the Internal Player is playing. Before playback, or while Android has not reported a route, the route remains unknown rather than guessed from connected devices. Matching this route to the output inventory selects an AI Pickup target only; it never applies a profile automatically.",
+                    testTag = "contextual_help_active_route"
+                )
+            }
             Text(
                 "Internal Player output route",
                 color = SonicColors.textPrimary,
@@ -1274,13 +1318,24 @@ private fun AiPickupCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                "AI PICKUP",
-                color = SonicColors.electricCyan,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.4.sp
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "AI PICKUP",
+                    color = SonicColors.electricCyan,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp
+                )
+                ContextualHelpButton(
+                    title = "AI Pickup",
+                    message = "AI Pickup selects a conservative starting profile from Android-reported output type and, for Bluetooth, the reported product name. It does not analyse the audio signal or measure headphone or speaker frequency response. A matching active AudioTrack route can select the recommendation target, but the profile is only applied after you press Apply. Treat generic TWS and speaker suggestions as starting points, not model-specific calibration.",
+                    testTag = "contextual_help_ai_pickup"
+                )
+            }
             Text(
                 "Device-aware sound recommendation",
                 color = SonicColors.textPrimary,
@@ -1504,13 +1559,23 @@ private fun OsUltraCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        "OS ULTRA",
-                        color = SonicColors.electricCyan,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.3.sp
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            "OS ULTRA",
+                            color = SonicColors.electricCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.3.sp
+                        )
+                        ContextualHelpButton(
+                            title = "OS ULTRA v1",
+                            message = "OS ULTRA v1 uses conservative stereo widening and a short side reflection on supported stereo PCM16 frames inside the Internal Player. It is not HRTF, binaural rendering, Dolby Atmos or discrete multichannel surround. Mono, multichannel and compressed passthrough paths are not processed by this v1 effect. External Audio can map tonal EQ only; spatial widening and reflection stay inside Internal Player.",
+                            testTag = "contextual_help_os_ultra"
+                        )
+                    }
                     Text(
                         "Immersive stereo stage · v1",
                         color = SonicColors.textSecondary,
@@ -2084,13 +2149,23 @@ private fun EqualizerCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        "10-BAND EQUALIZER",
-                        color = SonicColors.electricCyan,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.3.sp
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            "10-BAND EQUALIZER",
+                            color = SonicColors.electricCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.3.sp
+                        )
+                        ContextualHelpButton(
+                            title = "10-band equalizer",
+                            message = "The ten sliders adjust frequency bands from 31 Hz to 16 kHz. Positive gain boosts increase signal level and can use up digital headroom; start with small changes and compare at matched loudness. This equalizer processes supported PCM playback in the Internal Player, not all Android apps system-wide.",
+                            testTag = "contextual_help_graphic_eq"
+                        )
+                    }
                     Text(
                         if (processorAvailable) "PCM audio processor" else "Connecting audio engine…",
                         color = SonicColors.textSecondary,
@@ -2292,8 +2367,18 @@ private fun ParametricEqCard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("PARAMETRIC EQ", color = SonicColors.electricCyan, fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("PARAMETRIC EQ", color = SonicColors.electricCyan, fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    ContextualHelpButton(
+                        title = "Parametric EQ",
+                        message = "Each of the five biquad bands can be enabled and tuned by filter type, frequency, Q or shelf slope, and gain. A peaking filter's Q controls its bandwidth; shelving filters use shelf slope. Larger positive boosts can reduce headroom. These filters apply only to supported PCM16 playback in the Internal Player.",
+                        testTag = "contextual_help_parametric_eq"
+                    )
+                }
                 Text("Five precision biquad bands", color = SonicColors.textPrimary,
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
@@ -2439,8 +2524,18 @@ private fun PreampHeadroomCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("GAIN STAGING", color = SonicColors.electricCyan, fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text("GAIN STAGING", color = SonicColors.electricCyan, fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                        ContextualHelpButton(
+                            title = "Gain staging and headroom",
+                            message = "Auto Headroom estimates the combined EQ and tone-filter response and reduces preamp gain to make room for boosts. Manual Preamp provides additional level adjustment. The limiter shown here is a sample-peak limiter with a smoothed release, not an oversampled true-peak limiter or a guarantee against every inter-sample peak. Keep levels conservative and listen for distortion.",
+                            testTag = "contextual_help_gain_staging"
+                        )
+                    }
                     Text("Preamp & automatic headroom", color = SonicColors.textPrimary,
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
@@ -2513,13 +2608,24 @@ private fun ToneEnhancerCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                "TONE ENHANCERS",
-                color = SonicColors.electricCyan,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.3.sp
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "TONE ENHANCERS",
+                    color = SonicColors.electricCyan,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.3.sp
+                )
+                ContextualHelpButton(
+                    title = "Tone enhancers",
+                    message = "Bass Booster is a low-shelf filter around 100 Hz, Vocal Enhancement focuses around 2.5 kHz, and Treble Enhancement is a high-shelf filter around 8 kHz. Each control is a separate gain stage. Strong boosts can sound harsh or consume headroom, so make small adjustments. The master DSP switch bypasses these stages.",
+                    testTag = "contextual_help_tone_enhancers"
+                )
+            }
             Text(
                 "Dedicated tone controls in addition to the 10-band equalizer.",
                 color = SonicColors.textSecondary,
@@ -2675,5 +2781,90 @@ private fun formatTime(positionMs: Long): String {
         "%d:%02d:%02d".format(hours, minutes, seconds)
     } else {
         "%d:%02d".format(minutes, seconds)
+    }
+}
+
+
+@Composable
+internal fun PlaybackErrorCard(
+    message: String,
+    canRetry: Boolean,
+    retryEnabled: Boolean,
+    onRetry: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)
+        ),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Playback error: $message",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (canRetry) {
+                OutlinedButton(
+                    onClick = onRetry,
+                    enabled = retryEnabled,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Retry playback", color = SonicColors.electricCyan)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlayerConnectivityStatusCard(status: PlayerConnectivityState) {
+    val statusColor = when (status) {
+        PlayerConnectivityState.ONLINE -> SonicColors.electricCyan
+        PlayerConnectivityState.LIMITED -> MaterialTheme.colorScheme.error
+        PlayerConnectivityState.CHECKING,
+        PlayerConnectivityState.OFFLINE,
+        PlayerConnectivityState.UNAVAILABLE -> SonicColors.textSecondary
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = SonicColors.glassSurface.copy(alpha = 0.76f)
+        ),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "NETWORK STATUS",
+                    color = SonicColors.turquoise,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = status.label,
+                    color = statusColor,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = status.description,
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }
