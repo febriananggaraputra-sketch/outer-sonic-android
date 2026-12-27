@@ -40,6 +40,7 @@ import com.outersonic.app.audio.external.LegacyGlobalEqualizerState
 import com.outersonic.app.ui.theme.SonicColors
 import com.outersonic.app.ui.ContextualHelpButton
 import com.outersonic.app.ui.theme.SonicGlassPanel
+import java.util.Locale
 
 @Composable
 fun ExternalAudioControlCard(
@@ -165,7 +166,7 @@ fun ExternalAudioControlCard(
                 )
                 ContextualHelpButton(
                     title = "External Audio",
-                    message = "External Audio is an experimental Android output-effect route. Availability and audible behavior depend on Android, OEM firmware, the audio-effects stack and the active player route. A running service or acquired native effect control does not prove that an external app's audio is being processed. Media-session detection is metadata only. Use the Internal Player for Outer Sonic's supported PCM16 DSP path. Bypass suspends an available effect, Resume restores it, and Turn Off stops the service.",
+                    message = "External Audio is an experimental Android output-effect route. Availability and audible behavior depend on Android, OEM firmware, the audio-effects stack and the active player route. A running service or acquired native effect control does not prove that an external app's audio is being processed. Media-session detection is metadata only. Use the Internal Player for Outer Sonic's supported PCM16 DSP path. Resume reapplies the selected preset. Bypass restores the native EQ values captured when the controller opened and is not guaranteed to be flat. Turn Off releases the effect and stops the service.",
                     testTag = "contextual_help_external_audio"
                 )
             }
@@ -191,6 +192,11 @@ fun ExternalAudioControlCard(
         if (status.serviceRunning && globalEqBypassed) {
             Text(
                 text = "Bypass is active: Free and OS ULTRA presets are queued and will take effect after Resume.",
+                color = SonicColors.textSecondary,
+                fontSize = 10.sp
+            )
+            Text(
+                text = "Resume reapplies the selected preset. Bypass restores the native EQ values captured when the controller opened; it is not a guaranteed flat response.",
                 color = SonicColors.textSecondary,
                 fontSize = 10.sp
             )
@@ -349,6 +355,77 @@ fun ExternalAudioControlCard(
                 fontSize = 10.sp
             )
         }
+        if (globalStatus.bandCount > 0 && globalStatus.nativeBandCentersHz.size == globalStatus.bandCount) {
+            Text(
+                text = "Native EQ · ${globalStatus.bandCount} bands · readback ${globalStatus.readableBandCount}/${globalStatus.bandCount} · ${globalStatus.matchingBandCount} matched",
+                color = SonicColors.turquoise,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (!compact || detailsExpanded) {
+                Text(
+                    text = "Native centers: ${globalStatus.nativeBandCentersHz.joinToString(" / ")} Hz",
+                    color = SonicColors.textSecondary,
+                    fontSize = 10.sp
+                )
+                val minimumLevel = globalStatus.nativeMinimumLevelMillibels
+                val maximumLevel = globalStatus.nativeMaximumLevelMillibels
+                if (minimumLevel != null && maximumLevel != null) {
+                    Text(
+                        text = "Native range: ${formatNativeMillibels(minimumLevel)} to ${formatNativeMillibels(maximumLevel)}",
+                        color = SonicColors.textSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+                val expectedLabel = if (globalStatus.isOriginalNativeState) {
+                    "Restored native baseline"
+                } else {
+                    "Expected mapped levels"
+                }
+                if (globalStatus.expectedBandLevelsMillibels.size == globalStatus.bandCount) {
+                    Text(
+                        text = expectedLabel + ": " + globalStatus.nativeBandCentersHz.zip(globalStatus.expectedBandLevelsMillibels)
+                            .joinToString(" · ") { (frequency, level) ->
+                                "${frequency} Hz ${formatNativeMillibels(level.toInt())}"
+                            },
+                        color = SonicColors.textSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+                if (globalStatus.readBackBandLevelsMillibels.size == globalStatus.bandCount) {
+                    Text(
+                        text = "Native readback: " + globalStatus.nativeBandCentersHz.indices.joinToString(" · ") { index ->
+                            val level = globalStatus.readBackBandLevelsMillibels[index]
+                            "${globalStatus.nativeBandCentersHz[index]} Hz ${level?.let { formatNativeMillibels(it.toInt()) } ?: "n/a"}"
+                        },
+                        color = SonicColors.textSecondary,
+                        fontSize = 10.sp
+                    )
+                    Text(
+                        text = "Readback match: ${globalStatus.matchingBandCount}/${globalStatus.bandCount} matched · ${globalStatus.readableBandCount}/${globalStatus.bandCount} readable",
+                        color = SonicColors.textSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+                if (!globalStatus.isOriginalNativeState &&
+                    globalStatus.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED &&
+                    globalStatus.positiveGainOffsetDb > 0.01f
+                ) {
+                    Text(
+                        text = "Headroom offset: ${formatNativeDb(-globalStatus.positiveGainOffsetDb)} dB. Positive peaks are shifted down because native EQ has no independent preamp.",
+                        color = SonicColors.textSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+                if (globalStatus.state == LegacyGlobalEqualizerState.BYPASSED || status.bypassed) {
+                    Text(
+                        text = "Bypass restores the captured native EQ baseline; it does not guarantee flat response.",
+                        color = SonicColors.textSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+        }
         accessHint?.let { hint ->
             Text(text = hint, color = SonicColors.turquoise, fontSize = 11.sp)
         }
@@ -362,3 +439,10 @@ fun ExternalAudioControlCard(
         }
     }
 }
+
+
+private fun formatNativeMillibels(levelMillibels: Int): String =
+    "${formatNativeDb(levelMillibels / 100f)} dB"
+
+private fun formatNativeDb(levelDb: Float): String =
+    String.format(Locale.US, "%+.1f", levelDb)

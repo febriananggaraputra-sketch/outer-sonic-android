@@ -17,7 +17,15 @@ data class LegacyGlobalEqualizerSnapshot(
     val bandCount: Int = 0,
     val presetLabel: String? = null,
     val positiveGainOffsetDb: Float = 0f,
-    val message: String = "Global output EQ has not been started."
+    val message: String = "Global output EQ has not been started.",
+    val nativeBandCentersHz: List<Int> = emptyList(),
+    val nativeMinimumLevelMillibels: Int? = null,
+    val nativeMaximumLevelMillibels: Int? = null,
+    val expectedBandLevelsMillibels: List<Short> = emptyList(),
+    val readBackBandLevelsMillibels: List<Short?> = emptyList(),
+    val matchingBandCount: Int = 0,
+    val readableBandCount: Int = 0,
+    val isOriginalNativeState: Boolean = true
 )
 
 data class MappedGlobalEqualizerCurve(
@@ -149,7 +157,15 @@ class LegacyGlobalEqualizerController private constructor(
     var snapshot: LegacyGlobalEqualizerSnapshot = LegacyGlobalEqualizerSnapshot(
         state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
         bandCount = centerFrequenciesHz.size,
-        message = "Android granted EQ control for audio session $audioSessionId; audible routing is not verified."
+        message = "Android granted EQ control for audio session $audioSessionId; audible routing is not verified.",
+        nativeBandCentersHz = centerFrequenciesHz,
+        nativeMinimumLevelMillibels = minimumLevelMillibels,
+        nativeMaximumLevelMillibels = maximumLevelMillibels,
+        expectedBandLevelsMillibels = originalBandLevels,
+        readBackBandLevelsMillibels = originalBandLevels.map { it },
+        matchingBandCount = originalBandLevels.size,
+        readableBandCount = originalBandLevels.size,
+        isOriginalNativeState = true
     )
         private set
 
@@ -210,10 +226,7 @@ class LegacyGlobalEqualizerController private constructor(
             equalizer.setEnabled(false)
             mapped.levelsMillibels.forEachIndexed { index, level -> equalizer.setBandLevel(index.toShort(), level) }
             equalizer.setEnabled(true)
-            // Native band readback is diagnostic: some OEMs quantize or return stale values.
-            val readBackLevels: List<Short?> = centerFrequenciesHz.indices.map { index -> runCatching { equalizer.getBandLevel(index.toShort()) }.getOrNull() }
-            val matchingBands = countMatchingEqualizerBands(mapped.levelsMillibels, readBackLevels)
-            val readableBands = readBackLevels.count { it != null }
+
             val stillOwnsControl = hasControl()
             val enabled = runCatching { equalizer.enabled }.getOrDefault(false)
             val state = globalEqualizerApplyState(stillOwnsControl, enabled)
@@ -221,25 +234,61 @@ class LegacyGlobalEqualizerController private constructor(
                 lastGainsDb = gainsDb.toList()
                 lastPresetLabel = presetLabel
                 lastPreset = preset
-            } else {
+            } else if (stillOwnsControl) {
                 restoreOriginalIfControlled()
             }
-            publish(LegacyGlobalEqualizerSnapshot(
+
+            // Read back after any safe recovery restore, so diagnostics reflect final native state.
+            val restoredOriginal = state != LegacyGlobalEqualizerState.CONTROL_ACQUIRED && stillOwnsControl
+            val expectedLevels = when {
+                state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED -> mapped.levelsMillibels
+                restoredOriginal -> originalBandLevels
+                else -> mapped.levelsMillibels
+            }
+            val readBackLevels = readNativeBandLevels()
+            val matchingBands = countMatchingEqualizerBands(expectedLevels, readBackLevels)
+            val readableBands = readBackLevels.count { it != null }
+
+            publish(snapshot.copy(
                 state = state,
                 bandCount = centerFrequenciesHz.size,
                 presetLabel = presetLabel,
-                positiveGainOffsetDb = mapped.positiveGainOffsetDb,
+                positiveGainOffsetDb = if (restoredOriginal) 0f else mapped.positiveGainOffsetDb,
                 message = when (state) {
                     LegacyGlobalEqualizerState.CONTROL_ACQUIRED -> "Android reports EQ enabled and retains control for audio session $audioSessionId; $matchingBands/${centerFrequenciesHz.size} mapped bands read back exactly ($readableBands/${centerFrequenciesHz.size} readable). External OS ULTRA is a native-band approximation; spatial rendering is Internal Player only. Audible routing is not independently verified."
                     LegacyGlobalEqualizerState.CONTROL_LOST -> "EQ control was lost while applying the preset to audio session $audioSessionId."
-                    else -> "Native EQ did not remain enabled for audio session $audioSessionId. Original values were restored when possible."
-                }
+                    else -> "Native EQ did not remain enabled for audio session $audioSessionId. Original values were restored when control remained available."
+                },
+                nativeBandCentersHz = centerFrequenciesHz,
+                nativeMinimumLevelMillibels = minimumLevelMillibels,
+                nativeMaximumLevelMillibels = maximumLevelMillibels,
+                expectedBandLevelsMillibels = expectedLevels,
+                readBackBandLevelsMillibels = readBackLevels,
+                matchingBandCount = matchingBands,
+                readableBandCount = readableBands,
+                isOriginalNativeState = restoredOriginal
             ))
         } catch (error: RuntimeException) {
-            restoreOriginalIfControlled()
-            publish(snapshot.copy(state = LegacyGlobalEqualizerState.ERROR, message = "EQ apply failed for audio session $audioSessionId: ${error.javaClass.simpleName}."))
+            val restoredOriginal = hasControl()
+            if (restoredOriginal) restoreOriginalIfControlled()
+            val expectedLevels = if (restoredOriginal) originalBandLevels else snapshot.expectedBandLevelsMillibels
+            val readBackLevels = readNativeBandLevels()
+            publish(snapshot.copy(
+                state = LegacyGlobalEqualizerState.ERROR,
+                positiveGainOffsetDb = if (restoredOriginal) 0f else snapshot.positiveGainOffsetDb,
+                message = "EQ apply failed for audio session $audioSessionId: ${error.javaClass.simpleName}.",
+                nativeBandCentersHz = centerFrequenciesHz,
+                nativeMinimumLevelMillibels = minimumLevelMillibels,
+                nativeMaximumLevelMillibels = maximumLevelMillibels,
+                expectedBandLevelsMillibels = expectedLevels,
+                readBackBandLevelsMillibels = readBackLevels,
+                matchingBandCount = countMatchingEqualizerBands(expectedLevels, readBackLevels),
+                readableBandCount = readBackLevels.count { it != null },
+                isOriginalNativeState = restoredOriginal
+            ))
         }
     }
+
     fun bypass(): LegacyGlobalEqualizerSnapshot = synchronized(lock) {
         if (closed) return@synchronized snapshot
         if (!hasControl()) return@synchronized publish(
@@ -250,10 +299,18 @@ class LegacyGlobalEqualizerController private constructor(
         )
         try {
             restoreOriginalState()
+            val readBackLevels = readNativeBandLevels()
+            val matchingBands = countMatchingEqualizerBands(originalBandLevels, readBackLevels)
             publish(
                 snapshot.copy(
                     state = LegacyGlobalEqualizerState.BYPASSED,
-                    message = "Outer Sonic EQ for audio session $audioSessionId is bypassed; original native values were restored."
+                    positiveGainOffsetDb = 0f,
+                    expectedBandLevelsMillibels = originalBandLevels,
+                    readBackBandLevelsMillibels = readBackLevels,
+                    matchingBandCount = matchingBands,
+                    readableBandCount = readBackLevels.count { it != null },
+                    isOriginalNativeState = true,
+                    message = "Outer Sonic EQ for audio session $audioSessionId is bypassed; original native values were restored. This is not guaranteed to be a flat EQ response."
                 )
             )
         } catch (error: RuntimeException) {
@@ -295,6 +352,11 @@ class LegacyGlobalEqualizerController private constructor(
     }
 
     private fun hasControl(): Boolean = runCatching { equalizer.hasControl() }.getOrDefault(false)
+
+    private fun readNativeBandLevels(): List<Short?> =
+        centerFrequenciesHz.indices.map { index ->
+            runCatching { equalizer.getBandLevel(index.toShort()) }.getOrNull()
+        }
 
     private fun restoreOriginalIfControlled() {
         if (hasControl()) runCatching { restoreOriginalState() }

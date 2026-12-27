@@ -48,6 +48,43 @@ class ExternalGlobalEqualizerPresetMapperTest {
     }
 
     @Test
+    fun representativeFreeAndOsUltraPresetsKeepDistinctNormalizedNativeContours() {
+        val free = ExternalGlobalEqualizerPresetMapper.mapPreset(
+            preset = EqualizerPreset.BALANCED_DAILY,
+            centerFrequenciesHz = nativeCenters,
+            minimumLevelMillibels = -1_500,
+            maximumLevelMillibels = 1_500
+        )
+        val osUltra = ExternalGlobalEqualizerPresetMapper.mapPreset(
+            preset = EqualizerPreset.HIP_HOP_STUDIO_PRO,
+            centerFrequenciesHz = nativeCenters,
+            minimumLevelMillibels = -1_500,
+            maximumLevelMillibels = 1_500
+        )
+
+        // Remove each curve's common offset so this checks tonal contour shape,
+        // rather than only the global headroom attenuation from positive peaks.
+        val freeLevels = free.levelsMillibels.map { it.toInt().toFloat() }
+        val ultraLevels = osUltra.levelsMillibels.map { it.toInt().toFloat() }
+        val freeMean = freeLevels.average().toFloat()
+        val ultraMean = ultraLevels.average().toFloat()
+        val contourDeltas = freeLevels.indices.map { index ->
+            kotlin.math.abs((freeLevels[index] - freeMean) - (ultraLevels[index] - ultraMean))
+        }
+
+        assertTrue(
+            "Representative Free and OS ULTRA curves should differ in at least three native bands: ${contourDeltas}",
+            contourDeltas.count { it >= 25f } >= 3
+        )
+        assertTrue(
+            "Mean normalized contour separation should remain measurable: ${contourDeltas}",
+            contourDeltas.average() >= 40.0
+        )
+        assertTrue(free.levelsMillibels.all { it.toInt() <= 0 })
+        assertTrue(osUltra.levelsMillibels.all { it.toInt() <= 0 })
+    }
+
+    @Test
     fun combinedResponseIncludesParametricFilters() {
         val flat = TenBandEqualizerProcessor.Settings(
             enabled = true,
