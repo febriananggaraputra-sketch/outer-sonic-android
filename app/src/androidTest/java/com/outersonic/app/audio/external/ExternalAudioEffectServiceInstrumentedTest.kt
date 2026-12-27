@@ -34,6 +34,12 @@ class ExternalAudioEffectServiceInstrumentedTest {
 
             val manager = context.getSystemService(NotificationManager::class.java)
             assertNotNull(manager)
+            val channel = manager!!.getNotificationChannel(ExternalAudioEffectService.NOTIFICATION_CHANNEL_ID)
+            assertNotNull("External Audio must use its dedicated notification channel", channel)
+            assertEquals(NotificationManager.IMPORTANCE_LOW, channel!!.importance)
+            assertNull("External Audio status channel must not have a sound", channel.sound)
+            assertFalse("External Audio status channel must not vibrate", channel.shouldVibrate())
+            assertFalse("External Audio status channel must not use notification lights", channel.shouldShowLights())
 
             // Media-session presence is not a reason to claim DSP is active.
             ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = true)
@@ -59,6 +65,11 @@ class ExternalAudioEffectServiceInstrumentedTest {
             )
 
             val statusOnly = currentNotification(manager)!!
+            assertEquals(ExternalAudioEffectService.NOTIFICATION_CHANNEL_ID, statusOnly.channelId)
+            assertTrue(
+                "Foreground notification updates must not alert repeatedly",
+                statusOnly.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0
+            )
             assertEquals("Status only · DSP unverified", notificationText(statusOnly))
             assertFalse(notificationText(statusOnly).contains("Spotify", ignoreCase = true))
             assertEquals("A status-only service has no effect Bypass action", 1, statusOnly.actions.size)
