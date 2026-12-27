@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.os.Build
 import android.os.SystemClock
+import android.service.notification.StatusBarNotification
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -58,7 +59,26 @@ class ExternalAudioEffectServiceInstrumentedTest {
                 awaitCondition(5_000) { currentNotification(manager) != null }
             )
 
+            // The service start path creates the versioned channel. Inspect it only
+            // after the service has run, not before its lazy channel-creation point.
+            val notificationChannel = manager.getNotificationChannel(
+                ExternalAudioEffectService.NOTIFICATION_CHANNEL_ID
+            )
+            assertNotNull("External Audio channel should exist after service start", notificationChannel)
+            assertEquals(
+                "External Audio channel must use low, non-intrusive importance",
+                NotificationManager.IMPORTANCE_LOW,
+                notificationChannel.importance
+            )
+            assertNull("External Audio channel must be silent", notificationChannel.sound)
+            assertFalse("External Audio channel must not vibrate", notificationChannel.shouldVibrate())
+            assertFalse("External Audio channel must not use notification lights", notificationChannel.shouldShowLights())
+
             val statusOnly = currentNotification(manager)!!
+            assertTrue(
+                "Notification updates must never alert repeatedly",
+                statusOnly.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0
+            )
             assertEquals("Status only · DSP unverified", notificationText(statusOnly))
             assertFalse(notificationText(statusOnly).contains("Spotify", ignoreCase = true))
             assertEquals("A status-only service has no effect Bypass action", 1, statusOnly.actions.size)
@@ -119,8 +139,27 @@ class ExternalAudioEffectServiceInstrumentedTest {
                     } == true
                 }
             )
-            val controlled = currentNotification(manager)!!
+            val controlledRecord = currentNotificationRecord(manager)!!
+            val controlled = controlledRecord.notification
             assertEquals("Turn Off", controlled.actions[1].title.toString())
+
+            // Selecting another preset changes the applied preset label, but not the
+            // notification's visible status or actions. The service must not repost it.
+            val originalPostTime = controlledRecord.postTime
+            SystemClock.sleep(100)
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                LegacyGlobalEqualizerSnapshot(
+                    state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
+                    presetLabel = "Music Reference",
+                    message = "A different preset is selected; the service remains controlled."
+                )
+            )
+            assertTrue(
+                "A preset selection with unchanged notification content must not repost the notification",
+                awaitCondition(1_000) {
+                    currentNotificationRecord(manager)?.postTime == originalPostTime
+                }
+            )
 
             controlled.actions[1].actionIntent.send()
             assertTrue(
@@ -149,11 +188,12 @@ class ExternalAudioEffectServiceInstrumentedTest {
     private fun notificationText(notification: Notification): String =
         notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
 
-    private fun currentNotification(manager: NotificationManager?): Notification? {
-        return manager?.activeNotifications
+    private fun currentNotificationRecord(manager: NotificationManager?): StatusBarNotification? =
+        manager?.activeNotifications
             ?.firstOrNull { it.id == ExternalAudioEffectService.NOTIFICATION_ID }
-            ?.notification
-    }
+
+    private fun currentNotification(manager: NotificationManager?): Notification? =
+        currentNotificationRecord(manager)?.notification
 
     private fun awaitCondition(timeoutMillis: Long, condition: () -> Boolean): Boolean {
         val deadline = SystemClock.elapsedRealtime() + timeoutMillis
