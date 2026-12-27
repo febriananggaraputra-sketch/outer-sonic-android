@@ -76,6 +76,8 @@ class ExternalAudioControlCardInstrumentedTest {
 
         try {
             composeRule.onNodeWithText("Resume").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Resume reapplies the selected preset. Bypass restores the native EQ values captured when the controller opened; it is not a guaranteed flat response.")
+                .performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText("Bypass is active: Free and OS ULTRA presets are queued and will take effect after Resume.")
                 .performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText("Turn Off").performScrollTo().assertIsDisplayed()
@@ -140,6 +142,62 @@ class ExternalAudioControlCardInstrumentedTest {
             composeRule.onNodeWithTag("outer_sonic_external_audio_details_toggle")
                 .performScrollTo().performClick()
             composeRule.onNodeWithText(diagnostic).performScrollTo().assertIsDisplayed()
+        } finally {
+            composeRule.runOnIdle {
+                ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+                ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
+            }
+        }
+    }
+
+    @Test
+    fun compactCardExposesNativeBandsHeadroomAndReadbackDiagnostics() {
+        val levels = listOf(0, -100, -200, -300, -400).map { it.toShort() }
+        composeRule.runOnIdle {
+            ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
+            ExternalAudioStatusHub.setGlobalOutputEqualizer(
+                LegacyGlobalEqualizerSnapshot(
+                    state = LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
+                    presetLabel = "Hip Hop Studio Pro",
+                    bandCount = 5,
+                    positiveGainOffsetDb = 3f,
+                    message = "Native output EQ control acquired.",
+                    nativeBandCentersHz = listOf(60, 230, 910, 3_600, 14_000),
+                    nativeMinimumLevelMillibels = -1_500,
+                    nativeMaximumLevelMillibels = 1_500,
+                    expectedBandLevelsMillibels = levels,
+                    readBackBandLevelsMillibels = levels.map { it },
+                    matchingBandCount = 5,
+                    readableBandCount = 5,
+                    isOriginalNativeState = false
+                )
+            )
+        }
+
+        try {
+            composeRule.onNodeWithText(
+                "Native EQ · 5 bands · readback 5/5 · 5 matched"
+            ).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("outer_sonic_external_audio_details_toggle")
+                .performScrollTo().performClick()
+            composeRule.onNodeWithText(
+                "Native centers: 60 / 230 / 910 / 3600 / 14000 Hz"
+            ).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(
+                "Native range: -15.0 dB to +15.0 dB"
+            ).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(
+                "Expected mapped levels: 60 Hz +0.0 dB · 230 Hz -1.0 dB · 910 Hz -2.0 dB · 3600 Hz -3.0 dB · 14000 Hz -4.0 dB"
+            ).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(
+                "Native readback: 60 Hz +0.0 dB · 230 Hz -1.0 dB · 910 Hz -2.0 dB · 3600 Hz -3.0 dB · 14000 Hz -4.0 dB"
+            ).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(
+                "Readback match: 5/5 matched · 5/5 readable"
+            ).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(
+                "Headroom offset: -3.0 dB. Positive peaks are shifted down because native EQ has no independent preamp."
+            ).performScrollTo().assertIsDisplayed()
         } finally {
             composeRule.runOnIdle {
                 ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
