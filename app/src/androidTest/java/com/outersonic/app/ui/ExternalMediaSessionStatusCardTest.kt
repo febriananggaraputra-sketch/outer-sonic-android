@@ -211,6 +211,36 @@ class ExternalMediaSessionStatusCardTest {
         composeRule.onNodeWithText("No active media session detected").assertIsDisplayed()
     }
 
+    @Test
+    fun compactModeKeepsPathWarningAndOptionalAccessActionVisibleUntilExpanded() {
+        composeRule.setContent {
+            MaterialTheme {
+                ExternalMediaSessionStatusCard(
+                    onOpenSettings = {},
+                    compact = true
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            "Media detection disabled · enable Notification Access"
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Enable media-app detection").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Detection reports app/playback metadata only · DSP path not verified."
+        ).assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText(
+                "Media-session detection only reports app identity and playback state. It does not verify that third-party audio passes through Outer Sonic DSP."
+            ).fetchSemanticsNodes().isEmpty()
+        )
+
+        composeRule.onNodeWithText("More details").performClick()
+        composeRule.onNodeWithText(
+            "Media-session detection only reports app identity and playback state. It does not verify that third-party audio passes through Outer Sonic DSP."
+        ).assertIsDisplayed()
+    }
+
     private companion object {
         const val OWN_PACKAGE = "com.outersonic.app"
     }
