@@ -15,7 +15,9 @@ class ExternalAudioCompatibilityStatusCardTest {
 
     @Before
     fun resetStatus() {
+        ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
         ExternalAudioStatusHub.setMediaListenerState(accessGranted = false, connected = false)
+        ExternalAudioStatusHub.setAppAudioSessionEqualizers(emptyList())
         ExternalAudioStatusHub.setMediaSessions(emptyList(), OWN_PACKAGE)
         ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
     }
