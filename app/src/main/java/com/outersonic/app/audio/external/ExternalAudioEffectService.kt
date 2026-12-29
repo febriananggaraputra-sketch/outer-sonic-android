@@ -74,6 +74,18 @@ class ExternalAudioEffectService : Service() {
                 ) as? AudioEffectControlSessionValidationResult.Accepted
             )?.event ?: return
 
+            ExternalAudioStatusHub.setLastAudioEffectSessionEvent(
+                origin = ExternalAudioSessionEventOrigin.DIRECT_SOURCE_APP,
+                action = when (validatedEvent.action) {
+                    AudioEffectControlSessionAction.OPEN ->
+                        ExternalAudioSessionEventAction.OPEN
+                    AudioEffectControlSessionAction.CLOSE ->
+                        ExternalAudioSessionEventAction.CLOSE
+                },
+                senderIdentityStatus =
+                    ExternalAudioSenderIdentityStatus.AUTHENTICATED_DIRECT_SENDER
+            )
+
             when (validatedEvent.action) {
                 AudioEffectControlSessionAction.OPEN -> {
                     // Only a direct, OS-authenticated source-app broadcast may nominate a

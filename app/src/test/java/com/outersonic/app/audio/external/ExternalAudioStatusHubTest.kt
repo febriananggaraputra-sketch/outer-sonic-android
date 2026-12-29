@@ -542,4 +542,68 @@ class ExternalAudioStatusHubTest {
         assertTrue(ExternalAudioStatusHub.current.externalMediaSessions.isEmpty())
         assertFalse(ExternalAudioStatusHub.current.processingPathVerified)
     }
+
+    @Test
+    fun authenticatedSourceSessionEventIsRecordedAndClearedWhenListenerDisconnects() {
+        ExternalAudioStatusHub.setLastAudioEffectSessionEvent(
+            origin = ExternalAudioSessionEventOrigin.DIRECT_SOURCE_APP,
+            action = ExternalAudioSessionEventAction.OPEN,
+            senderIdentityStatus =
+                ExternalAudioSenderIdentityStatus.AUTHENTICATED_DIRECT_SENDER
+        )
+
+        assertEquals(
+            ExternalAudioSessionEventOrigin.DIRECT_SOURCE_APP,
+            ExternalAudioStatusHub.current.sessionEventOrigin
+        )
+        assertEquals(
+            ExternalAudioSessionEventAction.OPEN,
+            ExternalAudioStatusHub.current.sessionEventAction
+        )
+        assertEquals(
+            ExternalAudioSenderIdentityStatus.AUTHENTICATED_DIRECT_SENDER,
+            ExternalAudioStatusHub.current.senderIdentityStatus
+        )
+
+        ExternalAudioStatusHub.setMediaListenerState(accessGranted = true, connected = false)
+
+        assertEquals(
+            ExternalAudioSessionEventOrigin.NONE,
+            ExternalAudioStatusHub.current.sessionEventOrigin
+        )
+        assertEquals(
+            ExternalAudioSessionEventAction.NONE,
+            ExternalAudioStatusHub.current.sessionEventAction
+        )
+        assertEquals(
+            ExternalAudioSenderIdentityStatus.NOT_CHECKED,
+            ExternalAudioStatusHub.current.senderIdentityStatus
+        )
+    }
+
+    @Test
+    fun stoppingExternalAudioClearsLastSessionEventEvidence() {
+        ExternalAudioStatusHub.setLastAudioEffectSessionEvent(
+            origin = ExternalAudioSessionEventOrigin.DIRECT_SOURCE_APP,
+            action = ExternalAudioSessionEventAction.OPEN,
+            senderIdentityStatus =
+                ExternalAudioSenderIdentityStatus.AUTHENTICATED_DIRECT_SENDER
+        )
+
+        ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+
+        assertEquals(
+            ExternalAudioSessionEventOrigin.NONE,
+            ExternalAudioStatusHub.current.sessionEventOrigin
+        )
+        assertEquals(
+            ExternalAudioSessionEventAction.NONE,
+            ExternalAudioStatusHub.current.sessionEventAction
+        )
+        assertEquals(
+            ExternalAudioSenderIdentityStatus.NOT_CHECKED,
+            ExternalAudioStatusHub.current.senderIdentityStatus
+        )
+    }
+
 }

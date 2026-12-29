@@ -117,4 +117,53 @@ class ExternalAudioCompatibilityStatusCardTest {
     private companion object {
         const val OWN_PACKAGE = "com.outersonic.app"
     }
+
+    @Test
+    fun readOnlyInsertEqualizerInventoryDoesNotUpgradeSignalPathVerification() {
+        val inventory = SystemAudioEffectInventory.fromDescriptors(
+            listOf(
+                PlatformAudioEffectDescriptor(
+                    type = PlatformAudioEffectType.EQUALIZER,
+                    typeUuid = "type-eq",
+                    implementationUuid = "impl-eq",
+                    connectionMode = PlatformAudioEffectConnectionMode.INSERT,
+                    name = "Platform Equalizer",
+                    implementor = "Test OEM"
+                )
+            )
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                ExternalAudioCompatibilityStatusCard(inventory = inventory)
+            }
+        }
+
+        composeRule.onNodeWithText("Signal path · Not verified").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Android advertises an insert Equalizer; third-party session access and signal processing are not verified."
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun authenticatedSessionEventIsShownWithoutClaimingSignalPathVerification() {
+        ExternalAudioStatusHub.setLastAudioEffectSessionEvent(
+            origin = ExternalAudioSessionEventOrigin.DIRECT_SOURCE_APP,
+            action = ExternalAudioSessionEventAction.OPEN,
+            senderIdentityStatus =
+                ExternalAudioSenderIdentityStatus.AUTHENTICATED_DIRECT_SENDER
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                ExternalAudioCompatibilityStatusCard()
+            }
+        }
+
+        composeRule.onNodeWithText(
+            "Last session event: OPEN · direct sender authenticated by Android. Effect attachment and signal processing are not verified."
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Signal path · Not verified").assertIsDisplayed()
+    }
+
 }
