@@ -1128,7 +1128,9 @@ private fun DeviceCenterScreen(
             }
         }
 
-        ExternalAudioCompatibilityStatusCard()
+        ExternalAudioCompatibilityStatusCard(
+            inventory = systemEffectInventory
+        )
 
         SystemAudioEffectInventoryCard(
             inventory = systemEffectInventory,

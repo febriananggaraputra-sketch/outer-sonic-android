@@ -66,6 +66,18 @@ jobs:
             :app:assembleDebug \
             :app:assembleRelease
 
+      - name: Verify QA APK install identity
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          expected_package="com.outersonic.app.osultraqa.r${GITHUB_RUN_NUMBER}.a${GITHUB_RUN_ATTEMPT}"
+          actual_package="$("$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")"
+          if [ "$actual_package" != "$expected_package" ]; then
+            echo "::error::QA APK package mismatch. Expected '$expected_package', got '$actual_package'."
+            exit 1
+          fi
+          echo "Verified QA APK package: $actual_package"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

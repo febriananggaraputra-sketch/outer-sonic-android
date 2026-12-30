@@ -46,7 +46,11 @@ data class ExternalAudioStatusSnapshot(
     val mediaAppPackage: String? = null,
     val playbackState: ExternalMediaPlaybackState = ExternalMediaPlaybackState.UNKNOWN,
     val internalPlayerActive: Boolean = false,
-    val globalOutputEqualizer: LegacyGlobalEqualizerSnapshot = LegacyGlobalEqualizerSnapshot()
+    val globalOutputEqualizer: LegacyGlobalEqualizerSnapshot = LegacyGlobalEqualizerSnapshot(),
+    val sessionEventOrigin: ExternalAudioSessionEventOrigin = ExternalAudioSessionEventOrigin.NONE,
+    val sessionEventAction: ExternalAudioSessionEventAction = ExternalAudioSessionEventAction.NONE,
+    val senderIdentityStatus: ExternalAudioSenderIdentityStatus =
+        ExternalAudioSenderIdentityStatus.NOT_CHECKED
 ) {
     val processingPathVerified: Boolean = false
     val processingStatus: String = "External DSP signal path is not independently verified."
@@ -236,7 +240,33 @@ object ExternalAudioStatusHub {
     }
 
     fun setServiceState(running: Boolean, bypassed: Boolean) {
-        publish(current.copy(serviceRunning = running, bypassed = if (running) bypassed else false))
+        publish(
+            current.copy(
+                serviceRunning = running,
+                bypassed = if (running) bypassed else false,
+                sessionEventOrigin = if (running) current.sessionEventOrigin else
+                    ExternalAudioSessionEventOrigin.NONE,
+                sessionEventAction = if (running) current.sessionEventAction else
+                    ExternalAudioSessionEventAction.NONE,
+                senderIdentityStatus = if (running) current.senderIdentityStatus else
+                    ExternalAudioSenderIdentityStatus.NOT_CHECKED
+            )
+        )
+    }
+
+    /** Records an event only after OS sender package/UID validation succeeds. */
+    fun setLastAudioEffectSessionEvent(
+        origin: ExternalAudioSessionEventOrigin,
+        action: ExternalAudioSessionEventAction,
+        senderIdentityStatus: ExternalAudioSenderIdentityStatus
+    ) {
+        publish(
+            current.copy(
+                sessionEventOrigin = origin,
+                sessionEventAction = action,
+                senderIdentityStatus = senderIdentityStatus
+            )
+        )
     }
 
     fun setGlobalOutputEqualizer(snapshot: LegacyGlobalEqualizerSnapshot) {
@@ -258,7 +288,13 @@ object ExternalAudioStatusHub {
                 mediaAppLabel = if (safeConnected) current.mediaAppLabel else null,
                 mediaAppPackage = if (safeConnected) current.mediaAppPackage else null,
                 playbackState = if (safeConnected) current.playbackState else ExternalMediaPlaybackState.UNKNOWN,
-                internalPlayerActive = if (safeConnected) current.internalPlayerActive else false
+                internalPlayerActive = if (safeConnected) current.internalPlayerActive else false,
+                sessionEventOrigin = if (safeConnected) current.sessionEventOrigin else
+                    ExternalAudioSessionEventOrigin.NONE,
+                sessionEventAction = if (safeConnected) current.sessionEventAction else
+                    ExternalAudioSessionEventAction.NONE,
+                senderIdentityStatus = if (safeConnected) current.senderIdentityStatus else
+                    ExternalAudioSenderIdentityStatus.NOT_CHECKED
             )
         )
     }
