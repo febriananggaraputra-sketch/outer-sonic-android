@@ -3,6 +3,18 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// GitHub-hosted runners create a fresh default debug keystore for each job attempt.
+// Give every CI QA snapshot a distinct package identity so it can be installed beside
+// an older snapshot without uninstalling the app or losing its local data.
+val qaRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull
+val qaRunAttempt = providers.environmentVariable("GITHUB_RUN_ATTEMPT").orNull ?: "1"
+val qaApplicationIdSuffix = qaRunNumber?.let {
+    ".osultraqa.r${it}.a${qaRunAttempt}"
+} ?: ".osultraqa.local"
+val qaVersionNameSuffix = qaRunNumber?.let {
+    "-qa${it}a${qaRunAttempt}"
+} ?: "-qa-local"
+
 android {
     namespace = "com.outersonic.app"
     compileSdk {
@@ -21,11 +33,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // Keep QA builds installable alongside the user's existing production-ID QA build.
-    // This avoids requiring uninstall/data loss when GitHub generates a different debug key.
     buildTypes {
         getByName("debug") {
-            applicationIdSuffix = ".osultraqa"
+            applicationIdSuffix = qaApplicationIdSuffix
+            versionNameSuffix = qaVersionNameSuffix
         }
     }
 
