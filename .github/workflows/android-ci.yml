@@ -81,6 +81,8 @@ jobs:
       - name: Verify Release APK security boundary
         run: |
           bash -n .github/scripts/verify-release-apk-security.sh
+          bash -n .github/scripts/test-release-apk-security.sh
+          bash .github/scripts/test-release-apk-security.sh
           bash .github/scripts/verify-release-apk-security.sh app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Upload debug APK
