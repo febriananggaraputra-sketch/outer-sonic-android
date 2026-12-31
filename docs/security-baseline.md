@@ -17,7 +17,7 @@ Outer Sonic is designed to reduce practical attack surface and protect user data
 
 - User settings and presets use app-private `MODE_PRIVATE` SharedPreferences and sanitize persisted DSP values when reading/writing.
 - `ExternalAudioEffectService` is not exported.
-- The dynamically registered External Audio session receiver is only registered on Android 14+ and validates the OS-supplied sender package/UID before accepting a session event. Runtime session ownership is tracked by exact package/UID: conflicting OPEN events for an already-owned session ID are rejected, CLOSE must match the same owner, and delayed OPEN work is revalidated before attachment.
+- The dynamically registered External Audio session receiver is only registered on Android 14+ and validates the OS-supplied sender package/UID before accepting a session event. Runtime session ownership is tracked by exact package/UID and a per-OPEN generation: conflicting OPEN events are rejected, CLOSE must match the same owner, session replacement revokes earlier generations, and both delayed debounce and retry work revalidate the active generation before attachment. A per-request token prevents an old debounce callback from consuming a newer OPEN for a reused ID.
 - The media notification listener requires Android's protected notification-listener binding permission and observes media-session identity/state rather than notification text or track metadata.
 - Service notification actions use immutable PendingIntents on supported Android versions.
 - The debug-only probe receiver is disabled by default and exists only in the debug manifest.
@@ -32,7 +32,7 @@ Outer Sonic is designed to reduce practical attack surface and protect user data
 - External Audio service restore flags are not included in backup, preventing automatic restoration of a previously enabled external effect request on a new device.
 - Existing GitHub Actions are pinned to full commit SHAs verified against their source repositories.
 - Dependabot is configured to monitor Gradle and GitHub Actions dependencies weekly.
-- Instrumentation tests check the manifest component exposure, backup allowlists, and the effective debug network policy.
+- Instrumentation tests check manifest component exposure, debug-only diagnostic isolation, broad-permission minimization, backup allowlists, and the effective debug network policy. CI also inspects the built Release APK with Android aapt to verify package identity, non-debuggable status, restricted permissions, component export contracts, TLS configuration presence, and absence of Debug-only components.
 
 ## Release blockers and follow-up hardening
 
