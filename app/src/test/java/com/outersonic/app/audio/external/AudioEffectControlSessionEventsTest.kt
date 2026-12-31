@@ -1,6 +1,7 @@
 package com.outersonic.app.audio.external
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -169,6 +170,21 @@ class AudioEffectControlSessionEventsTest {
             registry.apply(close)
         )
         assertTrue(registry.activeSessions().isEmpty())
+    }
+
+    @Test
+    fun registryConfirmsOnlyExactActiveOwnerAndRevokesOwnershipOnClose() {
+        val registry = AudioEffectControlSessionRegistry()
+        val open = acceptedEvent()
+
+        assertEquals(AudioEffectControlSessionRegistryResult.OPENED, registry.apply(open))
+        assertTrue(registry.isOwnedBy(41, "com.example.player", 10_041))
+        assertFalse(registry.isOwnedBy(41, "com.example.player", 10_042))
+        assertFalse(registry.isOwnedBy(41, "com.example.other", 10_041))
+
+        val close = acceptedEvent(action = AudioEffectControlSessionContract.ACTION_CLOSE)
+        assertEquals(AudioEffectControlSessionRegistryResult.CLOSED, registry.apply(close))
+        assertFalse(registry.isOwnedBy(41, "com.example.player", 10_041))
     }
 
     @Test

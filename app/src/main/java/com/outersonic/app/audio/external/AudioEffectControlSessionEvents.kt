@@ -201,6 +201,14 @@ class AudioEffectControlSessionRegistry {
         }
     }
 
+    /**
+     * Returns true only while this exact OS-authenticated package/UID pair owns the
+     * session ID. Delayed OPEN work must re-check ownership before attaching an effect.
+     */
+    @Synchronized
+    fun isOwnedBy(sessionId: Int, packageName: String, senderUid: Int): Boolean =
+        sessions[sessionId] == Owner(packageName, senderUid)
+
     @Synchronized
     fun activeSessions(): List<ActiveAudioEffectControlSession> =
         sessions.toSortedMap().map { (sessionId, owner) ->

@@ -34,6 +34,8 @@ class ExternalAudioEffectService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val appSessionEqualizers = mutableMapOf<AppAudioSessionKey, LegacyGlobalEqualizerController>()
     private val appSessionStatuses = mutableMapOf<AppAudioSessionKey, AppAudioSessionEqualizerSnapshot>()
+    private val audioEffectControlSessionRegistry = AudioEffectControlSessionRegistry()
+    private val pendingAppSessionOpens = mutableSetOf<AppAudioSessionKey>()
     private var statusObservation: AutoCloseable? = null
     private var foregroundStarted = false
     private var lastNotificationContent: NotificationContent? = null
@@ -86,23 +88,64 @@ class ExternalAudioEffectService : Service() {
                     ExternalAudioSenderIdentityStatus.AUTHENTICATED_DIRECT_SENDER
             )
 
+            val registryResult = audioEffectControlSessionRegistry.apply(validatedEvent)
+            val sessionKey = AppAudioSessionKey(
+                validatedEvent.packageName,
+                validatedEvent.sessionId
+            )
+
             when (validatedEvent.action) {
                 AudioEffectControlSessionAction.OPEN -> {
-                    // Only a direct, OS-authenticated source-app broadcast may nominate a
-                    // player session. Framework-forwarded/system senders are intentionally
-                    // rejected because the package extra does not authenticate the player.
+                    // A session ID may have only one authenticated package/UID owner while
+                    // active. Reject another sender attempting to claim the same ID.
+                    if (registryResult == AudioEffectControlSessionRegistryResult.SESSION_ID_COLLISION) {
+                        return
+                    }
+                    if (registryResult != AudioEffectControlSessionRegistryResult.OPENED &&
+                        registryResult != AudioEffectControlSessionRegistryResult.DUPLICATE_OPEN
+                    ) {
+                        return
+                    }
+
+                    // Duplicate OPENs are idempotent while attach work is pending or a
+                    // controller is already active. An unavailable status can be retried
+                    // by a later duplicate after the platform state changes.
+                    if (sessionKey in pendingAppSessionOpens ||
+                        (registryResult == AudioEffectControlSessionRegistryResult.DUPLICATE_OPEN &&
+                            sessionKey in appSessionEqualizers)
+                    ) {
+                        return
+                    }
+
+                    pendingAppSessionOpens += sessionKey
+                    val ownerPackage = validatedEvent.packageName
+                    val ownerUid = validatedEvent.senderUid
+                    val audioSessionId = validatedEvent.sessionId
                     mainHandler.postDelayed(
                         {
-                            openAppAudioSessionEqualizer(
-                                validatedEvent.packageName,
-                                validatedEvent.sessionId,
-                                attempt = 0
+                            val requestStillPending = pendingAppSessionOpens.remove(sessionKey)
+                            val ownerStillMatches = audioEffectControlSessionRegistry.isOwnedBy(
+                                audioSessionId,
+                                ownerPackage,
+                                ownerUid
                             )
+                            if (requestStillPending && ownerStillMatches) {
+                                openAppAudioSessionEqualizer(
+                                    ownerPackage,
+                                    audioSessionId,
+                                    attempt = 0
+                                )
+                            }
                         },
                         SESSION_OPEN_DEBOUNCE_MS
                     )
                 }
                 AudioEffectControlSessionAction.CLOSE -> {
+                    // CLOSE is accepted only from the exact package/UID that opened this ID.
+                    if (registryResult != AudioEffectControlSessionRegistryResult.CLOSED) {
+                        return
+                    }
+                    pendingAppSessionOpens.remove(sessionKey)
                     closeAppAudioSessionEqualizer(
                         validatedEvent.packageName,
                         validatedEvent.sessionId
@@ -284,6 +327,7 @@ class ExternalAudioEffectService : Service() {
         mainHandler.removeCallbacksAndMessages(null)
         unregisterAudioEffectSessionReceiver()
         closeAllAppAudioSessionEqualizers()
+        audioEffectControlSessionRegistry.clear()
         closeGlobalEqualizer()
         ExternalAudioStatusHub.setGlobalOutputEqualizer(LegacyGlobalEqualizerSnapshot())
         ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
@@ -437,6 +481,7 @@ class ExternalAudioEffectService : Service() {
     }
 
     private fun closeAllAppAudioSessionEqualizers() {
+        pendingAppSessionOpens.clear()
         appSessionEqualizers.values.toList().forEach { it.close() }
         appSessionEqualizers.clear()
         appSessionStatuses.clear()

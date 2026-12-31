@@ -36,12 +36,12 @@ jobs:
           java-version: "17"
 
       - name: Set up Gradle 9.6.0
-        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           gradle-version: "9.6.0"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platform-tools
 
@@ -79,7 +79,7 @@ jobs:
           echo "Verified QA APK package: $actual_package"
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: outer-sonic-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
@@ -87,7 +87,7 @@ jobs:
           retention-days: 14
 
       - name: Upload unsigned Release APK
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: outer-sonic-release-unsigned-apk
           path: app/build/outputs/apk/release/*.apk
@@ -95,7 +95,7 @@ jobs:
           retention-days: 14
 
       - name: Upload Audio Engine benchmark APK
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: outer-sonic-audio-engine-benchmark-apk
           path: audio-engine-benchmark/build/outputs/apk/androidTest/release/
@@ -163,7 +163,7 @@ jobs:
 
       - name: Upload Android test reports
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: outer-sonic-test-reports
           path: |
