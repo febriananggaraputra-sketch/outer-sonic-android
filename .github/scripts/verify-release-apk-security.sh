@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-apk_path="${1:-}"
+apk_path="$1"
 if [[ -z "$apk_path" || ! -s "$apk_path" ]]; then
   echo "::error::Usage: $0 <release-apk> (APK file must exist and be non-empty)."
   exit 2
@@ -18,9 +18,9 @@ badging="$("$aapt" dump badging "$apk_path")"
 permissions="$("$aapt" dump permissions "$apk_path")"
 manifest="$("$aapt" dump xmltree "$apk_path" AndroidManifest.xml)"
 
-package_name="$(sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" <<< "$badging")"
+package_name="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<< "$badging")"
 if [[ "$package_name" != "com.outersonic.app" ]]; then
-  echo "::error::Release package ID mismatch: expected com.outersonic.app, got '${package_name:-missing}'."
+  echo "::error::Release package ID mismatch: expected com.outersonic.app, got '$package_name'."
   exit 1
 fi
 
@@ -44,7 +44,7 @@ import re
 import sys
 
 manifest = sys.argv[1]
-blocks = re.split(r"(?m)^\\s*E:\\s*", manifest)[1:]
+blocks = re.split(r"(?m)^\s*E:\s*", manifest)[1:]
 
 def find_element(tag: str, name_fragment: str) -> str:
     for block in blocks:
@@ -55,7 +55,7 @@ def find_element(tag: str, name_fragment: str) -> str:
 
 def exported_value(block: str) -> bool:
     match = re.search(
-        r"android:exported\\([^)]*\\)=\\(type 0x12\\)(0x[0-9a-fA-F]+)",
+        r"android:exported\([^)]*\)=\(type 0x12\)(0x[0-9a-fA-F]+)",
         block
     )
     if not match:

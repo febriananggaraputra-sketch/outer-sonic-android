@@ -192,14 +192,15 @@ class AudioEffectControlSessionRegistry {
                     sessions[event.sessionId] = owner.copy(generation = newGeneration())
                     AudioEffectControlSessionRegistryResult.OPENED
                 }
-                currentOwner == owner -> AudioEffectControlSessionRegistryResult.DUPLICATE_OPEN
+                currentOwner.packageName == owner.packageName && currentOwner.uid == owner.uid ->
+                    AudioEffectControlSessionRegistryResult.DUPLICATE_OPEN
                 else -> AudioEffectControlSessionRegistryResult.SESSION_ID_COLLISION
             }
 
             AudioEffectControlSessionAction.CLOSE -> when {
                 currentOwner == null ->
                     AudioEffectControlSessionRegistryResult.NO_MATCHING_SESSION
-                currentOwner != owner ->
+                currentOwner.packageName != owner.packageName || currentOwner.uid != owner.uid ->
                     AudioEffectControlSessionRegistryResult.CLOSE_OWNER_MISMATCH
                 else -> {
                     sessions.remove(event.sessionId)
@@ -215,7 +216,9 @@ class AudioEffectControlSessionRegistry {
      */
     @Synchronized
     fun isOwnedBy(sessionId: Int, packageName: String, senderUid: Int): Boolean =
-        sessions[sessionId] == Owner(packageName, senderUid)
+        sessions[sessionId]?.let {
+            it.packageName == packageName && it.uid == senderUid
+        } == true
 
     /**
      * Returns the active OPEN generation for the exact authenticated owner.
