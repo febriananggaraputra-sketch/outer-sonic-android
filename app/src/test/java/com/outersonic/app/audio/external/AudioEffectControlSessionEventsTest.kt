@@ -193,23 +193,23 @@ class AudioEffectControlSessionEventsTest {
         val open = acceptedEvent()
         assertEquals(AudioEffectControlSessionRegistryResult.OPENED, registry.apply(open))
         val oldGeneration = registry.generationFor(41, "com.example.player", 10_041)
-        assertTrue(oldGeneration != null)
+            ?: error("First OPEN must issue a session generation")
 
         val close = acceptedEvent(action = AudioEffectControlSessionContract.ACTION_CLOSE)
         assertEquals(AudioEffectControlSessionRegistryResult.CLOSED, registry.apply(close))
         assertFalse(
-            registry.isOwnedBy(41, "com.example.player", 10_041, oldGeneration!!)
+            registry.isOwnedBy(41, "com.example.player", 10_041, oldGeneration)
         )
 
         assertEquals(AudioEffectControlSessionRegistryResult.OPENED, registry.apply(open))
         val newGeneration = registry.generationFor(41, "com.example.player", 10_041)
-        assertTrue(newGeneration != null)
+            ?: error("Second OPEN must issue a new session generation")
         assertTrue(oldGeneration != newGeneration)
         assertFalse(
             registry.isOwnedBy(41, "com.example.player", 10_041, oldGeneration)
         )
         assertTrue(
-            registry.isOwnedBy(41, "com.example.player", 10_041, newGeneration!!)
+            registry.isOwnedBy(41, "com.example.player", 10_041, newGeneration)
         )
     }
 

@@ -79,7 +79,9 @@ jobs:
           echo "Verified QA APK package: $actual_package"
 
       - name: Verify Release APK security boundary
-        run: bash .github/scripts/verify-release-apk-security.sh app/build/outputs/apk/release/app-release-unsigned.apk
+        run: |
+          bash -n .github/scripts/verify-release-apk-security.sh
+          bash .github/scripts/verify-release-apk-security.sh app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Upload debug APK
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
