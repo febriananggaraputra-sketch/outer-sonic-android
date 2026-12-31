@@ -221,6 +221,28 @@ data class ExternalAudioEffectCapabilitySnapshot(
             }
         }
 
+    val sessionEventSummary: String
+        get() {
+            if (sessionEventOrigin == ExternalAudioSessionEventOrigin.NONE) {
+                return "No external source-app session event has been observed."
+            }
+            val actionLabel = when (sessionEventAction) {
+                ExternalAudioSessionEventAction.OPEN -> "OPEN"
+                ExternalAudioSessionEventAction.CLOSE -> "CLOSE"
+                ExternalAudioSessionEventAction.NONE -> "UNKNOWN"
+            }
+            val senderLabel = when (senderIdentityStatus) {
+                ExternalAudioSenderIdentityStatus.AUTHENTICATED_DIRECT_SENDER ->
+                    "direct sender authenticated by Android"
+                ExternalAudioSenderIdentityStatus.FRAMEWORK_SOURCE_METADATA_ONLY ->
+                    "framework metadata only; original sender not authenticated"
+                ExternalAudioSenderIdentityStatus.UNAVAILABLE -> "sender identity unavailable"
+                ExternalAudioSenderIdentityStatus.REJECTED -> "sender identity rejected"
+                ExternalAudioSenderIdentityStatus.NOT_CHECKED -> "sender identity not checked"
+            }
+            return "Last session event: $actionLabel · $senderLabel. Effect attachment and signal processing are not verified."
+        }
+
     private fun ExternalAudioUnsupportedReason?.displayLabel(): String = when (this) {
         ExternalAudioUnsupportedReason.ANDROID_PUBLIC_API_NOT_AVAILABLE ->
             "Android public API unavailable"
@@ -233,4 +255,75 @@ data class ExternalAudioEffectCapabilitySnapshot(
         ExternalAudioUnsupportedReason.OTHER -> "reason not specified"
         null -> "reason unknown"
     }
+}
+
+
+/**
+ * Builds a conservative live capability snapshot from platform inventory and effect
+ * controller telemetry. This projection never marks the signal path verified: only a
+ * separately reviewed physical signal-path record may do that.
+ */
+internal fun projectExternalAudioEffectCapability(
+    status: ExternalAudioStatusSnapshot,
+    inventory: SystemAudioEffectInventory?
+): ExternalAudioEffectCapabilitySnapshot {
+    val activeAppSession = status.appAudioSessionEqualizers.firstOrNull {
+        it.state == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ||
+            it.state == LegacyGlobalEqualizerState.BYPASSED
+    }
+    val activeGlobalController = status.globalOutputEqualizer.state.let {
+        it == LegacyGlobalEqualizerState.CONTROL_ACQUIRED ||
+            it == LegacyGlobalEqualizerState.BYPASSED
+    }
+    val selectedControllerState = when {
+        activeAppSession != null -> activeAppSession.state
+        activeGlobalController -> status.globalOutputEqualizer.state
+        else -> status.appAudioSessionEqualizers.firstOrNull {
+            it.state != LegacyGlobalEqualizerState.NOT_ATTEMPTED &&
+                it.state != LegacyGlobalEqualizerState.CLOSED
+        }?.state ?: status.globalOutputEqualizer.state
+    }
+
+    val controlState = when (selectedControllerState) {
+        LegacyGlobalEqualizerState.CONTROL_ACQUIRED,
+        LegacyGlobalEqualizerState.BYPASSED ->
+            ExternalAudioEffectControlState.CONTROL_ACQUIRED
+        LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED,
+        LegacyGlobalEqualizerState.CONTROL_LOST ->
+            ExternalAudioEffectControlState.CONTROL_NOT_ACQUIRED
+        LegacyGlobalEqualizerState.UNSUPPORTED,
+        LegacyGlobalEqualizerState.ERROR ->
+            ExternalAudioEffectControlState.UNAVAILABLE
+        LegacyGlobalEqualizerState.NOT_ATTEMPTED,
+        LegacyGlobalEqualizerState.CLOSED ->
+            ExternalAudioEffectControlState.NOT_CREATED
+    }
+    val enabledState = when (selectedControllerState) {
+        LegacyGlobalEqualizerState.CONTROL_ACQUIRED ->
+            ExternalAudioEffectEnabledState.ENABLED
+        LegacyGlobalEqualizerState.BYPASSED ->
+            ExternalAudioEffectEnabledState.DISABLED
+        LegacyGlobalEqualizerState.CONTROL_NOT_ACQUIRED,
+        LegacyGlobalEqualizerState.CONTROL_LOST,
+        LegacyGlobalEqualizerState.UNSUPPORTED,
+        LegacyGlobalEqualizerState.ERROR ->
+            ExternalAudioEffectEnabledState.UNAVAILABLE
+        LegacyGlobalEqualizerState.NOT_ATTEMPTED,
+        LegacyGlobalEqualizerState.CLOSED ->
+            ExternalAudioEffectEnabledState.UNKNOWN
+    }
+
+    val availableInventory = inventory?.takeIf {
+        it.state == SystemAudioEffectInventoryState.AVAILABLE
+    }
+    return ExternalAudioEffectCapabilitySnapshot(
+        inventoryState = inventory?.state,
+        hasInsertEqualizerDescriptor = availableInventory?.hasInsertEqualizer == true,
+        sessionEventOrigin = status.sessionEventOrigin,
+        sessionEventAction = status.sessionEventAction,
+        senderIdentityStatus = status.senderIdentityStatus,
+        effectControlState = controlState,
+        effectEnabledState = enabledState,
+        signalPathVerification = ExternalAudioSignalPathVerification.NOT_VERIFIED
+    )
 }

@@ -25,9 +25,18 @@ import com.outersonic.app.ui.theme.SonicSectionCaption
  */
 @Composable
 fun ExternalAudioCompatibilityStatusCard(
+    inventory: SystemAudioEffectInventory? = null,
     modifier: Modifier = Modifier
 ) {
     var status by remember { mutableStateOf(ExternalAudioStatusHub.current) }
+    val capability = projectExternalAudioEffectCapability(status, inventory)
+    val signalPathLabel = when (capability.processingAvailability) {
+        ExternalAudioProcessingAvailability.UNKNOWN -> "Not checked"
+        ExternalAudioProcessingAvailability.NOT_VERIFIED -> "Not verified"
+        ExternalAudioProcessingAvailability.VERIFIED -> "Verified"
+        ExternalAudioProcessingAvailability.VERIFICATION_FAILED -> "Verification failed"
+        ExternalAudioProcessingAvailability.UNSUPPORTED -> "Unsupported"
+    }
 
     DisposableEffect(Unit) {
         val observation = ExternalAudioStatusHub.observe { latest ->
@@ -83,6 +92,29 @@ fun ExternalAudioCompatibilityStatusCard(
                 text = globalOutputLabel,
                 color = SonicColors.turquoise,
                 style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "External DSP signal-path verification",
+                color = SonicColors.textPrimary,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Signal path · $signalPathLabel",
+                color = SonicColors.turquoise,
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                text = capability.userFacingSummary,
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                text = capability.sessionEventSummary,
+                color = SonicColors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
             )
         }
         Text(

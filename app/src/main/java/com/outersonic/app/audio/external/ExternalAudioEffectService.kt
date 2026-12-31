@@ -22,6 +22,11 @@ import com.outersonic.app.audio.EqualizerPreset
 /** User-started service for native app-session EQ and the legacy output-mix fallback. */
 class ExternalAudioEffectService : Service() {
     private data class AppAudioSessionKey(val packageName: String, val audioSessionId: Int)
+    private data class NotificationContent(
+        val detail: String,
+        val canToggleGlobalEq: Boolean,
+        val isGlobalEqBypassed: Boolean
+    )
 
     private val preferences by lazy {
         getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
@@ -31,6 +36,7 @@ class ExternalAudioEffectService : Service() {
     private val appSessionStatuses = mutableMapOf<AppAudioSessionKey, AppAudioSessionEqualizerSnapshot>()
     private var statusObservation: AutoCloseable? = null
     private var foregroundStarted = false
+    private var lastNotificationContent: NotificationContent? = null
     private var globalEqualizer: LegacyGlobalEqualizerController? = null
     private var audioEffectSessionReceiverRegistered = false
     private var lastGlobalPresetId = DEFAULT_GLOBAL_PRESET_ID
@@ -67,6 +73,18 @@ class ExternalAudioEffectService : Service() {
                     )
                 ) as? AudioEffectControlSessionValidationResult.Accepted
             )?.event ?: return
+
+            ExternalAudioStatusHub.setLastAudioEffectSessionEvent(
+                origin = ExternalAudioSessionEventOrigin.DIRECT_SOURCE_APP,
+                action = when (validatedEvent.action) {
+                    AudioEffectControlSessionAction.OPEN ->
+                        ExternalAudioSessionEventAction.OPEN
+                    AudioEffectControlSessionAction.CLOSE ->
+                        ExternalAudioSessionEventAction.CLOSE
+                },
+                senderIdentityStatus =
+                    ExternalAudioSenderIdentityStatus.AUTHENTICATED_DIRECT_SENDER
+            )
 
             when (validatedEvent.action) {
                 AudioEffectControlSessionAction.OPEN -> {
@@ -260,6 +278,7 @@ class ExternalAudioEffectService : Service() {
 
     override fun onDestroy() {
         foregroundStarted = false
+        lastNotificationContent = null
         statusObservation?.close()
         statusObservation = null
         mainHandler.removeCallbacksAndMessages(null)
@@ -531,8 +550,14 @@ class ExternalAudioEffectService : Service() {
     private fun validExternalPresetId(presetId: String?): String? =
         presetId?.takeIf { findExternalCompatiblePreset(it) != null }
 
+    @Synchronized
     private fun startAsForeground() {
-        val notification = buildNotification()
+        // Repeated startService commands (including preset changes) must not repost
+        // the foreground notification through startForeground() again.
+        if (foregroundStarted) return
+
+        val content = currentNotificationContent()
+        val notification = buildNotification(content)
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(
                 NOTIFICATION_ID,
@@ -543,22 +568,23 @@ class ExternalAudioEffectService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
         foregroundStarted = true
+        lastNotificationContent = content
     }
 
+    @Synchronized
     private fun updateNotification() {
-        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification())
+        val content = currentNotificationContent()
+        // Preset changes can update controller metadata without changing anything
+        // visible in the ongoing notification. Avoid redundant notify() calls.
+        if (foregroundStarted && content == lastNotificationContent) return
+
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        manager.notify(NOTIFICATION_ID, buildNotification(content))
+        lastNotificationContent = content
     }
 
-    private fun buildNotification(): Notification {
+    private fun currentNotificationContent(): NotificationContent {
         val status = ExternalAudioStatusHub.current
-        // Service liveness and effect control remain separate from audible route proof.
-        val detail = externalAudioServiceStatusLabel(status)
-        val contentIntent = packageManager.getLaunchIntentForPackage(packageName)
-            ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            ?.let { launchIntent ->
-                PendingIntent.getActivity(this, REQUEST_OPEN_APP, launchIntent, pendingIntentFlags())
-            }
-        val canToggleGlobalEq = canToggleGlobalOutputEqualizer(status)
         val sessionBypassed = status.appAudioSessionEqualizers.any {
             it.state == LegacyGlobalEqualizerState.BYPASSED
         }
@@ -567,8 +593,22 @@ class ExternalAudioEffectService : Service() {
         } else {
             status.globalOutputEqualizer.state == LegacyGlobalEqualizerState.BYPASSED
         }
-        val toggleAction = if (canToggleGlobalEq) {
-            if (isGlobalEqBypassed) {
+        return NotificationContent(
+            detail = externalAudioServiceStatusLabel(status),
+            canToggleGlobalEq = canToggleGlobalOutputEqualizer(status),
+            isGlobalEqBypassed = isGlobalEqBypassed
+        )
+    }
+
+    private fun buildNotification(content: NotificationContent): Notification {
+        val detail = content.detail
+        val contentIntent = packageManager.getLaunchIntentForPackage(packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            ?.let { launchIntent ->
+                PendingIntent.getActivity(this, REQUEST_OPEN_APP, launchIntent, pendingIntentFlags())
+            }
+        val toggleAction = if (content.canToggleGlobalEq) {
+            if (content.isGlobalEqBypassed) {
                 Notification.Action.Builder(
                     android.R.drawable.ic_media_play,
                     getString(R.string.external_audio_resume),
@@ -600,6 +640,7 @@ class ExternalAudioEffectService : Service() {
             .setContentIntent(contentIntent)
             .setShowWhen(false)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
 
         if (toggleAction != null) notification.addAction(toggleAction)
         notification.addAction(stopAction)
@@ -627,7 +668,9 @@ class ExternalAudioEffectService : Service() {
         const val ACTION_REFRESH = "com.outersonic.app.action.EXTERNAL_AUDIO_REFRESH"
         const val EXTRA_PRESET_ID = "com.outersonic.app.extra.EXTERNAL_PRESET_ID"
 
-        const val NOTIFICATION_CHANNEL_ID = "outer_sonic_external_audio"
+        // A new ID is required because Android does not let an app change the sound
+        // behavior of an existing notification channel after it has been created.
+        const val NOTIFICATION_CHANNEL_ID = "outer_sonic_external_audio_silent_v2"
         const val NOTIFICATION_ID = 5301
         private const val PREFERENCES_NAME = "external_audio_service"
         private const val KEY_ENABLED = "enabled"
@@ -652,6 +695,9 @@ class ExternalAudioEffectService : Service() {
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
                     description = context.getString(R.string.external_audio_notification_channel_description)
+                    setSound(null, null)
+                    enableVibration(false)
+                    enableLights(false)
                     setShowBadge(false)
                     lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 }

@@ -115,6 +115,25 @@ class OsVirtualSurroundProcessor : BaseAudioProcessor() {
 
     fun snapshot(): Settings = settings.get()
 
+    /**
+     * Restores the complete persisted output state as one atomic settings update.
+     * This is used when the Internal Player service is recreated.
+     */
+    fun applySettingsSnapshot(snapshot: Settings) {
+        val safeIntensity = snapshot.intensityPercent.takeIf(Float::isFinite)
+            ?.coerceIn(MIN_INTENSITY_PERCENT, MAX_INTENSITY_PERCENT)
+            ?: DEFAULT_INTENSITY_PERCENT
+        val updated = settings.updateAndGet {
+            it.copy(
+                enabled = snapshot.enabled,
+                intensityPercent = safeIntensity,
+                outputProfile = snapshot.outputProfile
+            )
+        }
+        hasAppliedEffect = false
+        onSettingsChanged?.invoke(updated)
+    }
+
     /** Settings observer used by the playback service for durable user preferences. */
     @Volatile
     var onSettingsChanged: ((Settings) -> Unit)? = null

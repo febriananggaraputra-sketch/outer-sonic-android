@@ -153,6 +153,28 @@ class OsVirtualSurroundProcessorTest {
     }
 
     @Test
+    fun applySettingsSnapshotRestoresOutputProfileWithOtherSettingsAtomically() {
+        val processor = OsVirtualSurroundProcessor()
+        var observerCalls = 0
+        var observed: OsVirtualSurroundProcessor.Settings? = null
+        processor.onSettingsChanged = { updated ->
+            observerCalls++
+            observed = updated
+        }
+        val saved = OsVirtualSurroundProcessor.Settings(
+            enabled = true,
+            intensityPercent = 62f,
+            outputProfile = OsUltraOutputProfile.HEADPHONES_TWS
+        )
+
+        processor.applySettingsSnapshot(saved)
+
+        assertEquals(saved, processor.snapshot())
+        assertEquals(saved, observed)
+        assertEquals(1, observerCalls)
+    }
+
+    @Test
     fun intensityIsClampedToSupportedRange() {
         val processor = OsVirtualSurroundProcessor()
         processor.setIntensityPercent(150f)
@@ -378,6 +400,98 @@ class OsVirtualSurroundProcessorTest {
                 0.0025
             )
             assertTrue(measuredGain in 1.42..1.48)
+        }
+    }
+
+    @Test
+    fun sideResponseMatchesBoundedModelAcrossProfilesAndAudibleBand() {
+        val sampleRate = 48_000
+        val frameCount = sampleRate / 4
+        val analysisStartFrame = sampleRate / 10
+        val delayFrames = (sampleRate * 0.005f).roundToInt()
+        val frequenciesHz = listOf(
+            20.0, 40.0, 60.0, 80.0, 100.0, 140.0,
+            200.0, 280.0, 400.0, 560.0, 800.0, 1_000.0,
+            1_400.0, 2_000.0, 2_800.0, 4_000.0, 5_600.0,
+            8_000.0, 10_000.0, 12_000.0, 14_000.0, 16_000.0,
+            18_000.0, 20_000.0
+        )
+        val intensityLevels = listOf(40f, 100f)
+
+        OsUltraOutputProfile.values().forEach { profile ->
+            intensityLevels.forEach { intensityPercent ->
+                val processor = OsVirtualSurroundProcessor().apply {
+                    setEnabled(true)
+                    setIntensityPercent(intensityPercent)
+                    setOutputProfile(profile)
+                }
+                val configured = processor.configure(
+                    AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_16BIT)
+                )
+                assertEquals(sampleRate, configured.sampleRate)
+                assertEquals(2, configured.channelCount)
+                assertEquals(C.ENCODING_PCM_16BIT, configured.encoding)
+
+                frequenciesHz.forEach { frequencyHz ->
+                    // Reset the reflection history so every point is an independent
+                    // steady-state measurement of the same digital transfer path.
+                    processor.flush()
+                    val inputSamples = ShortArray(frameCount)
+                    val input = ByteBuffer.allocateDirect(
+                        frameCount * 2 * Short.SIZE_BYTES
+                    ).order(ByteOrder.nativeOrder())
+
+                    repeat(frameCount) { frame ->
+                        val phase = 2.0 * PI * frequencyHz * frame / sampleRate
+                        val sample = (6_000.0 * sin(phase)).roundToInt().toShort()
+                        inputSamples[frame] = sample
+                        input.putShort(sample)
+                        input.putShort((-sample.toInt()).toShort())
+                    }
+                    input.flip()
+
+                    processor.queueInput(input)
+                    val output = processor.getOutput().order(ByteOrder.nativeOrder())
+                    val outputSamples = ShortArray(frameCount) {
+                        val left = output.short
+                        output.short // Consume the opposite-polarity right channel.
+                        left
+                    }
+
+                    val measuredGain = estimatePeakAmplitude(
+                        outputSamples, sampleRate, frequencyHz, analysisStartFrame
+                    ) / estimatePeakAmplitude(
+                        inputSamples, sampleRate, frequencyHz, analysisStartFrame
+                    )
+
+                    val intensity = intensityPercent / 100.0
+                    val widthAddition = profile.maxStereoWidthAddition.toDouble() * intensity
+                    val reflection = profile.maxEarlyReflection.toDouble() * intensity
+                    val delayPhase = 2.0 * PI * frequencyHz *
+                        delayFrames.toDouble() / sampleRate
+                    val expectedReal = 1.0 + widthAddition +
+                        reflection * cos(delayPhase)
+                    val expectedImaginary = reflection * sin(delayPhase)
+                    val expectedGain = sqrt(
+                        expectedReal * expectedReal +
+                            expectedImaginary * expectedImaginary
+                    )
+
+                    assertEquals(
+                        "Side response for ${profile.name} at ${intensityPercent}% " +
+                            "and ${frequencyHz} Hz must match the bounded delay model",
+                        expectedGain,
+                        measuredGain,
+                        0.003
+                    )
+                    assertTrue(
+                        "Low-level sweep fixture must not activate side limiting: " +
+                            "${profile.name}, ${intensityPercent}%, ${frequencyHz} Hz, " +
+                            "reduction=${processor.sideLimiterGainReductionDb} dB",
+                        processor.sideLimiterGainReductionDb > -0.0001f
+                    )
+                }
+            }
         }
     }
 
