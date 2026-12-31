@@ -1,6 +1,7 @@
 package com.outersonic.app.audio.external
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -169,6 +170,79 @@ class AudioEffectControlSessionEventsTest {
             registry.apply(close)
         )
         assertTrue(registry.activeSessions().isEmpty())
+    }
+
+    @Test
+    fun registryConfirmsOnlyExactActiveOwnerAndRevokesOwnershipOnClose() {
+        val registry = AudioEffectControlSessionRegistry()
+        val open = acceptedEvent()
+
+        assertEquals(AudioEffectControlSessionRegistryResult.OPENED, registry.apply(open))
+        assertTrue(registry.isOwnedBy(41, "com.example.player", 10_041))
+        assertFalse(registry.isOwnedBy(41, "com.example.player", 10_042))
+        assertFalse(registry.isOwnedBy(41, "com.example.other", 10_041))
+
+        val close = acceptedEvent(action = AudioEffectControlSessionContract.ACTION_CLOSE)
+        assertEquals(AudioEffectControlSessionRegistryResult.CLOSED, registry.apply(close))
+        assertFalse(registry.isOwnedBy(41, "com.example.player", 10_041))
+    }
+
+    @Test
+    fun closeAndReopenBySameOwnerCreatesANewSessionGeneration() {
+        val registry = AudioEffectControlSessionRegistry()
+        val open = acceptedEvent()
+        assertEquals(AudioEffectControlSessionRegistryResult.OPENED, registry.apply(open))
+        val oldGeneration = registry.generationFor(41, "com.example.player", 10_041)
+            ?: error("First OPEN must issue a session generation")
+
+        val close = acceptedEvent(action = AudioEffectControlSessionContract.ACTION_CLOSE)
+        assertEquals(AudioEffectControlSessionRegistryResult.CLOSED, registry.apply(close))
+        assertFalse(
+            registry.isOwnedBy(41, "com.example.player", 10_041, oldGeneration)
+        )
+
+        assertEquals(AudioEffectControlSessionRegistryResult.OPENED, registry.apply(open))
+        val newGeneration = registry.generationFor(41, "com.example.player", 10_041)
+            ?: error("Second OPEN must issue a new session generation")
+        assertTrue(oldGeneration != newGeneration)
+        assertFalse(
+            registry.isOwnedBy(41, "com.example.player", 10_041, oldGeneration)
+        )
+        assertTrue(
+            registry.isOwnedBy(41, "com.example.player", 10_041, newGeneration)
+        )
+    }
+
+    @Test
+    fun openingANewIdRevokesThePreviousSessionForThatPackage() {
+        val registry = AudioEffectControlSessionRegistry()
+        registry.apply(acceptedEvent(sessionId = 41))
+        registry.apply(acceptedEvent(sessionId = 42))
+
+        val removed = registry.revokeOtherSessionsForPackage(
+            packageName = "com.example.player",
+            keepSessionId = 42
+        )
+
+        assertEquals(listOf(41), removed.map { it.sessionId })
+        assertTrue(registry.generationFor(41, "com.example.player", 10_041) == null)
+        assertTrue(registry.generationFor(42, "com.example.player", 10_041) != null)
+    }
+
+    @Test
+    fun staleDebounceCallbackCannotConsumeANewerOpenRequest() {
+        val pending = PendingAudioEffectSessionOpens<String>()
+        val key = "com.example.player:41"
+
+        val oldToken = pending.begin(key)
+        assertTrue(pending.cancel(key))
+        val newToken = pending.begin(key)
+
+        assertFalse(pending.consumeIfCurrent(key, oldToken))
+        assertTrue(pending.isPending(key))
+        assertTrue(pending.consumeIfCurrent(key, newToken))
+        assertFalse(pending.isPending(key))
+        assertFalse(pending.consumeIfCurrent(key, newToken))
     }
 
     @Test

@@ -27,21 +27,21 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle 9.6.0
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           gradle-version: "9.6.0"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platform-tools
 
@@ -78,8 +78,15 @@ jobs:
           fi
           echo "Verified QA APK package: $actual_package"
 
+      - name: Verify Release APK security boundary
+        run: |
+          bash -n .github/scripts/verify-release-apk-security.sh
+          bash -n .github/scripts/test-release-apk-security.sh
+          bash .github/scripts/test-release-apk-security.sh
+          bash .github/scripts/verify-release-apk-security.sh app/build/outputs/apk/release/app-release-unsigned.apk
+
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: outer-sonic-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
@@ -87,7 +94,7 @@ jobs:
           retention-days: 14
 
       - name: Upload unsigned Release APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: outer-sonic-release-unsigned-apk
           path: app/build/outputs/apk/release/*.apk
@@ -95,7 +102,7 @@ jobs:
           retention-days: 14
 
       - name: Upload Audio Engine benchmark APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: outer-sonic-audio-engine-benchmark-apk
           path: audio-engine-benchmark/build/outputs/apk/androidTest/release/
@@ -149,7 +156,7 @@ jobs:
           fi
 
       - name: Run Compose UI tests on Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 35
           target: google_apis
@@ -163,7 +170,7 @@ jobs:
 
       - name: Upload Android test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: outer-sonic-test-reports
           path: |

@@ -163,10 +163,17 @@ class AudioEffectControlSessionRegistry {
 
     private data class Owner(
         val packageName: String,
-        val uid: Int
+        val uid: Int,
+        val generation: Long
     )
 
     private val sessions = mutableMapOf<Int, Owner>()
+    private var nextGeneration = 0L
+
+    private fun newGeneration(): Long {
+        nextGeneration = if (nextGeneration == Long.MAX_VALUE) 1L else nextGeneration + 1L
+        return nextGeneration
+    }
 
     @Synchronized
     fun apply(
@@ -174,24 +181,26 @@ class AudioEffectControlSessionRegistry {
     ): AudioEffectControlSessionRegistryResult {
         val owner = Owner(
             packageName = event.packageName,
-            uid = event.senderUid
+            uid = event.senderUid,
+            generation = 0L
         )
         val currentOwner = sessions[event.sessionId]
 
         return when (event.action) {
             AudioEffectControlSessionAction.OPEN -> when {
                 currentOwner == null -> {
-                    sessions[event.sessionId] = owner
+                    sessions[event.sessionId] = owner.copy(generation = newGeneration())
                     AudioEffectControlSessionRegistryResult.OPENED
                 }
-                currentOwner == owner -> AudioEffectControlSessionRegistryResult.DUPLICATE_OPEN
+                currentOwner.packageName == owner.packageName && currentOwner.uid == owner.uid ->
+                    AudioEffectControlSessionRegistryResult.DUPLICATE_OPEN
                 else -> AudioEffectControlSessionRegistryResult.SESSION_ID_COLLISION
             }
 
             AudioEffectControlSessionAction.CLOSE -> when {
                 currentOwner == null ->
                     AudioEffectControlSessionRegistryResult.NO_MATCHING_SESSION
-                currentOwner != owner ->
+                currentOwner.packageName != owner.packageName || currentOwner.uid != owner.uid ->
                     AudioEffectControlSessionRegistryResult.CLOSE_OWNER_MISMATCH
                 else -> {
                     sessions.remove(event.sessionId)
@@ -199,6 +208,54 @@ class AudioEffectControlSessionRegistry {
                 }
             }
         }
+    }
+
+    /**
+     * Returns true only while this exact OS-authenticated package/UID pair owns the
+     * session ID. Delayed OPEN work must re-check ownership before attaching an effect.
+     */
+    @Synchronized
+    fun isOwnedBy(sessionId: Int, packageName: String, senderUid: Int): Boolean =
+        sessions[sessionId]?.let {
+            it.packageName == packageName && it.uid == senderUid
+        } == true
+
+    /**
+     * Returns the active OPEN generation for the exact authenticated owner.
+     * A CLOSE followed by a new OPEN from the same package/UID receives a new
+     * generation, so delayed work from the earlier playback session is stale.
+     */
+    @Synchronized
+    fun generationFor(sessionId: Int, packageName: String, senderUid: Int): Long? =
+        sessions[sessionId]
+            ?.takeIf { it.packageName == packageName && it.uid == senderUid }
+            ?.generation
+
+    @Synchronized
+    fun isOwnedBy(
+        sessionId: Int,
+        packageName: String,
+        senderUid: Int,
+        generation: Long
+    ): Boolean = sessions[sessionId] == Owner(packageName, senderUid, generation)
+
+    /**
+     * External Audio intentionally tracks at most one active session per source package.
+     * Replacing a session revokes prior generations so delayed debounce/retry work cannot
+     * attach an effect to a superseded player session.
+     */
+    @Synchronized
+    fun revokeOtherSessionsForPackage(
+        packageName: String,
+        keepSessionId: Int
+    ): List<ActiveAudioEffectControlSession> {
+        val removed = sessions.filter { (sessionId, owner) ->
+            sessionId != keepSessionId && owner.packageName == packageName
+        }.map { (sessionId, owner) ->
+            ActiveAudioEffectControlSession(sessionId, owner.packageName, owner.uid)
+        }
+        removed.forEach { sessions.remove(it.sessionId) }
+        return removed
     }
 
     @Synchronized
@@ -216,5 +273,41 @@ class AudioEffectControlSessionRegistry {
         val removedCount = sessions.size
         sessions.clear()
         return removedCount
+    }
+}
+
+
+/**
+ * Identifies one scheduled debounce request per key. A stale callback can consume
+ * only its own token; it cannot accidentally remove a newer request after CLOSE/OPEN.
+ */
+internal class PendingAudioEffectSessionOpens<K : Any> {
+    private val pendingTokens = mutableMapOf<K, Long>()
+    private var nextToken = 0L
+
+    @Synchronized
+    fun begin(key: K): Long {
+        nextToken = if (nextToken == Long.MAX_VALUE) 1L else nextToken + 1L
+        return nextToken.also { pendingTokens[key] = it }
+    }
+
+    @Synchronized
+    fun isPending(key: K): Boolean = key in pendingTokens
+
+    @Synchronized
+    fun consumeIfCurrent(key: K, token: Long): Boolean {
+        if (pendingTokens[key] != token) return false
+        pendingTokens.remove(key)
+        return true
+    }
+
+    @Synchronized
+    fun cancel(key: K): Boolean = pendingTokens.remove(key) != null
+
+    @Synchronized
+    fun clear(): Int {
+        val removed = pendingTokens.size
+        pendingTokens.clear()
+        return removed
     }
 }
