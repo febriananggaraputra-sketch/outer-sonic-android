@@ -2,25 +2,27 @@
 
 This roadmap is stage-gated. A stage is not considered complete because screens or placeholder classes exist; its exit criteria must pass.
 
-## Current verified snapshot — 27 December 2026
+## Current verified snapshot — 31 December 2026
 
-**Repository and branch audit:** repository `febriananggaraputra-sketch/outer-sonic-android`, default branch `main`. The latest API audit counted **52 branches, 38 open pull requests, and 6 open issues**. `main` remains at `16cc192fc9dbae764b09ad056dc78a7e8409cba3`. No commit or merge in this integration chain has targeted `main`.
+**Repository and branch audit:** repository `febriananggaraputra-sketch/outer-sonic-android`; 56 branches, 33 open PRs, and 6 open issues. Default branch `main` remains `16cc192fc9dbae764b09ad056dc78a7e8409cba3`. No Stage 6 integration in this chain targets `main`.
 
-**Active PR integration chain:** PR #46 was merged into its immediate parent PR #45 on 27 December 2026; merge commit `1a872f60ec1296097ae25027bb3b86979d759c3e`. PR #45 was then merged into its immediate parent PR #44 on 27 December 2026; merge commit `ea52214c5f438ee22404c2438802fca715125129`. PR #44 remains **Open/Draft**, with head `ea52214c5f438ee22404c2438802fca715125129` on `test/truepeak-reference-convergence` and base `630e5049e95ab2af07d9789cd6dbcbb2074fae4a` on PR #43's `test/truepeak-guard-window-sweep` branch. The comparison reports **91 commits ahead and 0 behind**. PR #43 remains Open/Draft as a child of PR #42 (base `401973e31aa779ebce0488457efda75e04a76099`). Preserve this nested chain; do not retarget any of these PRs to `main`.
+**PR #59 integration into PR #38:** PR #59 (External Audio capability status) merged into its immediate feature parent PR #38 using merge commit `e93869154afdbcbdfe223ebc89ea688f90e9f90f`. Post-merge CI #584 ([run 52789872866](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/52789872866)) passed on that merge commit. PR #38 remains Open/Draft, based on `test/os-ultra-truepeak-high-frequency-crosscheck` at `5f484755393eef8af4995573d848b66ec2c2ce82`; its latest feature head is `76d55960383c33bc0e1180ea455f846054db90f7`. PR #39 remains a docs-only child and is synchronized by this snapshot update. Preserve the stack; do not merge into `main`.
 
-**CI #565 — exact-head verification for PR #44:** GitHub Actions [run 52083768408](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/52083768408) completed successfully on exact head `ea52214c5f438ee22404c2438802fca715125129` (push event for the PR head branch). All 18 workflow steps passed, including Android checks, Debug APK, unsigned Release APK, Audio Engine benchmark APK assembly, API 35 Compose emulator instrumentation, and report upload. The downloaded JUnit archive was independently parsed: **166 Audio Engine JVM + 135 App JVM + 60 Android API 35 emulator tests = 361 passed, 0 failures, 0 errors, 0 skipped** across 30 XML files. `TruePeakLimiterAudioProcessorTest` passed **33 methods**. New test-only 64x/96-tap full-chain and near-Nyquist/transient cross-checks executed and passed. Artifacts: test reports [17965109882](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/52083768408/artifacts/17965109882), Debug APK [17965353181](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/52083768408/artifacts/17965353181), unsigned Release APK [17965532611](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/52083768408/artifacts/17965532611), and Audio Engine benchmark APK [17964824773](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/52083768408/artifacts/17964824773). Benchmark APK assembly is not benchmark execution.
+**CI #589 — exact-head validation:** GitHub Actions [run 52829446813](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/52829446813) passed all workflow steps on exact PR #38 head `76d55960383c33bc0e1180ea455f846054db90f7`. The run passed Android checks, QA APK identity verification, Debug/unsigned Release/benchmark APK packaging, API 35 Compose instrumentation, and report upload. Independent parsing of all 31 JUnit XML files: **166 Audio Engine JVM + 144 App JVM + 64 API 35 emulator = 374 passed, 0 failures, 0 errors, 0 skipped**.
 
-**Emulator DSP-cost smoke diagnostic (CI #563):** one instrumentation smoke test processed 7,500 ms of generated PCM16 stereo audio per scenario for the ten-band EQ processor. Hosted API 35 emulator median results were 63.553 ms wall / 51.714 ms thread CPU for flat and 135.637 ms wall / 106.995 ms thread CPU for full EQ. There is no timing threshold; this is not a statistically controlled AndroidX Microbenchmark and does not measure OS ULTRA's complete spatial path, sustained physical-device performance, thermals, or battery.
+**QA APK and physical smoke:** CI #589 verified Debug package ID `com.outersonic.app.osultraqa.r589.a1`. Debug APK artifact [18274111068](https://github.com/febriananggaraputra-sketch/outer-sonic-android/actions/runs/52829446813/artifacts/18274111068), SHA-256 `0c678a82b4851dc988969718db4875294b5e95c44cf6f7f162c336f1fa2756de`. The user reports this APK works well on their tested physical device/setup. Exact device model, Android build, source app, preset, and output route were not identified; do not generalize this single-device result.
 
-**Stage 5 — External Audio:** the native Android Equalizer path remains best-effort and device-dependent. Validated direct player-session events may create app-session EQ controllers, with a deprecated global output-mix session-0 fallback where exposed. The OS ULTRA external tonal bridge is only a best-fit mapping to exposed EQ bands; it cannot transfer the Internal Player's stereo widening or delayed-side reflection. Effect acquisition, media-session detection, notification state, or band readback is not proof of an audible third-party signal change. No universal Spotify/YouTube or system-wide processing claim is allowed.
+**OS ULTRA emulator smoke diagnostic:** `OsUltraPerformanceSmokeTest` runs four threshold-free scenarios on the hosted API 35 emulator: bypass, OS ULTRA at 40%, OS ULTRA at 100%, and EQ + OS ULTRA at 40%. Each scenario warms up and processes a fixed PCM16 stereo fixture. CI #589 retained the timing output in `app/build/reports/os-ultra-smoke/ci-emulator.log`. Raw values and interpretation limits are recorded in [OS ULTRA v1 emulator smoke](measurements/os-ultra-v1-emulator-smoke.md). These are hosted-emulator diagnostics, not AndroidX Microbenchmark results or physical-device performance claims. The dedicated AndroidX Microbenchmark APK was packaged but not executed.
 
-**Stage 6 — OS ULTRA:** OS ULTRA v1 remains an Internal Player feature for supported stereo PCM16 streams: bounded mid/side widening plus a quiet 5 ms delayed-side reflection, with smoothing and side-only headroom control. It is not HRTF, individualized binaural rendering, head tracking, Dolby Atmos, or multichannel/object audio. Physical performance, route-specific acoustic response, and level-matched listening remain open gates.
+**CI #587 workflow correction:** CI #587's Android checks completed and all 374 JUnit tests passed, but the overall run failed after instrumentation because a multi-line shell conditional was split by the emulator-runner wrapper. The capture logic was moved into `.github/scripts/connected-tests-with-os-ultra-logcat.sh`; CI #589 then verified the corrected workflow and log capture end-to-end.
 
-**True-peak research status:** CI #563's deterministic 12-scenario EQ + OS ULTRA candidate-chain characterization reported maximum test-only estimates of 0.9051744 at 64x/96-tap and 0.90529674 at 128x/192-tap for the six near-Nyquist cases; the interior-only 256x/384-tap reference maximum was 0.88980764. The 12 cases passed the nominal 0.92 ceiling check but **0/12** met the separate internal 0.8188 guard target. CI #565 subsequently ran the 64x/96-tap full-chain and transient cross-check tests successfully. These are selected synthetic, test-only numerical references, not certified true-peak measurements or guarantees for programme material. `TruePeakLimiterAudioProcessor` remains experimental and disconnected from the Internal Player; the production playback path must not be described as true-peak-limited or BS.1770-6 certified.
+**Stage 5 — External Audio:** remains best-effort and device/source/route-dependent. PR #59's Device Center capability projection separates Android's read-only effect inventory, validated source-session announcements, and native-EQ controller telemetry. The signal path remains `NOT_VERIFIED`: inventory descriptors, authenticated events, controller acquisition, enabled state, and native band readback do not establish audible third-party processing. No root, ADB, Shizuku, hidden APIs, permission bypass, DRM circumvention, or covert capture/re-injection. No universal Spotify/YouTube or system-wide processing claim is allowed.
 
-**Stage 7 — Offline/online resilience, account, and monetization:** core local playback and locally stored settings do not require sign-in or internet. Compatible direct HTTPS media URLs are streamed and are not downloaded/cached for offline replay. Ad eligibility is a pure policy gate; live AdMob/UMP serving is not configured. Sign-in, Play Billing, server-verified purchases, subscription restore, and cloud entitlements are not implemented. Physical network-loss/Airplane Mode checks remain outstanding.
+**Stage 6 — OS ULTRA:** v1 is implemented for supported stereo PCM16 in the Internal Player as bounded mid/side widening plus low-level 5 ms delayed-side reflection, with smoothing and side headroom control. It is not HRTF/binaural, head tracking, Dolby Atmos, 5.1 decoding, or object audio. External Audio maps tonal EQ only and does not run the spatial renderer.
 
-**Documentation and next integration gate:** this snapshot corrects the previously stale PR-chain state. The resulting documentation commit must pass exact-head CI before PR #44 can be integrated into PR #43. Keep PR #43 Open/Draft after that child integration. No merge to `main`.
+**Experimental true-peak limiter:** the look-ahead streaming prototype and high-resolution interpolator cross-checks remain test/research-only and disconnected from the Internal Player. Interpolators are not standards-certified meters; no universal true-peak guarantee is claimed.
+
+**Remaining gates:** physical AndroidX benchmark timing, allocation/latency/thermal measurements, route-specific OS ULTRA listening, acoustic response and level-matched A/B, broader External Audio compatibility by Android build/device/source app/output route, explicit Device Center visual review, and signed-release validation. Keep JVM, emulator, synthetic DSP, physical signal-path, physical benchmark, and listening evidence separate.
 
 ## Stage 0 — Product baseline and repository foundation
 **Deliverables**
@@ -161,7 +163,7 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 
 **Current implementation:** OS ULTRA v1 is implemented in the Internal Player for supported stereo PCM16 streams. It uses bounded mid/side widening and a quiet 5 ms delayed-side reflection, with smoothed intensity and side-only headroom control. Deterministic DSP tests cover digital format boundaries, bypass, mono behavior, selected side response, and sample-peak safeguards. These are digital regression tests, not acoustic measurements.
 
-**Performance validation:** PR #29 adds AndroidX benchmark scenarios for bypass, 40%, 100%, and the combined ten-band EQ + OS ULTRA 40% chain. The harness APK compiles and assembles in CI #365, but no physical-device benchmark has been executed and no CPU/performance threshold is claimed. CI #563 additionally ran an emulator instrumentation smoke diagnostic for the ten-band PCM16 EQ processor only (flat: 63.553 ms median wall / 51.714 ms thread CPU; full EQ/PEQ: 135.637 ms / 106.995 ms while processing 7.5 s of generated audio). The test is not an AndroidX Microbenchmark, has no timing threshold, and does not measure the OS ULTRA spatial chain or physical-device performance.
+**Performance validation:** PR #29 adds AndroidX benchmark scenarios for bypass, 40%, 100%, and the combined ten-band EQ + OS ULTRA 40% chain. The harness APK compiles and assembles in CI #365, but no physical-device benchmark has been executed and no CPU/performance threshold is claimed.
 
 **Remaining deliverables**
 - Physical-device profiling of DSP cost, latency, underruns, and thermal behavior.
@@ -179,48 +181,18 @@ This roadmap is stage-gated. A stage is not considered complete because screens 
 - Every supported route is named explicitly; unsupported paths bypass safely.
 - Any later HRTF/binaural feature uses properly licensed and attributable data and passes independent latency, phase, and listening validation.
 
-## Stage 7 — Offline/online resilience, account, and monetization
-
-**Product contract**
-- Core local playback, DSP, built-in presets, AI Pickup v1, saved Personal Presets, and local device profiles work without sign-in or internet.
-- Offline playback is guaranteed only for media stored on the device and accessible locally. A cloud document provider may still fetch content over a network.
-- Online playback uses compatible direct HTTPS media URLs in Media3, including supported HLS/DASH streams. Remote streams are not downloaded or cached for offline replay.
-- Internal Player connectivity status is derived from the Android default-network callback; ONLINE requires both internet capability and Android validation. Limited, checking, offline, and unavailable states are not conflated, and local playback is never gated by this indicator.
-- External Audio remains experimental and device-dependent; online/offline support does not imply universal third-party app processing.
-- Free-tier ads are limited to one small banner slot on Home or the Free Preset library, never both simultaneously. Requests are allowed only with validated internet, current consent approval, configured AdMob IDs, and no active audio playback.
-- No full-screen, interstitial, app-open, rewarded, autoplay-video, audio, notification, Player/EQ, Device Center, Account, or OS ULTRA ads.
-- Verified Premium, primary Owner, and Owner Team accounts must not request ads. Premium benefits are ad-free use plus access to implemented OS ULTRA and available Premium recipes.
-- No local switch or client-only preference may grant paid Premium entitlement.
-
-**Current verified implementation (27 December 2026)**
-- The Internal Player already accepts local file/document URIs and compatible direct HTTPS media URLs. The PCM16 integration test uses a generated local file-URI WAV fixture; this verifies a local digital playback route, not an Airplane Mode physical test.
-- Built-in presets, DSP settings, Personal Presets, and per-output profiles are stored locally.
-- HLS/DASH Media3 modules are present. Direct streaming needs a network; there is no remote-stream download/cache feature.
-- FreeTierAdPolicy is a tested eligibility gate only. AdMob/UMP SDK integration and live ad serving are not configured; no ads are currently served.
-- The app still supplies PremiumMembershipStatus.FREE. Sign-in, Play Billing, backend purchase verification, subscription restore, and cloud entitlements are not implemented. No real Premium purchase can currently be made or verified.
-- In Debug, OS ULTRA access is intentionally opened for engineering QA; Release continues to enforce verified account access.
-- The Internal Player now reports Android-validated default-network status only while its screen is composed; this is informational and never gates local media or DSP.
-- Retry playback is shown only for Media3 network-connection failure/timeout errors and requires an explicit user action; no automatic retry loop is used.
-- The integrated Stage 7 branch passed exact-head CI #563 at `1a872f60ec1296097ae25027bb3b86979d759c3e`: 166 Audio Engine JVM + 135 App JVM + 60 API 35 emulator tests = **361 passed, 0 failed, 0 errors, 0 skipped**. All 18 workflow steps succeeded; `TruePeakLimiterAudioProcessorTest` had 33 passing methods. The emulator-only EQ DSP-cost smoke diagnostic is summarized in the current verified snapshot above; it is not physical or controlled benchmark evidence.
-
+## Stage 7 — AI advanced, account, cloud, and monetization
 **Deliverables**
-- Offline-first local playback regression tests and a documented online stream boundary.
-- Connectivity-aware Internal Player status, graceful network-stream errors, and an explicit user-triggered retry action for network failures without blocking local features.
-- Free-tier banner eligibility policy and consent-aware ad integration using the current supported Google Mobile Ads SDK path.
-- Account sign-in, account/data deletion and privacy flows.
-- Google Play monthly/yearly subscription offers with localized pricing read from Play, verified subscription state, restore, renewal/cancellation handling, and offline-cached signed entitlement.
-- Ad-free Premium gate plus OS ULTRA entitlement, with server-side purchase verification and abuse protection.
+- Advanced AI assistant and recommendations.
+- Optional account, profile sync, and backup.
+- Subscription entitlement and purchase restoration.
+- Free-tier ad policy without interrupting playback.
 
 **Exit criteria**
-- Physical Airplane Mode testing confirms app launch, local file playback, presets, EQ, OS ULTRA (for an entitled account), and saved settings remain usable offline.
-- Network loss during a remote stream produces a recoverable player error and does not disable local playback or local DSP.
-- A cloud-provider URI is not advertised as offline-ready unless it is actually stored locally.
-- Unit tests prove ads are blocked offline, without consent, without configured IDs, during audio playback, on restricted surfaces, and for Premium/Owner/Owner Team.
-- No ad interrupts, overlays, replaces, or plays over listening.
-- UMP consent is refreshed on app launch and canRequestAds() gates each request; privacy options are available when required.
-- Subscription product details and localized prices come from Google Play. Only server-verified active purchases grant Premium; pending, invalid, refunded, or expired purchases do not.
-- Offline Premium state uses a signed, time-bounded cached entitlement and is revalidated when network returns; it is not a locally editable boolean.
-- Account/data deletion and privacy flows are implemented before account services are released.
+- Offline core remains functional.
+- Account/data deletion and privacy flows are implemented.
+- Entitlement tests pass.
+- No ad plays over active listening.
 
 ## Stage 8 — Professional sound-system capabilities
 **Deliverables**
