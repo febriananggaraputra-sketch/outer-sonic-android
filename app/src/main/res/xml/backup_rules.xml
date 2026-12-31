@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Allowlist only recoverable user preferences. All other app-private files
+         remain excluded, including External Audio service auto-restore state. -->
+    <include domain="sharedpref" path="outer_sonic_playback_settings.xml" />
+    <include domain="sharedpref" path="outer_sonic_personal_presets.xml" />
+    <include domain="sharedpref" path="outer_sonic_device_audio_profiles.xml" />
+    <include domain="sharedpref" path="outer_sonic_first_run_guide.xml" />
+</full-backup-content>

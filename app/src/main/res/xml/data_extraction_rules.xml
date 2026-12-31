@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="sharedpref" path="outer_sonic_playback_settings.xml" />
+        <include domain="sharedpref" path="outer_sonic_personal_presets.xml" />
+        <include domain="sharedpref" path="outer_sonic_device_audio_profiles.xml" />
+        <include domain="sharedpref" path="outer_sonic_first_run_guide.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="outer_sonic_playback_settings.xml" />
+        <include domain="sharedpref" path="outer_sonic_personal_presets.xml" />
+        <include domain="sharedpref" path="outer_sonic_device_audio_profiles.xml" />
+        <include domain="sharedpref" path="outer_sonic_first_run_guide.xml" />
+    </device-transfer>
+</data-extraction-rules>
