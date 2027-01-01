@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import com.outersonic.app.MainActivity
 import com.outersonic.app.audio.external.AppAudioSessionEqualizerSnapshot
 import com.outersonic.app.audio.external.ExternalAudioStatusHub
+import com.outersonic.app.audio.external.ExternalAudioEffectService
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerSnapshot
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerState
 import org.junit.Assert.assertTrue
