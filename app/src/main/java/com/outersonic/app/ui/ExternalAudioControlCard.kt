@@ -115,6 +115,14 @@ fun ExternalAudioControlCard(
             ExternalAudioAccess.hasNotificationPermission(context) &&
                 ExternalAudioAccess.areExternalAudioNotificationsEnabled(context)
         accessHint = if (notificationsVisible) {
+            if (status.serviceRunning) {
+                // Re-post an unchanged foreground notification after Android
+                // permission/channel settings have been re-enabled.
+                ExternalAudioEffectService.sendAction(
+                    context,
+                    ExternalAudioEffectService.ACTION_REFRESH
+                )
+            }
             null
         } else {
             "Android still blocks Outer Sonic notifications. Enable app notifications and the External Audio channel in system settings."
