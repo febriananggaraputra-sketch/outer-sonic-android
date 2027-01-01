@@ -1,9 +1,11 @@
 package com.outersonic.app.feature.player
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
@@ -95,6 +97,7 @@ import com.outersonic.app.audio.DeviceAudioProfile
 import com.outersonic.app.audio.DeviceAudioProfileKey
 import com.outersonic.app.audio.DeviceAudioProfileRecommender
 import com.outersonic.app.audio.DeviceAudioProfileStore
+import com.outersonic.app.audio.external.ExternalAudioAccess
 import com.outersonic.app.audio.external.ExternalAudioEffectService
 import com.outersonic.app.audio.EqualizerPreset
 import com.outersonic.app.audio.PresetAvailability
@@ -232,6 +235,41 @@ fun InternalPlayerScreen(
     var dspHasProcessedAudio by remember { mutableStateOf(false) }
     var routedOutputs by remember {
         mutableStateOf(OuterSonicAudioEngine.routedOutputs)
+    }
+    var pendingPlaybackAfterNotificationPermission by remember {
+        mutableStateOf<(() -> Unit)?>(null)
+    }
+    var notificationPermissionUnavailable by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationPermissionUnavailable =
+            !granted || !ExternalAudioAccess.areAppNotificationsEnabled(context)
+        val pendingAction = pendingPlaybackAfterNotificationPermission
+        pendingPlaybackAfterNotificationPermission = null
+        // Playback is never blocked by a notification decision. Android may still
+        // run the media foreground service while hiding its notification.
+        pendingAction?.invoke()
+    }
+    val notificationSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        notificationPermissionUnavailable =
+            !ExternalAudioAccess.hasNotificationPermission(context) ||
+                !ExternalAudioAccess.areAppNotificationsEnabled(context)
+    }
+
+    fun runAfterNotificationPermission(action: () -> Unit) {
+        val hasPermission = ExternalAudioAccess.hasNotificationPermission(context)
+        val notificationsEnabled = ExternalAudioAccess.areAppNotificationsEnabled(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission) {
+            pendingPlaybackAfterNotificationPermission = action
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            notificationPermissionUnavailable = !notificationsEnabled
+            action()
+        }
     }
 
     DisposableEffect(context, mainExecutor) {
@@ -376,11 +414,13 @@ fun InternalPlayerScreen(
         val connectedController = controller ?: return
         val mediaItems = uris.map { uri -> createDocumentMediaItem(context, uri) }
         if (mediaItems.isNotEmpty()) {
-            connectedController.setMediaItems(mediaItems)
-            connectedController.prepare()
-            connectedController.play()
-            playbackError = null
-            currentPositionMs = 0L
+            runAfterNotificationPermission {
+                connectedController.setMediaItems(mediaItems)
+                connectedController.prepare()
+                connectedController.play()
+                playbackError = null
+                currentPositionMs = 0L
+            }
         }
     }
 
@@ -541,7 +581,11 @@ fun InternalPlayerScreen(
                             Button(
                                 onClick = {
                                     controller?.let { player ->
-                                        if (player.isPlaying) player.pause() else player.play()
+                                        if (player.isPlaying) {
+                                            player.pause()
+                                        } else {
+                                            runAfterNotificationPermission { player.play() }
+                                        }
                                     }
                                 },
                                 enabled = controller != null,
@@ -619,8 +663,10 @@ fun InternalPlayerScreen(
                             canRetryPlayback = false
                             // Media3 retains the current item after an I/O error.
                             // Re-prepare only on an explicit user action; never loop retries.
-                            player.prepare()
-                            player.play()
+                            runAfterNotificationPermission {
+                                player.prepare()
+                                player.play()
+                            }
                         }
                     }
                 )
@@ -652,6 +698,23 @@ fun InternalPlayerScreen(
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (notificationPermissionUnavailable) {
+                        Text(
+                            text = "Android notifications are disabled for Outer Sonic. Playback can continue, but the media notification and lock-screen controls may be hidden.",
+                            color = SonicColors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                notificationSettingsLauncher.launch(
+                                    ExternalAudioAccess.appNotificationSettingsIntent(context)
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("OPEN NOTIFICATION SETTINGS")
+                        }
+                    }
                     Text(
                         text = when {
                             equalizerProcessor == null -> "DSP / EQ: connecting to the audio engine."
@@ -1199,10 +1262,12 @@ fun InternalPlayerScreen(
                                     MediaMetadata.Builder().setTitle(title).build()
                                 )
                                 .build()
-                            controller?.setMediaItem(item)
-                            controller?.prepare()
-                            controller?.play()
-                            showStreamDialog = false
+                            runAfterNotificationPermission {
+                                controller?.setMediaItem(item)
+                                controller?.prepare()
+                                controller?.play()
+                                showStreamDialog = false
+                            }
                         }
                     }
                 ) {
