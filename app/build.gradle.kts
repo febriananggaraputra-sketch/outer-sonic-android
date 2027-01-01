@@ -20,7 +20,8 @@ val hasStableQaSigning = listOf(
 // CI builds receive monotonically increasing version codes so Android recognizes
 // every stable-package QA APK as an update rather than a same/older build.
 val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
-val appVersionCode = ciRunNumber?.let { 1_000 + it } ?: 19
+val ciRunAttempt = providers.environmentVariable("GITHUB_RUN_ATTEMPT").orNull?.toIntOrNull() ?: 1
+val appVersionCode = ciRunNumber?.let { 1_000_000 + it * 1_000 + ciRunAttempt } ?: 19
 
 android {
     namespace = "com.outersonic.app"

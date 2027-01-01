@@ -24,8 +24,8 @@ object PresetOutputLevelMatcher {
         val pinkNoiseLevelBeforeTrimDb: Double,
         val outputTrimDb: Float,
         val pinkNoiseLevelAfterTrimDb: Double,
-        val maximumResponseBeforeTrimDb: Double,
-        val maximumResponseAfterTrimDb: Double
+        val maximumEqResponseBeforeTrimDb: Double,
+        val maximumEqResponseAfterTrimDb: Double
     )
 
     const val REFERENCE_SAMPLE_RATE_HZ = 48_000
@@ -44,22 +44,40 @@ object PresetOutputLevelMatcher {
      */
     fun outputTrimDb(
         preset: EqualizerPreset,
-        spatialOutputProfile: OsUltraOutputProfile? = OsUltraOutputProfile.GENERAL_STEREO
-    ): Float = measurement(preset, spatialOutputProfile).outputTrimDb
+        spatialOutputProfile: OsUltraOutputProfile? = OsUltraOutputProfile.GENERAL_STEREO,
+        spatialIntensityPercent: Float = preset.osUltraIntensityPercent ?: 0f
+    ): Float = measurement(
+        preset = preset,
+        spatialOutputProfile = spatialOutputProfile,
+        spatialIntensityPercent = spatialIntensityPercent
+    ).outputTrimDb
 
     fun measurement(
         preset: EqualizerPreset,
-        spatialOutputProfile: OsUltraOutputProfile? = OsUltraOutputProfile.GENERAL_STEREO
+        spatialOutputProfile: OsUltraOutputProfile? = OsUltraOutputProfile.GENERAL_STEREO,
+        spatialIntensityPercent: Float = preset.osUltraIntensityPercent ?: 0f
     ): Measurement {
+        // Use a 1% cache step so UI intensity changes remain bounded in memory.
+        val safeIntensityPercent = if (spatialOutputProfile == null) {
+            0
+        } else {
+            spatialIntensityPercent.takeIf(Float::isFinite)
+                ?.roundToInt()
+                ?.coerceIn(
+                    OsVirtualSurroundProcessor.MIN_INTENSITY_PERCENT.roundToInt(),
+                    OsVirtualSurroundProcessor.MAX_INTENSITY_PERCENT.roundToInt()
+                ) ?: 0
+        }
         val profileKey = spatialOutputProfile?.name ?: "NO_SPATIAL"
-        return measurements.computeIfAbsent("${preset.id}:$profileKey") {
-            calculateMeasurement(preset, spatialOutputProfile)
+        return measurements.computeIfAbsent("${preset.id}:$profileKey:$safeIntensityPercent") {
+            calculateMeasurement(preset, spatialOutputProfile, safeIntensityPercent.toFloat())
         }
     }
 
     internal fun calculateMeasurement(
         preset: EqualizerPreset,
-        spatialOutputProfile: OsUltraOutputProfile?
+        spatialOutputProfile: OsUltraOutputProfile?,
+        spatialIntensityPercent: Float = preset.osUltraIntensityPercent ?: 0f
     ): Measurement {
         val settings = TenBandEqualizerProcessor.Settings(
             enabled = true,
@@ -72,14 +90,14 @@ object PresetOutputLevelMatcher {
             sampleRateHz = REFERENCE_SAMPLE_RATE_HZ,
             pointCount = RESPONSE_POINT_COUNT
         )
-        val intensity = preset.osUltraIntensityPercent
-            ?.takeIf { spatialOutputProfile != null && it.isFinite() }
-            ?.coerceIn(
+        val intensity = if (spatialOutputProfile != null && spatialIntensityPercent.isFinite()) {
+            spatialIntensityPercent.coerceIn(
                 OsVirtualSurroundProcessor.MIN_INTENSITY_PERCENT,
                 OsVirtualSurroundProcessor.MAX_INTENSITY_PERCENT
-            )
-            ?.div(100.0)
-            ?: 0.0
+            ) / 100.0
+        } else {
+            0.0
+        }
         val widthAddition = (spatialOutputProfile?.maxStereoWidthAddition ?: 0f) * intensity
         val reflection = (spatialOutputProfile?.maxEarlyReflection ?: 0f) * intensity
         val delayFrames = (REFERENCE_SAMPLE_RATE_HZ * OS_ULTRA_REFLECTION_DELAY_MS / 1_000.0)
@@ -109,8 +127,8 @@ object PresetOutputLevelMatcher {
             pinkNoiseLevelBeforeTrimDb = pinkNoiseLevelDb,
             outputTrimDb = trimDb.toFloat(),
             pinkNoiseLevelAfterTrimDb = pinkNoiseLevelDb + trimDb,
-            maximumResponseBeforeTrimDb = report.maximumGainDb,
-            maximumResponseAfterTrimDb = report.maximumGainDb + trimDb
+            maximumEqResponseBeforeTrimDb = report.maximumGainDb,
+            maximumEqResponseAfterTrimDb = report.maximumGainDb + trimDb
         )
     }
 }

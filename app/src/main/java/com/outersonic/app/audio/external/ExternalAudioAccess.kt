@@ -55,4 +55,12 @@ object ExternalAudioAccess {
             Settings.EXTRA_APP_PACKAGE,
             context.packageName
         )
+
+    fun externalAudioChannelNotificationSettingsIntent(context: Context): Intent =
+        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .putExtra(
+                Settings.EXTRA_CHANNEL_ID,
+                ExternalAudioEffectService.NOTIFICATION_CHANNEL_ID
+            )
 }

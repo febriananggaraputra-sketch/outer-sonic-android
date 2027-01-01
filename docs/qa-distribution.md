@@ -2,7 +2,7 @@
 
 ## Stable QA install identity
 
-The CI Debug APK uses the fixed application ID `com.outersonic.app.qa` and a monotonically increasing CI `versionCode` (`1000 + GITHUB_RUN_NUMBER`).
+The CI Debug APK uses the fixed application ID `com.outersonic.app.qa` and a monotonically increasing CI `versionCode` (`1000000 + GITHUB_RUN_NUMBER * 1000 + GITHUB_RUN_ATTEMPT`).
 Every distributed QA update must use the same dedicated QA signing keystore.
 A fixed package name without a stable signing certificate is not sufficient for
 Android in-place updates.
@@ -41,7 +41,7 @@ used and the incoming version is not older.
 
 ## Notification permission behavior
 
-On Android 13 and newer, Internal Player and External Audio request the notification runtime permission when the user explicitly starts playback or the external EQ service. Denying permission does not block audio; the app explains that Android may hide the media/foreground notification and offers the app notification settings page. When External Audio notification access is re-enabled while its service is still running, the app explicitly refreshes the unchanged notification.
+On Android 13 and newer, External Audio requests the notification runtime permission when the user explicitly starts its foreground service. This notification is not covered by the media-session exemption; denying permission does not block EQ operation, but Android hides the foreground notification from the notification drawer while still showing the active service in Task Manager. The app offers a direct route to the External Audio channel's notification settings and re-posts the notification after access is re-enabled. Internal Player uses a Media3 MediaSession notification, which is exempt from the Android 13 notification runtime permission; it does not prompt the user for that permission.
 
 ## Production identity remains separate
 

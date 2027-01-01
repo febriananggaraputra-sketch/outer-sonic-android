@@ -682,11 +682,12 @@ class ExternalAudioEffectService : Service() {
     }
 
     @Synchronized
-    private fun updateNotification() {
+    private fun updateNotification(force: Boolean = false) {
         val content = currentNotificationContent()
         // Preset changes can update controller metadata without changing anything
-        // visible in the ongoing notification. Avoid redundant notify() calls.
-        if (foregroundStarted && content == lastNotificationContent) return
+        // visible in the ongoing notification. Avoid redundant notify() calls,
+        // except after an explicit refresh when notification access is re-enabled.
+        if (!force && foregroundStarted && content == lastNotificationContent) return
 
         val manager = getSystemService(NotificationManager::class.java) ?: return
         manager.notify(NOTIFICATION_ID, buildNotification(content))

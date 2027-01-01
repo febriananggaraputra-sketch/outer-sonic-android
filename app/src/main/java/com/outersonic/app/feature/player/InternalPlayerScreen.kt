@@ -1,11 +1,9 @@
 package com.outersonic.app.feature.player
 
-import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
@@ -97,7 +95,6 @@ import com.outersonic.app.audio.DeviceAudioProfile
 import com.outersonic.app.audio.DeviceAudioProfileKey
 import com.outersonic.app.audio.DeviceAudioProfileRecommender
 import com.outersonic.app.audio.DeviceAudioProfileStore
-import com.outersonic.app.audio.external.ExternalAudioAccess
 import com.outersonic.app.audio.external.ExternalAudioEffectService
 import com.outersonic.app.audio.EqualizerPreset
 import com.outersonic.app.audio.PresetAvailability
@@ -115,6 +112,7 @@ import com.outersonic.app.audio.PlaybackEqualizerSettingsStore
 import com.outersonic.app.account.PremiumMembershipStatus
 import com.outersonic.app.audio.PresetCategory
 import com.outersonic.app.audio.TenBandEqualizerProcessor
+import com.outersonic.app.audio.PresetOutputLevelMatcher
 import com.outersonic.app.device.OutputDevice
 import com.outersonic.app.player.OuterSonicPlaybackService
 import com.outersonic.app.ui.ContextualHelpButton
@@ -236,42 +234,6 @@ fun InternalPlayerScreen(
     var routedOutputs by remember {
         mutableStateOf(OuterSonicAudioEngine.routedOutputs)
     }
-    var pendingPlaybackAfterNotificationPermission by remember {
-        mutableStateOf<(() -> Unit)?>(null)
-    }
-    var notificationPermissionUnavailable by remember { mutableStateOf(false) }
-
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        notificationPermissionUnavailable =
-            !granted || !ExternalAudioAccess.areAppNotificationsEnabled(context)
-        val pendingAction = pendingPlaybackAfterNotificationPermission
-        pendingPlaybackAfterNotificationPermission = null
-        // Playback is never blocked by a notification decision. Android may still
-        // run the media foreground service while hiding its notification.
-        pendingAction?.invoke()
-    }
-    val notificationSettingsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        notificationPermissionUnavailable =
-            !ExternalAudioAccess.hasNotificationPermission(context) ||
-                !ExternalAudioAccess.areAppNotificationsEnabled(context)
-    }
-
-    fun runAfterNotificationPermission(action: () -> Unit) {
-        val hasPermission = ExternalAudioAccess.hasNotificationPermission(context)
-        val notificationsEnabled = ExternalAudioAccess.areAppNotificationsEnabled(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission) {
-            pendingPlaybackAfterNotificationPermission = action
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            notificationPermissionUnavailable = !notificationsEnabled
-            action()
-        }
-    }
-
     DisposableEffect(context, mainExecutor) {
         val connectivityMonitor = PlayerConnectivityMonitor(
             context = context,
@@ -414,13 +376,11 @@ fun InternalPlayerScreen(
         val connectedController = controller ?: return
         val mediaItems = uris.map { uri -> createDocumentMediaItem(context, uri) }
         if (mediaItems.isNotEmpty()) {
-            runAfterNotificationPermission {
-                connectedController.setMediaItems(mediaItems)
-                connectedController.prepare()
-                connectedController.play()
-                playbackError = null
-                currentPositionMs = 0L
-            }
+            connectedController.setMediaItems(mediaItems)
+            connectedController.prepare()
+            connectedController.play()
+            playbackError = null
+            currentPositionMs = 0L
         }
     }
 
@@ -430,6 +390,21 @@ fun InternalPlayerScreen(
     }
 
     fun clearSelectedPresetId() = setSelectedPresetId(null)
+
+    fun refreshSelectedPresetOutputLevel() {
+        val selectedPreset = selectedPresetId?.let { presetId ->
+            EqualizerPreset.entries.firstOrNull { it.id == presetId }
+        } ?: return
+        val processor = equalizerProcessor ?: return
+        val activeSpatial = virtualSurroundProcessor?.snapshot()?.takeIf { it.enabled }
+        val trimDb = PresetOutputLevelMatcher.outputTrimDb(
+            preset = selectedPreset,
+            spatialOutputProfile = activeSpatial?.outputProfile,
+            spatialIntensityPercent = activeSpatial?.intensityPercent ?: 0f
+        )
+        processor.setPreampDb(trimDb)
+        preampDb = processor.snapshot().preampDb
+    }
 
     fun applyBuiltInPreset(preset: EqualizerPreset) {
         if (!PremiumAccessPolicy.canApply(preset, membershipStatus, isDevelopmentBuild)) return
@@ -441,12 +416,7 @@ fun InternalPlayerScreen(
         ExternalAudioEffectService.selectPresetForExternalAudio(context, preset.id)
 
         val processor = equalizerProcessor ?: return
-        processor.applyPreset(
-            preset = preset,
-            hasOsUltraAccess = canAccessOsUltra,
-            spatialOutputProfile = virtualSurroundProcessor?.snapshot()?.outputProfile
-                ?: OsUltraOutputProfile.GENERAL_STEREO
-        )
+        // Apply the spatial scene first so the output trim reflects the actual spatial state.
         if (preset.osUltraIntensityPercent != null && virtualSurroundProcessor?.applyPresetScene(preset) == true) {
             virtualSurroundProcessor?.snapshot()?.let { settings ->
                 surroundEnabled = settings.enabled
@@ -455,6 +425,13 @@ fun InternalPlayerScreen(
                 surroundHasAppliedEffect = false
             }
         }
+        val activeSpatial = virtualSurroundProcessor?.snapshot()?.takeIf { it.enabled }
+        processor.applyPreset(
+            preset = preset,
+            hasOsUltraAccess = canAccessOsUltra,
+            spatialOutputProfile = activeSpatial?.outputProfile,
+            spatialIntensityPercent = activeSpatial?.intensityPercent ?: 0f
+        )
         processor.snapshot().let { settings ->
             equalizerEnabled = settings.enabled
             equalizerGainsDb = settings.gainsDb
@@ -583,11 +560,7 @@ fun InternalPlayerScreen(
                             Button(
                                 onClick = {
                                     controller?.let { player ->
-                                        if (player.isPlaying) {
-                                            player.pause()
-                                        } else {
-                                            runAfterNotificationPermission { player.play() }
-                                        }
+                                        if (player.isPlaying) player.pause() else player.play()
                                     }
                                 },
                                 enabled = controller != null,
@@ -665,10 +638,8 @@ fun InternalPlayerScreen(
                             canRetryPlayback = false
                             // Media3 retains the current item after an I/O error.
                             // Re-prepare only on an explicit user action; never loop retries.
-                            runAfterNotificationPermission {
-                                player.prepare()
-                                player.play()
-                            }
+                            player.prepare()
+                            player.play()
                         }
                     }
                 )
@@ -700,23 +671,6 @@ fun InternalPlayerScreen(
                         color = SonicColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    if (notificationPermissionUnavailable) {
-                        Text(
-                            text = "Android notifications are disabled for Outer Sonic. Playback can continue, but the media notification and lock-screen controls may be hidden.",
-                            color = SonicColors.textSecondary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                notificationSettingsLauncher.launch(
-                                    ExternalAudioAccess.appNotificationSettingsIntent(context)
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("OPEN NOTIFICATION SETTINGS")
-                        }
-                    }
                     Text(
                         text = when {
                             equalizerProcessor == null -> "DSP / EQ: connecting to the audio engine."
@@ -770,20 +724,7 @@ fun InternalPlayerScreen(
                 }
 
                 OutlinedButton(
-                    onClick = {
-                        equalizerProcessor?.applyPreset(EqualizerPreset.FLAT_REFERENCE)
-                    setSelectedPresetId(EqualizerPreset.FLAT_REFERENCE.id)
-                        equalizerProcessor?.snapshot()?.let { settings ->
-                            equalizerEnabled = settings.enabled
-                            equalizerGainsDb = settings.gainsDb
-                            parametricFilters = settings.parametricFilters
-                            bassDb = settings.bassDb
-                            trebleDb = settings.trebleDb
-                            vocalDb = settings.vocalDb
-                            preampDb = settings.preampDb
-                            autoHeadroomEnabled = settings.autoHeadroomEnabled
-                        }
-                    },
+                    onClick = { applyBuiltInPreset(EqualizerPreset.FLAT_REFERENCE) },
                     enabled = equalizerProcessor != null,
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(14.dp)
@@ -944,18 +885,21 @@ fun InternalPlayerScreen(
                             virtualSurroundProcessor?.setEnabled(enabled)
                             surroundEnabled = enabled
                             surroundHasAppliedEffect = false
+                            refreshSelectedPresetOutputLevel()
                         },
                         onIntensityChange = { value ->
                             virtualSurroundProcessor?.setIntensityPercent(value)
                             surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent
                                 ?: surroundIntensityPercent
                             surroundHasAppliedEffect = false
+                            refreshSelectedPresetOutputLevel()
                         },
                         onOutputProfileChange = { profile ->
                             virtualSurroundProcessor?.setOutputProfile(profile)
                             surroundOutputProfile = virtualSurroundProcessor?.snapshot()?.outputProfile
                                 ?: surroundOutputProfile
                             surroundHasAppliedEffect = false
+                            refreshSelectedPresetOutputLevel()
                         }
                     )
                 } else {
@@ -1264,12 +1208,10 @@ fun InternalPlayerScreen(
                                     MediaMetadata.Builder().setTitle(title).build()
                                 )
                                 .build()
-                            runAfterNotificationPermission {
-                                controller?.setMediaItem(item)
-                                controller?.prepare()
-                                controller?.play()
-                                showStreamDialog = false
-                            }
+                            controller?.setMediaItem(item)
+                            controller?.prepare()
+                            controller?.play()
+                            showStreamDialog = false
                         }
                     }
                 ) {

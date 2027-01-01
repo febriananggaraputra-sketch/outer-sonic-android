@@ -103,7 +103,7 @@ jobs:
             exit 1
           fi
           echo "Verified stable QA package: $actual_package"
-          expected_version_code=$((1000 + GITHUB_RUN_NUMBER))
+          expected_version_code=$((1000000 + GITHUB_RUN_NUMBER * 1000 + GITHUB_RUN_ATTEMPT))
           actual_version_code="$("$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p")"
           if [ "$actual_version_code" != "$expected_version_code" ]; then
             echo "::error::QA APK versionCode mismatch. Expected '$expected_version_code', got '$actual_version_code'."

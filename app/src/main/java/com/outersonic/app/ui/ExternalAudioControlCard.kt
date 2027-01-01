@@ -480,7 +480,7 @@ fun ExternalAudioControlCard(
             OutlinedButton(
                 onClick = {
                     notificationSettingsLauncher.launch(
-                        ExternalAudioAccess.appNotificationSettingsIntent(context)
+                        ExternalAudioAccess.externalAudioChannelNotificationSettingsIntent(context)
                     )
                 },
                 modifier = Modifier.fillMaxWidth().testTag("outer_sonic_notification_settings")

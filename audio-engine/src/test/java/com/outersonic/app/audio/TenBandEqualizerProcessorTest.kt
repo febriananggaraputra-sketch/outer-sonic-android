@@ -38,9 +38,56 @@ class TenBandEqualizerProcessorTest {
                 PresetOutputLevelMatcher.MAX_POSITIVE_TRIM_DB.toFloat())
             assertTrue(
                 "The matched linear response must retain a small peak reserve.",
-                measurement.maximumResponseAfterTrimDb <= -0.20
+                measurement.maximumEqResponseAfterTrimDb <= -0.20
             )
         }
+    }
+
+    @Test
+    fun manualSpatialIntensityAndDisabledStateAreReflectedInPresetTrim() {
+        val preset = EqualizerPreset.HIP_HOP_STUDIO_PRO
+        val noSpatial = PresetOutputLevelMatcher.measurement(
+            preset,
+            spatialOutputProfile = null,
+            spatialIntensityPercent = 0f
+        )
+        val lowSpatial = PresetOutputLevelMatcher.measurement(
+            preset,
+            OsUltraOutputProfile.GENERAL_STEREO,
+            spatialIntensityPercent = 10f
+        )
+        val highSpatial = PresetOutputLevelMatcher.measurement(
+            preset,
+            OsUltraOutputProfile.GENERAL_STEREO,
+            spatialIntensityPercent = 90f
+        )
+
+        listOf(noSpatial, lowSpatial, highSpatial).forEach { measurement ->
+            assertEquals(
+                PresetOutputLevelMatcher.TARGET_PINK_NOISE_LEVEL_DB,
+                measurement.pinkNoiseLevelAfterTrimDb,
+                0.15
+            )
+        }
+        assertTrue("Enabling spatial widening must account for its output energy.", lowSpatial.outputTrimDb < noSpatial.outputTrimDb)
+        assertTrue("Higher spatial intensity must use greater output compensation.", highSpatial.outputTrimDb < lowSpatial.outputTrimDb)
+    }
+
+    @Test
+    fun karaokeStudioProAddsControlledBassWithLowShelfAndKeepsSubBandsRestrained() {
+        val preset = EqualizerPreset.KARAOKE_STUDIO_PRO
+        val lowShelf = preset.parametricFilters.first {
+            it.enabled && it.type == ParametricFilterType.LOW_SHELF
+        }
+
+        assertEquals(72f, lowShelf.frequencyHz, 0.001f)
+        assertEquals(1.6f, lowShelf.gainDb, 0.001f)
+        assertTrue(preset.gainsDb[0] <= 0f)
+        assertTrue(preset.gainsDb[1] <= 0f)
+        assertTrue(preset.gainsDb[3] < 0f)
+        assertTrue(preset.gainsDb[4] < 0f)
+        assertTrue(preset.gainsDb[6] > 0f)
+        assertTrue(preset.gainsDb[7] > 0f)
     }
 
     @Test
@@ -73,10 +120,19 @@ class TenBandEqualizerProcessorTest {
         val processor = TenBandEqualizerProcessor()
         val preset = EqualizerPreset.HIP_HOP_STUDIO_PRO
 
-        processor.applyPreset(preset, hasOsUltraAccess = true)
+        processor.applyPreset(
+            preset,
+            hasOsUltraAccess = true,
+            spatialOutputProfile = OsUltraOutputProfile.GENERAL_STEREO,
+            spatialIntensityPercent = 24f
+        )
 
         assertEquals(
-            PresetOutputLevelMatcher.outputTrimDb(preset),
+            PresetOutputLevelMatcher.outputTrimDb(
+                preset,
+                OsUltraOutputProfile.GENERAL_STEREO,
+                spatialIntensityPercent = 24f
+            ),
             processor.snapshot().preampDb,
             0.0001f
         )
