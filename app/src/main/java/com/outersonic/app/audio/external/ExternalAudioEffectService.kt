@@ -344,7 +344,7 @@ class ExternalAudioEffectService : Service() {
                 }
             }
         }
-        updateNotification()
+        updateNotification(force = action == ACTION_REFRESH)
         return START_STICKY
     }
 
