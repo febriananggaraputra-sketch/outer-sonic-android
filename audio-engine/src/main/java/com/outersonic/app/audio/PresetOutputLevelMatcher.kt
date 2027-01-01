@@ -1,18 +1,24 @@
 package com.outersonic.app.audio
 
-import java.util.concurrent.ConcurrentHashMap
 import androidx.media3.common.util.UnstableApi
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
-@UnstableApi
 /**
- * Static preset gain trim derived from a deterministic, equal-energy-per-octave
- * (pink-noise) estimate of the same small-signal response used by the DSP engine.
+ * Static preset gain trim derived from an equal-energy-per-octave (pink-noise)
+ * estimate of the Internal Player's small-signal chain.
  *
- * This is a reference level match, not programme-aware LUFS normalization,
- * device calibration, or an acoustic measurement. Auto-headroom remains enabled.
+ * The estimate includes the EQ cascade and the nominal linear mid/side widening
+ * plus 5 ms side reflection for the selected OS ULTRA output profile. It does
+ * not model the input-dependent side limiter, final sample-peak limiter, soft
+ * clipping, programme loudness, device response or acoustic room/headphone response.
+ * This is a deterministic level reference, not LUFS normalization or calibration.
  */
+@UnstableApi
 object PresetOutputLevelMatcher {
     data class Measurement(
         val pinkNoiseLevelBeforeTrimDb: Double,
@@ -28,14 +34,33 @@ object PresetOutputLevelMatcher {
     const val MIN_OUTPUT_TRIM_DB = -12.0
     const val MAX_POSITIVE_TRIM_DB = 0.75
 
+    private const val OS_ULTRA_REFLECTION_DELAY_MS = 5.0
+
     private val measurements = ConcurrentHashMap<String, Measurement>()
 
-    fun outputTrimDb(preset: EqualizerPreset): Float = measurement(preset).outputTrimDb
+    /**
+     * Pass null for an external native-EQ mapping, where OS ULTRA spatial
+     * processing is intentionally unavailable.
+     */
+    fun outputTrimDb(
+        preset: EqualizerPreset,
+        spatialOutputProfile: OsUltraOutputProfile? = OsUltraOutputProfile.GENERAL_STEREO
+    ): Float = measurement(preset, spatialOutputProfile).outputTrimDb
 
-    fun measurement(preset: EqualizerPreset): Measurement =
-        measurements.computeIfAbsent(preset.id) { calculateMeasurement(preset) }
+    fun measurement(
+        preset: EqualizerPreset,
+        spatialOutputProfile: OsUltraOutputProfile? = OsUltraOutputProfile.GENERAL_STEREO
+    ): Measurement {
+        val profileKey = spatialOutputProfile?.name ?: "NO_SPATIAL"
+        return measurements.computeIfAbsent("${preset.id}:$profileKey") {
+            calculateMeasurement(preset, spatialOutputProfile)
+        }
+    }
 
-    internal fun calculateMeasurement(preset: EqualizerPreset): Measurement {
+    internal fun calculateMeasurement(
+        preset: EqualizerPreset,
+        spatialOutputProfile: OsUltraOutputProfile?
+    ): Measurement {
         val settings = TenBandEqualizerProcessor.Settings(
             enabled = true,
             gainsDb = preset.gainsDb,
@@ -47,9 +72,34 @@ object PresetOutputLevelMatcher {
             sampleRateHz = REFERENCE_SAMPLE_RATE_HZ,
             pointCount = RESPONSE_POINT_COUNT
         )
+        val intensity = preset.osUltraIntensityPercent
+            ?.takeIf { spatialOutputProfile != null && it.isFinite() }
+            ?.coerceIn(
+                OsVirtualSurroundProcessor.MIN_INTENSITY_PERCENT,
+                OsVirtualSurroundProcessor.MAX_INTENSITY_PERCENT
+            )
+            ?.div(100.0)
+            ?: 0.0
+        val widthAddition = (spatialOutputProfile?.maxStereoWidthAddition ?: 0f) * intensity
+        val reflection = (spatialOutputProfile?.maxEarlyReflection ?: 0f) * intensity
+        val delayFrames = (REFERENCE_SAMPLE_RATE_HZ * OS_ULTRA_REFLECTION_DELAY_MS / 1_000.0)
+            .roundToInt()
+            .coerceAtLeast(1)
+
+        // For uncorrelated stereo programme material, mid and side carry equal
+        // expected power. OS ULTRA leaves mid linear and applies this transfer
+        // function only to side: H(f) = (1 + width) + reflection * exp(-j*w*tau).
+        // Averaging on the analyzer's log-frequency grid models equal energy/octave.
         val meanPower = report.points
             .asSequence()
-            .map { point -> 10.0.pow(point.gainDb / 10.0) }
+            .map { point ->
+                val phase = 2.0 * PI * point.frequencyHz * delayFrames / REFERENCE_SAMPLE_RATE_HZ
+                val sideReal = 1.0 + widthAddition + reflection * cos(phase)
+                val sideImaginary = -reflection * kotlin.math.sin(phase)
+                val sidePowerRatio = sideReal * sideReal + sideImaginary * sideImaginary
+                val stereoPowerRatio = (1.0 + sidePowerRatio) * 0.5
+                10.0.pow(point.gainDb / 10.0) * stereoPowerRatio
+            }
             .average()
             .coerceAtLeast(1.0e-12)
         val pinkNoiseLevelDb = 10.0 * log10(meanPower)
