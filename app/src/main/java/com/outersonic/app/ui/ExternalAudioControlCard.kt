@@ -1,5 +1,7 @@
 package com.outersonic.app.ui
 
+import android.Manifest
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +12,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -96,8 +100,23 @@ fun ExternalAudioControlCard(
         }
     }
 
-    fun requestGlobalOutputStart() {
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        // Keep the user's explicit EQ start request even when permission is denied.
+        // Android may still run the foreground service, but hide its notification
+        // from the notification shade until the user enables notifications.
         startGlobalOutput()
+    }
+
+    fun requestGlobalOutputStart() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !ExternalAudioAccess.hasNotificationPermission(context)
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            startGlobalOutput()
+        }
     }
 
     DisposableEffect(context) {
@@ -147,6 +166,9 @@ fun ExternalAudioControlCard(
         globalStatus.state == LegacyGlobalEqualizerState.BYPASSED
     }
     val statusLabel = externalAudioServiceStatusLabel(status)
+    val notificationShadeEnabled =
+        ExternalAudioAccess.hasNotificationPermission(context) &&
+            ExternalAudioAccess.areExternalAudioNotificationsEnabled(context)
 
     SonicGlassPanel(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -428,6 +450,23 @@ fun ExternalAudioControlCard(
         }
         accessHint?.let { hint ->
             Text(text = hint, color = SonicColors.turquoise, fontSize = 11.sp)
+        }
+        if (status.serviceRunning && !notificationShadeEnabled) {
+            Text(
+                text = "External Audio is running, but Android is hiding its notification. Allow Outer Sonic notifications to show the persistent status and controls.",
+                color = SonicColors.textSecondary,
+                fontSize = 10.sp
+            )
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(ExternalAudioAccess.appNotificationSettingsIntent(context))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().testTag("outer_sonic_notification_settings")
+            ) {
+                Text("OPEN NOTIFICATION SETTINGS")
+            }
         }
         if (compact) {
             OutlinedButton(
