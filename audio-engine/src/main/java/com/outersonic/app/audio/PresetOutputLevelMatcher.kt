@@ -1,9 +1,11 @@
 package com.outersonic.app.audio
 
 import java.util.concurrent.ConcurrentHashMap
+import androidx.media3.common.util.UnstableApi
 import kotlin.math.log10
 import kotlin.math.pow
 
+@UnstableApi
 /**
  * Static preset gain trim derived from a deterministic, equal-energy-per-octave
  * (pink-noise) estimate of the same small-signal response used by the DSP engine.
