@@ -17,6 +17,11 @@ val hasStableQaSigning = listOf(
     qaKeyPassword
 ).all { !it.isNullOrBlank() }
 
+// CI builds receive monotonically increasing version codes so Android recognizes
+// every stable-package QA APK as an update rather than a same/older build.
+val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
+val appVersionCode = ciRunNumber?.let { 1_000 + it } ?: 19
+
 android {
     namespace = "com.outersonic.app"
     compileSdk {
@@ -29,7 +34,7 @@ android {
         applicationId = "com.outersonic.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
+        versionCode = appVersionCode
         versionName = "0.3.15-os-ultra-external-qa"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
