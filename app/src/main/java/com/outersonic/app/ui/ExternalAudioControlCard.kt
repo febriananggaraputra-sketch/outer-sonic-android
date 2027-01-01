@@ -108,6 +108,18 @@ fun ExternalAudioControlCard(
         // from the notification shade until the user enables notifications.
         startGlobalOutput()
     }
+    val notificationSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        val notificationsVisible =
+            ExternalAudioAccess.hasNotificationPermission(context) &&
+                ExternalAudioAccess.areExternalAudioNotificationsEnabled(context)
+        accessHint = if (notificationsVisible) {
+            null
+        } else {
+            "Android still blocks Outer Sonic notifications. Enable app notifications and the External Audio channel in system settings."
+        }
+    }
 
     fun requestGlobalOutputStart() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -459,9 +471,9 @@ fun ExternalAudioControlCard(
             )
             OutlinedButton(
                 onClick = {
-                    runCatching {
-                        context.startActivity(ExternalAudioAccess.appNotificationSettingsIntent(context))
-                    }
+                    notificationSettingsLauncher.launch(
+                        ExternalAudioAccess.appNotificationSettingsIntent(context)
+                    )
                 },
                 modifier = Modifier.fillMaxWidth().testTag("outer_sonic_notification_settings")
             ) {
