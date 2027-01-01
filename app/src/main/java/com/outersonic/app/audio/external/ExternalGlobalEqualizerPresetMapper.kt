@@ -33,6 +33,7 @@ internal object ExternalGlobalEqualizerPresetMapper {
         val settings = TenBandEqualizerProcessor.Settings(
             enabled = true,
             gainsDb = preset.gainsDb,
+            preampDb = PresetOutputLevelMatcher.outputTrimDb(preset),
             autoHeadroomEnabled = true,
             parametricFilters = preset.parametricFilters
         )
