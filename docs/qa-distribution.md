@@ -2,7 +2,7 @@
 
 ## Stable QA install identity
 
-The CI Debug APK uses the fixed application ID `com.outersonic.app.qa`.
+The CI Debug APK uses the fixed application ID `com.outersonic.app.qa` and a monotonically increasing CI `versionCode` (`1000 + GITHUB_RUN_NUMBER`).
 Every distributed QA update must use the same dedicated QA signing keystore.
 A fixed package name without a stable signing certificate is not sufficient for
 Android in-place updates.
@@ -21,7 +21,7 @@ backup of the QA keystore and its credentials. Losing or rotating this key
 breaks in-place updates for the installed QA application.
 
 Once these secrets exist, CI signs the Debug APK with that key, verifies the
-stable package ID, and uploads the installable artifact. Without the secrets,
+stable package ID and increasing `versionCode`, and uploads the installable artifact. Without the secrets,
 CI still runs build, lint, JVM and emulator checks, but deliberately does not
 publish the Debug APK because a runner-generated debug key changes between
 runs and cannot provide reliable updates.
@@ -38,6 +38,10 @@ settings first where applicable.
 After migration, subsequent QA APKs can update the single
 `com.outersonic.app.qa` installation only when the same QA signing key is
 used and the incoming version is not older.
+
+## Notification permission behavior
+
+On Android 13 and newer, Internal Player and External Audio request the notification runtime permission when the user explicitly starts playback or the external EQ service. Denying permission does not block audio; the app explains that Android may hide the media/foreground notification and offers the app notification settings page. When External Audio notification access is re-enabled while its service is still running, the app explicitly refreshes the unchanged notification.
 
 ## Production identity remains separate
 
