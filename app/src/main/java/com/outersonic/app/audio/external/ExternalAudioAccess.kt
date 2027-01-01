@@ -16,11 +16,14 @@ object ExternalAudioAccess {
             PackageManager.PERMISSION_GRANTED
     }
 
-    fun areExternalAudioNotificationsEnabled(context: Context): Boolean {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
-        if (!manager.areNotificationsEnabled()) return false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+    fun areAppNotificationsEnabled(context: Context): Boolean =
+        context.getSystemService(NotificationManager::class.java)
+            ?.areNotificationsEnabled() == true
 
+    fun areExternalAudioNotificationsEnabled(context: Context): Boolean {
+        if (!areAppNotificationsEnabled(context)) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         val channel = manager.getNotificationChannel(ExternalAudioEffectService.NOTIFICATION_CHANNEL_ID)
             ?: return false
         return isNotificationChannelEnabled(channel.importance)
