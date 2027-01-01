@@ -1,5 +1,7 @@
 package com.outersonic.app.ui
 
+import android.Manifest
+import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithText
@@ -34,6 +36,42 @@ class ExternalAudioControlCardInstrumentedTest {
         fun completeFirstRunGuideBeforeLaunchingMainActivity() {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             FirstRunGuidePreferences(context).setCompleted(true)
+        }
+    }
+
+    @Test
+    fun runningExternalAudioShowsNotificationSettingsWhenShadePermissionIsDenied() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val hadPermission = Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT >= 33) {
+            instrumentation.uiAutomation.revokeRuntimePermission(
+                context.packageName,
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+        }
+        try {
+            composeRule.runOnIdle {
+                ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
+            }
+            composeRule.onNodeWithTag("outer_sonic_notification_settings")
+                .performScrollTo()
+                .assertIsDisplayed()
+            composeRule.onNodeWithText("OPEN NOTIFICATION SETTINGS")
+                .performScrollTo()
+                .assertIsDisplayed()
+        } finally {
+            composeRule.runOnIdle {
+                ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
+            }
+            if (Build.VERSION.SDK_INT >= 33 && hadPermission) {
+                instrumentation.uiAutomation.grantRuntimePermission(
+                    context.packageName,
+                    Manifest.permission.POST_NOTIFICATIONS
+                )
+            }
         }
     }
 
