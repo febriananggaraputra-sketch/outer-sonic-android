@@ -17,6 +17,46 @@ import org.junit.Test
 class TenBandEqualizerProcessorTest {
 
     @Test
+    fun studioReferenceHipHopAndKaraokePresetsArePinkNoiseLevelMatched() {
+        val presets = listOf(
+            EqualizerPreset.STUDIO_REFERENCE,
+            EqualizerPreset.HIP_HOP_STUDIO_PRO,
+            EqualizerPreset.KARAOKE_STUDIO_PRO
+        )
+        val measurements = presets.map(PresetOutputLevelMatcher::measurement)
+
+        measurements.forEach { measurement ->
+            assertEquals(
+                PresetOutputLevelMatcher.TARGET_PINK_NOISE_LEVEL_DB,
+                measurement.pinkNoiseLevelAfterTrimDb,
+                0.15
+            )
+            assertTrue(measurement.outputTrimDb in
+                PresetOutputLevelMatcher.MIN_OUTPUT_TRIM_DB.toFloat()..
+                PresetOutputLevelMatcher.MAX_POSITIVE_TRIM_DB.toFloat())
+            assertTrue(
+                "The matched linear response must retain a small peak reserve.",
+                measurement.maximumResponseAfterTrimDb <= -0.20
+            )
+        }
+    }
+
+    @Test
+    fun applyingBuiltInPresetPublishesItsMatchedOutputTrim() {
+        val processor = TenBandEqualizerProcessor()
+        val preset = EqualizerPreset.HIP_HOP_STUDIO_PRO
+
+        processor.applyPreset(preset, hasOsUltraAccess = true)
+
+        assertEquals(
+            PresetOutputLevelMatcher.outputTrimDb(preset),
+            processor.snapshot().preampDb,
+            0.0001f
+        )
+        assertTrue(processor.snapshot().autoHeadroomEnabled)
+    }
+
+    @Test
     fun inPlaceCoefficientBuildersMatchReferenceBiquads() {
         val sampleRate = 48_000
         val mutable = MutableBiquad()
