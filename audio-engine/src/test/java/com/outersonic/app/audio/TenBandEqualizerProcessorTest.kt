@@ -23,7 +23,9 @@ class TenBandEqualizerProcessorTest {
             EqualizerPreset.HIP_HOP_STUDIO_PRO,
             EqualizerPreset.KARAOKE_STUDIO_PRO
         )
-        val measurements = presets.map(PresetOutputLevelMatcher::measurement)
+        val measurements = OsUltraOutputProfile.entries.flatMap { profile ->
+            presets.map { preset -> PresetOutputLevelMatcher.measurement(preset, profile) }
+        }
 
         measurements.forEach { measurement ->
             assertEquals(
@@ -39,6 +41,31 @@ class TenBandEqualizerProcessorTest {
                 measurement.maximumResponseAfterTrimDb <= -0.20
             )
         }
+    }
+
+    @Test
+    fun externalAudioPresetMatchingExcludesInternalPlayerSpatialProcessing() {
+        val preset = EqualizerPreset.HIP_HOP_STUDIO_PRO
+        val external = PresetOutputLevelMatcher.measurement(preset, spatialOutputProfile = null)
+        val internalGeneral = PresetOutputLevelMatcher.measurement(
+            preset,
+            OsUltraOutputProfile.GENERAL_STEREO
+        )
+
+        assertEquals(
+            PresetOutputLevelMatcher.TARGET_PINK_NOISE_LEVEL_DB,
+            external.pinkNoiseLevelAfterTrimDb,
+            0.15
+        )
+        assertEquals(
+            PresetOutputLevelMatcher.TARGET_PINK_NOISE_LEVEL_DB,
+            internalGeneral.pinkNoiseLevelAfterTrimDb,
+            0.15
+        )
+        assertTrue(
+            "OS ULTRA's nominal stereo contribution must be accounted for by the Internal Player trim.",
+            internalGeneral.outputTrimDb < external.outputTrimDb
+        )
     }
 
     @Test
