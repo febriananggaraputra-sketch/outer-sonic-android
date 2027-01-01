@@ -443,7 +443,9 @@ fun InternalPlayerScreen(
         val processor = equalizerProcessor ?: return
         processor.applyPreset(
             preset = preset,
-            hasOsUltraAccess = canAccessOsUltra
+            hasOsUltraAccess = canAccessOsUltra,
+            spatialOutputProfile = virtualSurroundProcessor?.snapshot()?.outputProfile
+                ?: OsUltraOutputProfile.GENERAL_STEREO
         )
         if (preset.osUltraIntensityPercent != null && virtualSurroundProcessor?.applyPresetScene(preset) == true) {
             virtualSurroundProcessor?.snapshot()?.let { settings ->
