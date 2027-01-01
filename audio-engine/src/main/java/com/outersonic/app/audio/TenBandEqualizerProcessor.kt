@@ -194,6 +194,8 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             Settings(
                 enabled = true,
                 gainsDb = preset.gainsDb,
+                preampDb = PresetOutputLevelMatcher.outputTrimDb(preset),
+                autoHeadroomEnabled = true,
                 parametricFilters = preset.parametricFilters
             )
         }
