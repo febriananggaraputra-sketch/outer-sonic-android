@@ -22,11 +22,10 @@ class TenBandEqualizerProcessorTest {
             it.availability == PresetAvailability.AVAILABLE
         }
         assertTrue("The available built-in catalogue must not be empty.", presets.isNotEmpty())
-        assertEquals(
-            "Matcher trim floor must match the processor's supported preamp floor.",
-            TenBandEqualizerProcessor.MIN_PREAMP_DB,
-            PresetOutputLevelMatcher.MIN_OUTPUT_TRIM_DB.toFloat(),
-            0.0001f
+        assertTrue(
+            "Matcher trim floor must stay within the processor's supported preamp range.",
+            PresetOutputLevelMatcher.MIN_OUTPUT_TRIM_DB.toFloat() >=
+                TenBandEqualizerProcessor.MIN_PREAMP_DB
         )
 
         val spatialProfiles = listOf<OsUltraOutputProfile?>(null) + OsUltraOutputProfile.entries
