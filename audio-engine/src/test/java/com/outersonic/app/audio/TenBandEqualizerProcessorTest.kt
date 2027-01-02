@@ -17,29 +17,39 @@ import org.junit.Test
 class TenBandEqualizerProcessorTest {
 
     @Test
-    fun studioReferenceHipHopAndKaraokePresetsArePinkNoiseLevelMatched() {
-        val presets = listOf(
-            EqualizerPreset.STUDIO_REFERENCE,
-            EqualizerPreset.HIP_HOP_STUDIO_PRO,
-            EqualizerPreset.KARAOKE_STUDIO_PRO
-        )
-        val measurements = OsUltraOutputProfile.entries.flatMap { profile ->
-            presets.map { preset -> PresetOutputLevelMatcher.measurement(preset, profile) }
+    fun availableBuiltInPresetsStayPinkNoiseLevelMatchedAcrossSpatialStates() {
+        val presets = EqualizerPreset.entries.filter {
+            it.availability == PresetAvailability.AVAILABLE
         }
+        assertTrue("The available built-in catalogue must not be empty.", presets.isNotEmpty())
 
-        measurements.forEach { measurement ->
-            assertEquals(
-                PresetOutputLevelMatcher.TARGET_PINK_NOISE_LEVEL_DB,
-                measurement.pinkNoiseLevelAfterTrimDb,
-                0.15
-            )
-            assertTrue(measurement.outputTrimDb in
-                PresetOutputLevelMatcher.MIN_OUTPUT_TRIM_DB.toFloat()..
-                PresetOutputLevelMatcher.MAX_POSITIVE_TRIM_DB.toFloat())
-            assertTrue(
-                "The matched linear response must retain a small peak reserve.",
-                measurement.maximumEqResponseAfterTrimDb <= -0.20
-            )
+        val spatialProfiles = listOf<OsUltraOutputProfile?>(null) + OsUltraOutputProfile.entries
+        presets.forEach { preset ->
+            spatialProfiles.forEach { profile ->
+                val measurement = PresetOutputLevelMatcher.measurement(
+                    preset = preset,
+                    spatialOutputProfile = profile,
+                    spatialIntensityPercent = preset.osUltraIntensityPercent ?: 0f
+                )
+                val stateLabel = profile?.name ?: "NO_SPATIAL"
+
+                assertEquals(
+                    "${preset.id} / $stateLabel must reach the pink-noise target.",
+                    PresetOutputLevelMatcher.TARGET_PINK_NOISE_LEVEL_DB,
+                    measurement.pinkNoiseLevelAfterTrimDb,
+                    0.15
+                )
+                assertTrue(
+                    "${preset.id} / $stateLabel trim must remain bounded: ${measurement.outputTrimDb} dB.",
+                    measurement.outputTrimDb in
+                        PresetOutputLevelMatcher.MIN_OUTPUT_TRIM_DB.toFloat()..
+                        PresetOutputLevelMatcher.MAX_POSITIVE_TRIM_DB.toFloat()
+                )
+                assertTrue(
+                    "${preset.id} / $stateLabel matched response must retain a small peak reserve.",
+                    measurement.maximumEqResponseAfterTrimDb <= -0.20
+                )
+            }
         }
     }
 
