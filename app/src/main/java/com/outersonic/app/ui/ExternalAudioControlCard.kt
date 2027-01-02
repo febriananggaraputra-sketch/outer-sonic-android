@@ -186,9 +186,11 @@ fun ExternalAudioControlCard(
         globalStatus.state == LegacyGlobalEqualizerState.BYPASSED
     }
     val statusLabel = externalAudioServiceStatusLabel(status)
-    val notificationShadeEnabled =
-        ExternalAudioAccess.hasNotificationPermission(context) &&
-            ExternalAudioAccess.areExternalAudioNotificationsEnabled(context)
+    val showNotificationSettings = ExternalAudioAccess.shouldShowNotificationSettings(
+        serviceRunning = status.serviceRunning,
+        hasNotificationPermission = ExternalAudioAccess.hasNotificationPermission(context),
+        notificationsEnabled = ExternalAudioAccess.areExternalAudioNotificationsEnabled(context)
+    )
 
     SonicGlassPanel(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -471,7 +473,7 @@ fun ExternalAudioControlCard(
         accessHint?.let { hint ->
             Text(text = hint, color = SonicColors.turquoise, fontSize = 11.sp)
         }
-        if (status.serviceRunning && !notificationShadeEnabled) {
+        if (showNotificationSettings) {
             Text(
                 text = "External Audio is running, but Android is hiding its notification. Allow Outer Sonic notifications to show the persistent status and controls.",
                 color = SonicColors.textSecondary,
