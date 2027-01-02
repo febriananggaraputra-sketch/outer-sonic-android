@@ -16,11 +16,14 @@ object ExternalAudioAccess {
             PackageManager.PERMISSION_GRANTED
     }
 
-    fun areExternalAudioNotificationsEnabled(context: Context): Boolean {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
-        if (!manager.areNotificationsEnabled()) return false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+    fun areAppNotificationsEnabled(context: Context): Boolean =
+        context.getSystemService(NotificationManager::class.java)
+            ?.areNotificationsEnabled() == true
 
+    fun areExternalAudioNotificationsEnabled(context: Context): Boolean {
+        if (!areAppNotificationsEnabled(context)) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         val channel = manager.getNotificationChannel(ExternalAudioEffectService.NOTIFICATION_CHANNEL_ID)
             ?: return false
         return isNotificationChannelEnabled(channel.importance)
@@ -29,6 +32,12 @@ object ExternalAudioAccess {
     internal fun isNotificationChannelEnabled(importance: Int?): Boolean {
         return importance != null && importance > NotificationManager.IMPORTANCE_NONE
     }
+
+    internal fun shouldShowNotificationSettings(
+        serviceRunning: Boolean,
+        hasNotificationPermission: Boolean,
+        notificationsEnabled: Boolean
+    ): Boolean = serviceRunning && (!hasNotificationPermission || !notificationsEnabled)
 
     fun hasNotificationListenerAccess(context: Context): Boolean {
         val enabled = Settings.Secure.getString(
@@ -52,4 +61,12 @@ object ExternalAudioAccess {
             Settings.EXTRA_APP_PACKAGE,
             context.packageName
         )
+
+    fun externalAudioChannelNotificationSettingsIntent(context: Context): Intent =
+        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .putExtra(
+                Settings.EXTRA_CHANNEL_ID,
+                ExternalAudioEffectService.NOTIFICATION_CHANNEL_ID
+            )
 }

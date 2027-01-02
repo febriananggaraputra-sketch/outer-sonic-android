@@ -1,5 +1,10 @@
 package com.outersonic.app.ui
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import android.os.Build
+import android.os.SystemClock
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithText
@@ -12,9 +17,11 @@ import androidx.compose.ui.test.performScrollTo
 import com.outersonic.app.MainActivity
 import com.outersonic.app.audio.external.AppAudioSessionEqualizerSnapshot
 import com.outersonic.app.audio.external.ExternalAudioStatusHub
+import com.outersonic.app.audio.external.ExternalAudioEffectService
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerSnapshot
 import com.outersonic.app.audio.external.LegacyGlobalEqualizerState
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
 import androidx.test.platform.app.InstrumentationRegistry
 import com.outersonic.app.onboarding.FirstRunGuidePreferences
 import org.junit.BeforeClass
@@ -34,6 +41,61 @@ class ExternalAudioControlCardInstrumentedTest {
         fun completeFirstRunGuideBeforeLaunchingMainActivity() {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             FirstRunGuidePreferences(context).setCompleted(true)
+        }
+    }
+
+    @Test
+    fun explicitExternalAudioStartPostsPersistentForegroundNotification() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val notificationManager = context.getSystemService(NotificationManager::class.java)
+        val hadPermission = Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT >= 33 && !hadPermission) {
+            instrumentation.uiAutomation.grantRuntimePermission(
+                context.packageName,
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+        }
+
+        try {
+            ExternalAudioEffectService.start(context)
+            val deadline = SystemClock.elapsedRealtime() + 5_000L
+            var active = notificationManager.activeNotifications.firstOrNull {
+                it.id == ExternalAudioEffectService.NOTIFICATION_ID
+            }
+            while (active == null && SystemClock.elapsedRealtime() < deadline) {
+                SystemClock.sleep(50L)
+                active = notificationManager.activeNotifications.firstOrNull {
+                    it.id == ExternalAudioEffectService.NOTIFICATION_ID
+                }
+            }
+
+            assertNotNull("External Audio must publish its foreground notification.", active)
+            assertTrue(
+                "The External Audio notification must remain ongoing while the service runs.",
+                active!!.notification.flags and Notification.FLAG_ONGOING_EVENT != 0
+            )
+            assertTrue(
+                "The notification must use its dedicated silent channel.",
+                active.notification.channelId == ExternalAudioEffectService.NOTIFICATION_CHANNEL_ID
+            )
+        } finally {
+            runCatching {
+                ExternalAudioEffectService.sendAction(context, ExternalAudioEffectService.ACTION_STOP)
+            }
+            val deadline = SystemClock.elapsedRealtime() + 3_000L
+            while (
+                SystemClock.elapsedRealtime() < deadline &&
+                notificationManager.activeNotifications.any {
+                    it.id == ExternalAudioEffectService.NOTIFICATION_ID
+                }
+            ) {
+                SystemClock.sleep(50L)
+            }
+            // Keep the granted permission for the lifetime of this ephemeral CI emulator.
+            // Revoking a runtime permission can terminate the instrumented app process.
         }
     }
 

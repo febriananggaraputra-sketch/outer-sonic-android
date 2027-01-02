@@ -17,6 +17,186 @@ import org.junit.Test
 class TenBandEqualizerProcessorTest {
 
     @Test
+    fun availableBuiltInPresetsStayPinkNoiseLevelMatchedAcrossSpatialStates() {
+        val presets = EqualizerPreset.entries.filter {
+            it.availability == PresetAvailability.AVAILABLE
+        }
+        assertTrue("The available built-in catalogue must not be empty.", presets.isNotEmpty())
+        assertTrue(
+            "Matcher trim floor must stay within the processor's supported preamp range.",
+            PresetOutputLevelMatcher.MIN_OUTPUT_TRIM_DB.toFloat() >=
+                TenBandEqualizerProcessor.MIN_PREAMP_DB
+        )
+
+        val spatialProfiles = listOf<OsUltraOutputProfile?>(null) + OsUltraOutputProfile.entries
+        presets.forEach { preset ->
+            spatialProfiles.forEach { profile ->
+                val manualIntensityPercent = preset.osUltraIntensityPercent
+                    ?: OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT
+                val measurement = PresetOutputLevelMatcher.measurement(
+                    preset = preset,
+                    spatialOutputProfile = profile,
+                    spatialIntensityPercent = manualIntensityPercent
+                )
+                val stateLabel = profile?.name ?: "NO_SPATIAL"
+
+                assertEquals(
+                    "${preset.id} / $stateLabel must reach the pink-noise target (before=${measurement.pinkNoiseLevelBeforeTrimDb} dB, trim=${measurement.outputTrimDb} dB, after=${measurement.pinkNoiseLevelAfterTrimDb} dB).",
+                    PresetOutputLevelMatcher.TARGET_PINK_NOISE_LEVEL_DB,
+                    measurement.pinkNoiseLevelAfterTrimDb,
+                    0.15
+                )
+                assertTrue(
+                    "${preset.id} / $stateLabel trim must remain bounded: ${measurement.outputTrimDb} dB.",
+                    measurement.outputTrimDb in
+                        PresetOutputLevelMatcher.MIN_OUTPUT_TRIM_DB.toFloat()..
+                        PresetOutputLevelMatcher.MAX_POSITIVE_TRIM_DB.toFloat()
+                )
+                assertTrue(
+                    "${preset.id} / $stateLabel matched response must retain a small peak reserve.",
+                    measurement.maximumEqResponseAfterTrimDb <= -0.20
+                )
+            }
+        }
+    }
+
+    @Test
+    fun manualSpatialIntensityAndDisabledStateAreReflectedInPresetTrim() {
+        val preset = EqualizerPreset.HIP_HOP_STUDIO_PRO
+        val noSpatial = PresetOutputLevelMatcher.measurement(
+            preset,
+            spatialOutputProfile = null,
+            spatialIntensityPercent = 0f
+        )
+        val lowSpatial = PresetOutputLevelMatcher.measurement(
+            preset,
+            OsUltraOutputProfile.GENERAL_STEREO,
+            spatialIntensityPercent = 10f
+        )
+        val highSpatial = PresetOutputLevelMatcher.measurement(
+            preset,
+            OsUltraOutputProfile.GENERAL_STEREO,
+            spatialIntensityPercent = 90f
+        )
+
+        listOf(noSpatial, lowSpatial, highSpatial).forEach { measurement ->
+            assertEquals(
+                PresetOutputLevelMatcher.TARGET_PINK_NOISE_LEVEL_DB,
+                measurement.pinkNoiseLevelAfterTrimDb,
+                0.15
+            )
+        }
+        assertTrue("Enabling spatial widening must account for its output energy.", lowSpatial.outputTrimDb < noSpatial.outputTrimDb)
+        assertTrue("Higher spatial intensity must use greater output compensation.", highSpatial.outputTrimDb < lowSpatial.outputTrimDb)
+    }
+
+    @Test
+    fun karaokeStudioProAddsControlledBassWithLowShelfAndKeepsSubBandsRestrained() {
+        val preset = EqualizerPreset.KARAOKE_STUDIO_PRO
+        val lowShelf = preset.parametricFilters.first {
+            it.enabled && it.type == ParametricFilterType.LOW_SHELF
+        }
+
+        assertEquals(72f, lowShelf.frequencyHz, 0.001f)
+        assertEquals(1.6f, lowShelf.gainDb, 0.001f)
+        assertTrue(preset.gainsDb[0] <= 0f)
+        assertTrue(preset.gainsDb[1] <= 0f)
+        assertTrue(preset.gainsDb[3] < 0f)
+        assertTrue(preset.gainsDb[4] < 0f)
+        assertTrue(preset.gainsDb[6] > 0f)
+        assertTrue(preset.gainsDb[7] > 0f)
+    }
+
+    @Test
+    fun externalAudioPresetMatchingExcludesInternalPlayerSpatialProcessing() {
+        val preset = EqualizerPreset.HIP_HOP_STUDIO_PRO
+        val external = PresetOutputLevelMatcher.measurement(preset, spatialOutputProfile = null)
+        val internalGeneral = PresetOutputLevelMatcher.measurement(
+            preset,
+            OsUltraOutputProfile.GENERAL_STEREO
+        )
+
+        assertEquals(
+            PresetOutputLevelMatcher.TARGET_PINK_NOISE_LEVEL_DB,
+            external.pinkNoiseLevelAfterTrimDb,
+            0.15
+        )
+        assertEquals(
+            PresetOutputLevelMatcher.TARGET_PINK_NOISE_LEVEL_DB,
+            internalGeneral.pinkNoiseLevelAfterTrimDb,
+            0.15
+        )
+        assertTrue(
+            "OS ULTRA's nominal stereo contribution must be accounted for by the Internal Player trim.",
+            internalGeneral.outputTrimDb < external.outputTrimDb
+        )
+    }
+
+    @Test
+    fun applyingBuiltInPresetPublishesItsMatchedOutputTrim() {
+        val processor = TenBandEqualizerProcessor()
+        val preset = EqualizerPreset.HIP_HOP_STUDIO_PRO
+
+        processor.applyPreset(
+            preset,
+            hasOsUltraAccess = true,
+            spatialOutputProfile = OsUltraOutputProfile.GENERAL_STEREO,
+            spatialIntensityPercent = 24f
+        )
+
+        assertEquals(
+            PresetOutputLevelMatcher.outputTrimDb(
+                preset,
+                OsUltraOutputProfile.GENERAL_STEREO,
+                spatialIntensityPercent = 24f
+            ),
+            processor.snapshot().preampDb,
+            0.0001f
+        )
+        assertTrue(processor.snapshot().autoHeadroomEnabled)
+    }
+
+    @Test
+    fun presetOutputLevelMatcherDefaultsToNoSpatialProcessing() {
+        val preset = EqualizerPreset.HIP_HOP_STUDIO_PRO
+        val defaultMeasurement = PresetOutputLevelMatcher.measurement(preset)
+        val noSpatialMeasurement = PresetOutputLevelMatcher.measurement(
+            preset,
+            spatialOutputProfile = null,
+            spatialIntensityPercent = 0f
+        )
+        val explicitSpatialMeasurement = PresetOutputLevelMatcher.measurement(
+            preset,
+            spatialOutputProfile = OsUltraOutputProfile.GENERAL_STEREO
+        )
+
+        assertEquals(
+            noSpatialMeasurement.outputTrimDb,
+            defaultMeasurement.outputTrimDb,
+            0.0001f
+        )
+        assertTrue(
+            "Spatial output compensation must only be included when an output profile is explicit.",
+            explicitSpatialMeasurement.outputTrimDb < defaultMeasurement.outputTrimDb
+        )
+    }
+
+    @Test
+    fun applyingPresetWithoutSpatialContextUsesNonSpatialOutputTrim() {
+        val preset = EqualizerPreset.HIP_HOP_GROOVE
+        val processor = TenBandEqualizerProcessor()
+
+        processor.applyPreset(preset)
+
+        assertEquals(
+            PresetOutputLevelMatcher.outputTrimDb(preset, spatialOutputProfile = null),
+            processor.snapshot().preampDb,
+            0.0001f
+        )
+        assertTrue(processor.snapshot().autoHeadroomEnabled)
+    }
+
+    @Test
     fun inPlaceCoefficientBuildersMatchReferenceBiquads() {
         val sampleRate = 48_000
         val mutable = MutableBiquad()

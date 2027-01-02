@@ -4,6 +4,7 @@ import androidx.media3.common.util.UnstableApi
 import com.outersonic.app.audio.EqualizerPreset
 import com.outersonic.app.audio.EqualizerResponseAnalyzer
 import com.outersonic.app.audio.PresetAvailability
+import com.outersonic.app.audio.PresetOutputLevelMatcher
 import com.outersonic.app.audio.TenBandEqualizerProcessor
 import kotlin.math.ln
 
@@ -33,6 +34,7 @@ internal object ExternalGlobalEqualizerPresetMapper {
         val settings = TenBandEqualizerProcessor.Settings(
             enabled = true,
             gainsDb = preset.gainsDb,
+            preampDb = PresetOutputLevelMatcher.outputTrimDb(preset, spatialOutputProfile = null),
             autoHeadroomEnabled = true,
             parametricFilters = preset.parametricFilters
         )

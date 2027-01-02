@@ -184,17 +184,17 @@ enum class EqualizerPreset(
     KARAOKE_STUDIO_PRO(
         "karaoke-studio-pro", "Karaoke Studio Pro",
         "Refined backing-track playback with advanced presence shaping; no microphone processing or vocal removal",
-        listOf(-2.5f, -1.4f, -0.2f, -1.8f, -1f, 0.9f, 1.8f, 1.4f, 0.3f, -0.4f),
+        listOf(-0.5f, -0.2f, 0.3f, -1.2f, -0.6f, 0.7f, 1.4f, 1.2f, 0.2f, -0.4f),
         PresetTier.PREMIUM, PresetCategory.KARAOKE,
         requiredModules = setOf("graphic-eq", "parametric-eq", "os-ultra-v1-stereo"),
         parametricFilters = listOf(
             ParametricEqBand(
                 enabled = true, type = ParametricFilterType.LOW_SHELF,
-                frequencyHz = 72f, q = 0.7f, gainDb = -0.5f
+                frequencyHz = 72f, q = 0.7f, gainDb = 1.6f
             ),
             ParametricEqBand(
                 enabled = true, type = ParametricFilterType.PEAK,
-                frequencyHz = 280f, q = 0.9f, gainDb = -0.6f
+                frequencyHz = 280f, q = 0.9f, gainDb = -0.5f
             ),
             ParametricEqBand(
                 enabled = true, type = ParametricFilterType.PEAK,

@@ -1,8 +1,8 @@
 # Outer Sonic — External Audio Service and Notification Controls
 
-**Status:** user-started foreground service, notification-shade controls and optional media-session detection implemented. An opt-in, deprecated Android global output-mix Equalizer experiment is now under validation; third-party signal-path processing remains unverified.
-**Roadmap:** Stage 5 — Adaptive Integration  
-**Tracking:** [Issue #8 — System Audio FX](https://github.com/0utershouse-id/outer-sonic-android/issues/8), [Issue #7 — Professional UI](https://github.com/0utershouse-id/outer-sonic-android/issues/7), [Active Media App Status](active-media-app-status.md)
+**Status (2 January 2027):** the user-started External Audio foreground service, persistent notification controls, media-session detection, player-session Equalizer attachment and legacy output-mix Equalizer experiment are implemented. Native control/readback is device-dependent; end-to-end third-party signal-path processing is not yet physically verified. The `specialUse` FGS type remains a development candidate and is not Google Play approval.
+**Roadmap:** Stage 6 — OS ULTRA v1 and security/distribution hardening  
+**Tracking:** [Issue #8 — System Audio FX](https://github.com/febriananggaraputra-sketch/outer-sonic-android/issues/8), [Issue #7 — Professional UI](https://github.com/febriananggaraputra-sketch/outer-sonic-android/issues/7), [Active Media App Status](active-media-app-status.md)
 
 ## 1. User requirement
 
@@ -79,6 +79,42 @@ The current development manifest declares specialUse with FOREGROUND_SERVICE_SPE
 3. Required permissions, subtype text, and runtime type constant on each supported Android API.
 4. Whether a non-FGS alternative can meet the required continuous effect lifecycle. If not, document why interruption would defeat the user-requested audio experience.
 
+### Play Console declaration draft — specialUse (not submitted or approved)
+
+Use this draft only if the release review confirms that a long-running foreground service is necessary for the real External Audio implementation and that the feature meets Google Play's current FGS eligibility criteria. `specialUse` is a fallback for valid use cases not covered by a standard FGS type; manifest presence and emulator success do not imply policy approval.
+
+**Service/type:** `ExternalAudioEffectService` — `specialUse`.
+
+**Feature description (draft):**
+
+> When the user opens Outer Sonic and explicitly starts External Audio, this service maintains the user's requested external Equalizer control while the user switches to another app. On compatible Android versions and player apps, it handles authenticated audio-effect session lifecycle events and attempts to maintain a native Equalizer on the announced player session. If the player does not announce a supported session, the user may explicitly try the device-dependent legacy output-mix Equalizer. The service displays an ongoing status notification and provides Bypass/Resume only when native control is acquired, plus a Turn Off action. It does not capture, record, decode, transmit, or play third-party media. Effect availability and audible signal-path behavior depend on Android, OEM firmware, player app, and output route; the app does not claim universal processing.
+
+**User-initiated flow (video must show the real release UI):**
+1. Open Outer Sonic and navigate to External Audio.
+2. Explicitly enable/start External Audio while the app is visible.
+3. Show the persistent notification and its actual status.
+4. Show Bypass/Resume only in a state where the native controller permits it; show Turn Off.
+5. Select Turn Off and show the notification/service stopping.
+6. Do not stage or edit the video to imply Spotify/YouTube processing unless that exact physical path has been verified.
+
+**Impact if the task is deferred:**
+
+> The user's requested external Equalizer control may not attach at the time they start it. A player may emit its audio-effect session-open event only when the playback session is created; a deferred service may miss that event and the user may have to restart the External Audio attempt or playback session. The source app's playback itself continues normally.
+
+**Impact if the task is interrupted:**
+
+> The service process owns the native Equalizer handles and the player-session lifecycle callbacks. If Android terminates the service, those handles/callbacks are lost and the requested external EQ control may stop; the source app continues ordinary playback without Outer Sonic's effect. The user can stop the feature explicitly from the notification or app. The app does not evade Task Manager Stop, force-stop, or OEM lifecycle controls and does not silently restart after an explicit stop.
+
+**Why a foreground service instead of deferred work (draft):**
+
+> The user requests an ongoing, immediately controllable Equalizer session while switching away from Outer Sonic. Native audio-effect handles and authenticated player-session open/close events must be maintained in the live app process, and the notification must expose the current control/stop state. A deferred WorkManager task cannot keep a live native effect handle or provide real-time handling of an active player-session lifecycle. This justification must be validated against the shipped implementation; if the app can meet the requirement without a long-running FGS, it should not use `specialUse`.
+
+**User control and duration:** Starts only after an explicit in-app action; stops on the user's Turn Off action; never starts from boot or passive media detection; no automatic restart after an explicit user/system stop; active only while the user-selected External Audio mode is enabled.
+
+**Demo video:** `[insert an unedited reviewer-accessible video URL after recording the final release build]`.
+
+**Release gate:** Before publishing a target-Android-14+ build, complete the Play Console FGS declaration for this permission, select the most accurate specific use case offered by the current form, submit the functionality description, both deferral/interruption impacts, and a demonstration video. Do not select a generic or inaccurate category. Google Play policy also requires the FGS to be a user-beneficial core feature, user-initiated or perceptible, stoppable by the user, necessary because deferral/interruption would harm the expected feature, and limited to the time needed. If reviewers do not accept this use case, remove or redesign the long-running FGS path rather than relabeling it `mediaPlayback`.
+
 Official references:
 - [Foreground service types / specialUse](https://developer.android.com/about/versions/14/changes/fgs-types-required)
 - [Foreground services overview](https://developer.android.com/develop/background-work/services/foreground-services)
@@ -103,19 +139,26 @@ References:
 
 ## 6. External DSP lifecycle
 
-This first service prototype does not create or attach an AudioEffect and does not process third-party audio. Its notification and Home panel always show the signal path as not verified. A Global Mix adapter remains a separate implementation step.
+The service contains two opt-in native Equalizer paths. Both are best-effort Android integrations, not a promise that every third-party audio route is processed.
 
-For the optional Global Mix experiment:
-1. Preserve the Internal Player DSP chain unchanged.
-2. Create no more than one DynamicsProcessing effect against session 0.
-3. Keep the experiment opt-in and disabled by default until the device-specific validation gates pass.
-4. Use normal control priority (0), observe control loss and effect readback, and avoid fighting OEM/system effects.
-5. Bypass must disable or release the experiment effect and verify the resulting effect state; the service may remain running.
-6. Resume may attempt to recreate/re-enable the effect only when the user explicitly requests it and the route/device remains eligible.
-7. Turn Off must release all effect handles and callbacks before stopping the service.
-8. Route changes must re-evaluate capability and release/recreate only through safe, tested transitions.
-9. No automatic fallback to playback capture/re-injection, hidden APIs, root, ADB, Shizuku, patches, or permission bypass.
-10. If the external effect is unavailable, ordinary Android playback remains untouched and the notification says Waiting / Unsupported / Not verified as appropriate.
+### Player audio-session path
+- While the user-started service is active, it observes Android's standard `ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION` and `ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION` broadcasts.
+- On API 34+, it accepts these events only when the OS-reported sender package and UID authenticate the same package named in the event. It also requires a matching active external MediaSession, rejects Outer Sonic's own session, and rejects session ID 0.
+- For an accepted positive session ID, it attempts to attach a native Android Equalizer and reads the band values back. The controller is retained only while ownership and session-generation checks remain valid.
+- When a player-session EQ is successfully applied, the service releases the legacy session-0 controller to avoid applying the same preset twice.
+- Android player apps must emit the standard effect-session broadcast. MediaSession detection alone does not reveal the private AudioTrack session ID.
+
+### Legacy global output-mix fallback
+- If the user explicitly requests Global Output EQ, the service may attempt the deprecated `Equalizer(0, 0)` output-mix API.
+- Android/OEM implementations may refuse control or route a stream around this effect. The fallback is experimental, can affect eligible system and Internal Player audio, and must not be described as guaranteed system-wide processing.
+- The controller reads native band values and observes control loss. It restores saved native values only while Outer Sonic still owns control.
+
+### Common safety and truthfulness rules
+- Bypass, Resume and Turn Off operate only on the controller that actually owns native effect control. Turn Off releases effect handles, callbacks and pending session work before the service stops.
+- Native effect acquisition, control ownership, enabled-state readback, a media session, or a notification is not independent proof that audible third-party samples traverse the effect.
+- The UI and notification must continue to show the signal path as **Not verified** until a physical test record establishes a repeatable, level-matched A/B difference for a specific device, OS build, source app/version and output route.
+- The service does not capture, decode, record, re-inject, or play third-party media. There is no root, ADB, Shizuku, hidden API, playback-capture, or permission-bypass fallback.
+- If Android refuses the effect, ownership is lost, the source closes its session, or the route is unsupported, normal Android playback continues without claiming Outer Sonic processing.
 
 ## 7. Active media app integration
 
@@ -173,7 +216,7 @@ Before production release:
 - User stop, notification dismissal, denied notification permission, route loss, and effect-control loss must all have honest behavior.
 - Device/app/route compatibility matrix must distinguish Verified, Unsupported, Not tested, and Unknown.
 
-**Current implementation state (16 December 2026):** commits 6645b8a through 96b172e add a dedicated user-started ExternalAudioEffectService, Home status/control card, ongoing notification with Bypass/Resume and Turn Off actions, and optional NotificationListenerService / MediaSessionManager source-app detection. The service does not instantiate an external AudioEffect, so Spotify, YouTube and other third-party audio are not processed. CI #157 on commit 96b172e passed Android lint/build tasks, 89 Audio Engine JVM tests, 60 app JVM tests, 24 API 35 emulator instrumentation tests, debug APK assembly, benchmark APK assembly, and artifact uploads (173 automated tests total, zero failures/errors/skips). This is emulator/build evidence only, not external signal-path or physical-route proof. The current hardening change excludes Outer Sonic's own media session from the external-source label, clears media state and registrations on listener destruction, and gates service start on app notification availability plus the dedicated notification channel. These changes await the CI run triggered by this commit. The specialUse FGS declaration remains a development candidate pending Google Play policy approval.
+**Historical implementation snapshot (16 December 2026):** commits 6645b8a through 96b172e add a dedicated user-started ExternalAudioEffectService, Home status/control card, ongoing notification with Bypass/Resume and Turn Off actions, and optional NotificationListenerService / MediaSessionManager source-app detection. The service does not instantiate an external AudioEffect, so Spotify, YouTube and other third-party audio are not processed. CI #157 on commit 96b172e passed Android lint/build tasks, 89 Audio Engine JVM tests, 60 app JVM tests, 24 API 35 emulator instrumentation tests, debug APK assembly, benchmark APK assembly, and artifact uploads (173 automated tests total, zero failures/errors/skips). This is emulator/build evidence only, not external signal-path or physical-route proof. The current hardening change excludes Outer Sonic's own media session from the external-source label, clears media state and registrations on listener destruction, and gates service start on app notification availability plus the dedicated notification channel. These changes await the CI run triggered by this commit. The specialUse FGS declaration remains a development candidate pending Google Play policy approval.
 
 
 ## 11. Experimental Global Output Equalizer — 16 December 2026

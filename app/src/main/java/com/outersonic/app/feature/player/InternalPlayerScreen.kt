@@ -112,6 +112,7 @@ import com.outersonic.app.audio.PlaybackEqualizerSettingsStore
 import com.outersonic.app.account.PremiumMembershipStatus
 import com.outersonic.app.audio.PresetCategory
 import com.outersonic.app.audio.TenBandEqualizerProcessor
+import com.outersonic.app.audio.PresetOutputLevelMatcher
 import com.outersonic.app.device.OutputDevice
 import com.outersonic.app.player.OuterSonicPlaybackService
 import com.outersonic.app.ui.ContextualHelpButton
@@ -233,7 +234,6 @@ fun InternalPlayerScreen(
     var routedOutputs by remember {
         mutableStateOf(OuterSonicAudioEngine.routedOutputs)
     }
-
     DisposableEffect(context, mainExecutor) {
         val connectivityMonitor = PlayerConnectivityMonitor(
             context = context,
@@ -391,6 +391,21 @@ fun InternalPlayerScreen(
 
     fun clearSelectedPresetId() = setSelectedPresetId(null)
 
+    fun refreshSelectedPresetOutputLevel() {
+        val selectedPreset = selectedPresetId?.let { presetId ->
+            EqualizerPreset.entries.firstOrNull { it.id == presetId }
+        } ?: return
+        val processor = equalizerProcessor ?: return
+        val activeSpatial = virtualSurroundProcessor?.snapshot()?.takeIf { it.enabled }
+        val trimDb = PresetOutputLevelMatcher.outputTrimDb(
+            preset = selectedPreset,
+            spatialOutputProfile = activeSpatial?.outputProfile,
+            spatialIntensityPercent = activeSpatial?.intensityPercent ?: 0f
+        )
+        processor.setPreampDb(trimDb)
+        preampDb = processor.snapshot().preampDb
+    }
+
     fun applyBuiltInPreset(preset: EqualizerPreset) {
         if (!PremiumAccessPolicy.canApply(preset, membershipStatus, isDevelopmentBuild)) return
         if (preset.osUltraIntensityPercent != null && virtualSurroundProcessor == null) return
@@ -401,10 +416,7 @@ fun InternalPlayerScreen(
         ExternalAudioEffectService.selectPresetForExternalAudio(context, preset.id)
 
         val processor = equalizerProcessor ?: return
-        processor.applyPreset(
-            preset = preset,
-            hasOsUltraAccess = canAccessOsUltra
-        )
+        // Apply the spatial scene first so the output trim reflects the actual spatial state.
         if (preset.osUltraIntensityPercent != null && virtualSurroundProcessor?.applyPresetScene(preset) == true) {
             virtualSurroundProcessor?.snapshot()?.let { settings ->
                 surroundEnabled = settings.enabled
@@ -413,6 +425,13 @@ fun InternalPlayerScreen(
                 surroundHasAppliedEffect = false
             }
         }
+        val activeSpatial = virtualSurroundProcessor?.snapshot()?.takeIf { it.enabled }
+        processor.applyPreset(
+            preset = preset,
+            hasOsUltraAccess = canAccessOsUltra,
+            spatialOutputProfile = activeSpatial?.outputProfile,
+            spatialIntensityPercent = activeSpatial?.intensityPercent ?: 0f
+        )
         processor.snapshot().let { settings ->
             equalizerEnabled = settings.enabled
             equalizerGainsDb = settings.gainsDb
@@ -705,20 +724,7 @@ fun InternalPlayerScreen(
                 }
 
                 OutlinedButton(
-                    onClick = {
-                        equalizerProcessor?.applyPreset(EqualizerPreset.FLAT_REFERENCE)
-                    setSelectedPresetId(EqualizerPreset.FLAT_REFERENCE.id)
-                        equalizerProcessor?.snapshot()?.let { settings ->
-                            equalizerEnabled = settings.enabled
-                            equalizerGainsDb = settings.gainsDb
-                            parametricFilters = settings.parametricFilters
-                            bassDb = settings.bassDb
-                            trebleDb = settings.trebleDb
-                            vocalDb = settings.vocalDb
-                            preampDb = settings.preampDb
-                            autoHeadroomEnabled = settings.autoHeadroomEnabled
-                        }
-                    },
+                    onClick = { applyBuiltInPreset(EqualizerPreset.FLAT_REFERENCE) },
                     enabled = equalizerProcessor != null,
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(14.dp)
@@ -879,18 +885,21 @@ fun InternalPlayerScreen(
                             virtualSurroundProcessor?.setEnabled(enabled)
                             surroundEnabled = enabled
                             surroundHasAppliedEffect = false
+                            refreshSelectedPresetOutputLevel()
                         },
                         onIntensityChange = { value ->
                             virtualSurroundProcessor?.setIntensityPercent(value)
                             surroundIntensityPercent = virtualSurroundProcessor?.snapshot()?.intensityPercent
                                 ?: surroundIntensityPercent
                             surroundHasAppliedEffect = false
+                            refreshSelectedPresetOutputLevel()
                         },
                         onOutputProfileChange = { profile ->
                             virtualSurroundProcessor?.setOutputProfile(profile)
                             surroundOutputProfile = virtualSurroundProcessor?.snapshot()?.outputProfile
                                 ?: surroundOutputProfile
                             surroundHasAppliedEffect = false
+                            refreshSelectedPresetOutputLevel()
                         }
                     )
                 } else {

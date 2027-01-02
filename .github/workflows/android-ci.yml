@@ -50,6 +50,32 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager --install "platforms;android-37.2" "build-tools;37.0.0"
 
+      - name: Prepare update-stable QA signing
+        id: qa-signing
+        env:
+          QA_KEYSTORE_BASE64: ${{ secrets.OUTERSONIC_QA_KEYSTORE_BASE64 }}
+          QA_STORE_PASSWORD: ${{ secrets.OUTERSONIC_QA_STORE_PASSWORD }}
+          QA_KEY_ALIAS: ${{ secrets.OUTERSONIC_QA_KEY_ALIAS }}
+          QA_KEY_PASSWORD: ${{ secrets.OUTERSONIC_QA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${QA_KEYSTORE_BASE64}" || -z "${QA_STORE_PASSWORD}" || -z "${QA_KEY_ALIAS}" || -z "${QA_KEY_PASSWORD}" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "OUTERSONIC_QA_SIGNING_READY=false" >> "$GITHUB_ENV"
+            echo "::warning::Stable QA signing is not configured. Tests will run, but no installable QA APK will be uploaded. Configure OUTERSONIC_QA_KEYSTORE_BASE64, OUTERSONIC_QA_STORE_PASSWORD, OUTERSONIC_QA_KEY_ALIAS, and OUTERSONIC_QA_KEY_PASSWORD."
+            exit 0
+          fi
+
+          qa_keystore="$RUNNER_TEMP/outer-sonic-qa.jks"
+          printf '%s' "$QA_KEYSTORE_BASE64" | base64 --decode > "$qa_keystore"
+          test -s "$qa_keystore"
+          echo "OUTERSONIC_QA_KEYSTORE_PATH=$qa_keystore" >> "$GITHUB_ENV"
+          echo "OUTERSONIC_QA_STORE_PASSWORD=$QA_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "OUTERSONIC_QA_KEY_ALIAS=$QA_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "OUTERSONIC_QA_KEY_PASSWORD=$QA_KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "OUTERSONIC_QA_SIGNING_READY=true" >> "$GITHUB_ENV"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
       - name: Run Android checks
         run: |
           # AGP 9 creates local unit-test tasks only for the tested build type (Debug).
@@ -70,13 +96,30 @@ jobs:
         run: |
           set -euo pipefail
           apk="app/build/outputs/apk/debug/app-debug.apk"
-          expected_package="com.outersonic.app.osultraqa.r${GITHUB_RUN_NUMBER}.a${GITHUB_RUN_ATTEMPT}"
+          expected_package="com.outersonic.app.qa"
           actual_package="$("$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")"
           if [ "$actual_package" != "$expected_package" ]; then
             echo "::error::QA APK package mismatch. Expected '$expected_package', got '$actual_package'."
             exit 1
           fi
-          echo "Verified QA APK package: $actual_package"
+          echo "Verified stable QA package: $actual_package"
+          expected_version_code=$((1000000 + GITHUB_RUN_NUMBER * 1000 + GITHUB_RUN_ATTEMPT))
+          actual_version_code="$("$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p")"
+          if [ "$actual_version_code" != "$expected_version_code" ]; then
+            echo "::error::QA APK versionCode mismatch. Expected '$expected_version_code', got '$actual_version_code'."
+            exit 1
+          fi
+          echo "Verified monotonically increasing QA versionCode: $actual_version_code"
+          if [[ "${OUTERSONIC_QA_SIGNING_READY:-false}" == "true" ]]; then
+            cert_output="$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk")"
+            if ! grep -q "Signer #1 certificate SHA-256 digest:" <<< "$cert_output"; then
+              echo "::error::Stable QA signing certificate could not be verified."
+              exit 1
+            fi
+            echo "Verified QA APK has a stable secret-backed signer."
+          else
+            echo "::warning::This debug APK uses the ephemeral runner debug key and will not be uploaded."
+          fi
 
       - name: Verify Release APK security boundary
         run: |
@@ -86,6 +129,7 @@ jobs:
           bash .github/scripts/verify-release-apk-security.sh app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Upload debug APK
+        if: steps.qa-signing.outputs.ready == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: outer-sonic-debug-apk

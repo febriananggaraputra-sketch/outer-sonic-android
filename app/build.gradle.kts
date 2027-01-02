@@ -3,17 +3,25 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// GitHub-hosted runners create a fresh default debug keystore for each job attempt.
-// Give every CI QA snapshot a distinct package identity so it can be installed beside
-// an older snapshot without uninstalling the app or losing its local data.
-val qaRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull
-val qaRunAttempt = providers.environmentVariable("GITHUB_RUN_ATTEMPT").orNull ?: "1"
-val qaApplicationIdSuffix = qaRunNumber?.let {
-    ".osultraqa.r${it}.a${qaRunAttempt}"
-} ?: ".osultraqa.local"
-val qaVersionNameSuffix = qaRunNumber?.let {
-    "-qa${it}a${qaRunAttempt}"
-} ?: "-qa-local"
+// QA distribution uses one stable package identity. Update-compatible QA APKs
+// must be signed with the same dedicated keystore on every CI run. The key is
+// injected only from GitHub Actions secrets and is never stored in this repository.
+val qaKeystorePath = providers.environmentVariable("OUTERSONIC_QA_KEYSTORE_PATH").orNull
+val qaStorePassword = providers.environmentVariable("OUTERSONIC_QA_STORE_PASSWORD").orNull
+val qaKeyAlias = providers.environmentVariable("OUTERSONIC_QA_KEY_ALIAS").orNull
+val qaKeyPassword = providers.environmentVariable("OUTERSONIC_QA_KEY_PASSWORD").orNull
+val hasStableQaSigning = listOf(
+    qaKeystorePath,
+    qaStorePassword,
+    qaKeyAlias,
+    qaKeyPassword
+).all { !it.isNullOrBlank() }
+
+// CI builds receive monotonically increasing version codes so Android recognizes
+// every stable-package QA APK as an update rather than a same/older build.
+val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
+val ciRunAttempt = providers.environmentVariable("GITHUB_RUN_ATTEMPT").orNull?.toIntOrNull() ?: 1
+val appVersionCode = ciRunNumber?.let { 1_000_000 + it * 1_000 + ciRunAttempt } ?: 19
 
 android {
     namespace = "com.outersonic.app"
@@ -27,16 +35,30 @@ android {
         applicationId = "com.outersonic.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
+        versionCode = appVersionCode
         versionName = "0.3.15-os-ultra-external-qa"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasStableQaSigning) {
+            create("qa") {
+                storeFile = file(qaKeystorePath!!)
+                storePassword = qaStorePassword
+                keyAlias = qaKeyAlias
+                keyPassword = qaKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         getByName("debug") {
-            applicationIdSuffix = qaApplicationIdSuffix
-            versionNameSuffix = qaVersionNameSuffix
+            applicationIdSuffix = ".qa"
+            versionNameSuffix = "-qa"
+            if (hasStableQaSigning) {
+                signingConfig = signingConfigs.getByName("qa")
+            }
         }
     }
 

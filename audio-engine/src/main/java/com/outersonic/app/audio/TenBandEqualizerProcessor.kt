@@ -183,7 +183,9 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
 
     fun applyPreset(
         preset: EqualizerPreset,
-        hasOsUltraAccess: Boolean = false
+        hasOsUltraAccess: Boolean = false,
+        spatialOutputProfile: OsUltraOutputProfile? = null,
+        spatialIntensityPercent: Float = preset.osUltraIntensityPercent ?: 0f
     ) {
         val tierAllowed = preset.tier == PresetTier.FREE ||
             (preset.tier == PresetTier.PREMIUM && hasOsUltraAccess)
@@ -194,6 +196,8 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
             Settings(
                 enabled = true,
                 gainsDb = preset.gainsDb,
+                preampDb = PresetOutputLevelMatcher.outputTrimDb(preset, spatialOutputProfile, spatialIntensityPercent),
+                autoHeadroomEnabled = true,
                 parametricFilters = preset.parametricFilters
             )
         }
