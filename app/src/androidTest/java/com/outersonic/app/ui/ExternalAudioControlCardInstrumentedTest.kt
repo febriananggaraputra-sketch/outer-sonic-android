@@ -94,48 +94,8 @@ class ExternalAudioControlCardInstrumentedTest {
             ) {
                 SystemClock.sleep(50L)
             }
-            if (Build.VERSION.SDK_INT >= 33 && !hadPermission) {
-                instrumentation.uiAutomation.revokeRuntimePermission(
-                    context.packageName,
-                    Manifest.permission.POST_NOTIFICATIONS
-                )
-            }
-        }
-    }
-
-    @Test
-    fun runningExternalAudioShowsNotificationSettingsWhenShadePermissionIsDenied() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
-        val hadPermission = Build.VERSION.SDK_INT < 33 ||
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (Build.VERSION.SDK_INT >= 33) {
-            instrumentation.uiAutomation.revokeRuntimePermission(
-                context.packageName,
-                Manifest.permission.POST_NOTIFICATIONS
-            )
-        }
-        try {
-            composeRule.runOnIdle {
-                ExternalAudioStatusHub.setServiceState(running = true, bypassed = false)
-            }
-            composeRule.onNodeWithTag("outer_sonic_notification_settings")
-                .performScrollTo()
-                .assertIsDisplayed()
-            composeRule.onNodeWithText("OPEN NOTIFICATION SETTINGS")
-                .performScrollTo()
-                .assertIsDisplayed()
-        } finally {
-            composeRule.runOnIdle {
-                ExternalAudioStatusHub.setServiceState(running = false, bypassed = false)
-            }
-            if (Build.VERSION.SDK_INT >= 33 && hadPermission) {
-                instrumentation.uiAutomation.grantRuntimePermission(
-                    context.packageName,
-                    Manifest.permission.POST_NOTIFICATIONS
-                )
-            }
+            // Keep the granted permission for the lifetime of this ephemeral CI emulator.
+            // Revoking a runtime permission can terminate the instrumented app process.
         }
     }
 
