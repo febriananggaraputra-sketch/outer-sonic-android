@@ -197,6 +197,44 @@ class AppSecurityConfigurationInstrumentedTest {
         assertFalse(Manifest.permission.MANAGE_EXTERNAL_STORAGE in requested)
     }
 
+    @Test
+    fun externalAudioSpecialUseManifestContractIsPresentOnAndroid14Plus() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+
+        val component = ComponentName(context, ExternalAudioEffectService::class.java)
+        val packageInfo = packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS
+        )
+        val requestedPermissions = packageInfo.requestedPermissions.orEmpty().toSet()
+
+        assertTrue(
+            "External Audio specialUse permission must be present in the merged APK manifest",
+            Manifest.permission.FOREGROUND_SERVICE_SPECIAL_USE in requestedPermissions
+        )
+
+        val serviceInfo = packageManager.getServiceInfo(
+            component,
+            PackageManager.GET_META_DATA
+        )
+        assertFalse("External Audio service must remain private", serviceInfo.exported)
+        assertEquals(
+            "External Audio must declare only its reviewed specialUse FGS type",
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            serviceInfo.foregroundServiceType
+        )
+
+        val subtype = packageManager.getProperty(
+            "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE",
+            component
+        ).getString()
+        assertEquals(
+            "Manifest subtype must describe the actual user-enabled external EQ controls",
+            "Maintains the user's explicitly enabled Android external output equalizer and notification-shade controls; it does not capture or play third-party media.",
+            subtype
+        )
+    }
+
     private fun readBackupEntries(resourceId: Int): List<BackupEntry> {
         val parser = context.resources.getXml(resourceId)
         val entries = mutableListOf<BackupEntry>()
