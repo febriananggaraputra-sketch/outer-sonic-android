@@ -22,6 +22,12 @@ class TenBandEqualizerProcessorTest {
             it.availability == PresetAvailability.AVAILABLE
         }
         assertTrue("The available built-in catalogue must not be empty.", presets.isNotEmpty())
+        assertEquals(
+            "Matcher trim floor must match the processor's supported preamp floor.",
+            TenBandEqualizerProcessor.MIN_PREAMP_DB,
+            PresetOutputLevelMatcher.MIN_OUTPUT_TRIM_DB.toFloat(),
+            0.0001f
+        )
 
         val spatialProfiles = listOf<OsUltraOutputProfile?>(null) + OsUltraOutputProfile.entries
         presets.forEach { preset ->
@@ -36,7 +42,7 @@ class TenBandEqualizerProcessorTest {
                 val stateLabel = profile?.name ?: "NO_SPATIAL"
 
                 assertEquals(
-                    "${preset.id} / $stateLabel must reach the pink-noise target.",
+                    "${preset.id} / $stateLabel must reach the pink-noise target (before=${measurement.pinkNoiseLevelBeforeTrimDb} dB, trim=${measurement.outputTrimDb} dB, after=${measurement.pinkNoiseLevelAfterTrimDb} dB).",
                     PresetOutputLevelMatcher.TARGET_PINK_NOISE_LEVEL_DB,
                     measurement.pinkNoiseLevelAfterTrimDb,
                     0.15

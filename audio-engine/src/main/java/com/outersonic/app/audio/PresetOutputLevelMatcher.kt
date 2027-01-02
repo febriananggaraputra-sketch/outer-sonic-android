@@ -31,7 +31,7 @@ object PresetOutputLevelMatcher {
     const val REFERENCE_SAMPLE_RATE_HZ = 48_000
     const val RESPONSE_POINT_COUNT = 2_049
     const val TARGET_PINK_NOISE_LEVEL_DB = -4.0
-    const val MIN_OUTPUT_TRIM_DB = -15.0
+    const val MIN_OUTPUT_TRIM_DB = -24.0
     const val MAX_POSITIVE_TRIM_DB = 0.75
 
     private const val OS_ULTRA_REFLECTION_DELAY_MS = 5.0
