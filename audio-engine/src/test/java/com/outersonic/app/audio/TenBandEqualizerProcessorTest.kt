@@ -26,10 +26,12 @@ class TenBandEqualizerProcessorTest {
         val spatialProfiles = listOf<OsUltraOutputProfile?>(null) + OsUltraOutputProfile.entries
         presets.forEach { preset ->
             spatialProfiles.forEach { profile ->
+                val manualIntensityPercent = preset.osUltraIntensityPercent
+                    ?: OsVirtualSurroundProcessor.DEFAULT_INTENSITY_PERCENT
                 val measurement = PresetOutputLevelMatcher.measurement(
                     preset = preset,
                     spatialOutputProfile = profile,
-                    spatialIntensityPercent = preset.osUltraIntensityPercent ?: 0f
+                    spatialIntensityPercent = manualIntensityPercent
                 )
                 val stateLabel = profile?.name ?: "NO_SPATIAL"
 
