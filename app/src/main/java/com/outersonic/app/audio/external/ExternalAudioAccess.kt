@@ -33,6 +33,12 @@ object ExternalAudioAccess {
         return importance != null && importance > NotificationManager.IMPORTANCE_NONE
     }
 
+    internal fun shouldShowNotificationSettings(
+        serviceRunning: Boolean,
+        hasNotificationPermission: Boolean,
+        notificationsEnabled: Boolean
+    ): Boolean = serviceRunning && (!hasNotificationPermission || !notificationsEnabled)
+
     fun hasNotificationListenerAccess(context: Context): Boolean {
         val enabled = Settings.Secure.getString(
             context.contentResolver,
