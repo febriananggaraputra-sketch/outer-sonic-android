@@ -184,7 +184,7 @@ class TenBandEqualizerProcessor : BaseAudioProcessor() {
     fun applyPreset(
         preset: EqualizerPreset,
         hasOsUltraAccess: Boolean = false,
-        spatialOutputProfile: OsUltraOutputProfile? = OsUltraOutputProfile.GENERAL_STEREO,
+        spatialOutputProfile: OsUltraOutputProfile? = null,
         spatialIntensityPercent: Float = preset.osUltraIntensityPercent ?: 0f
     ) {
         val tierAllowed = preset.tier == PresetTier.FREE ||

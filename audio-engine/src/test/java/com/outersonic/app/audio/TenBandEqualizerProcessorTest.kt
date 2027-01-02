@@ -140,6 +140,46 @@ class TenBandEqualizerProcessorTest {
     }
 
     @Test
+    fun presetOutputLevelMatcherDefaultsToNoSpatialProcessing() {
+        val preset = EqualizerPreset.HIP_HOP_STUDIO_PRO
+        val defaultMeasurement = PresetOutputLevelMatcher.measurement(preset)
+        val noSpatialMeasurement = PresetOutputLevelMatcher.measurement(
+            preset,
+            spatialOutputProfile = null,
+            spatialIntensityPercent = 0f
+        )
+        val explicitSpatialMeasurement = PresetOutputLevelMatcher.measurement(
+            preset,
+            spatialOutputProfile = OsUltraOutputProfile.GENERAL_STEREO
+        )
+
+        assertEquals(
+            noSpatialMeasurement.outputTrimDb,
+            defaultMeasurement.outputTrimDb,
+            0.0001f
+        )
+        assertTrue(
+            "Spatial output compensation must only be included when an output profile is explicit.",
+            explicitSpatialMeasurement.outputTrimDb < defaultMeasurement.outputTrimDb
+        )
+    }
+
+    @Test
+    fun applyingPresetWithoutSpatialContextUsesNonSpatialOutputTrim() {
+        val preset = EqualizerPreset.HIP_HOP_GROOVE
+        val processor = TenBandEqualizerProcessor()
+
+        processor.applyPreset(preset)
+
+        assertEquals(
+            PresetOutputLevelMatcher.outputTrimDb(preset, spatialOutputProfile = null),
+            processor.snapshot().preampDb,
+            0.0001f
+        )
+        assertTrue(processor.snapshot().autoHeadroomEnabled)
+    }
+
+    @Test
     fun inPlaceCoefficientBuildersMatchReferenceBiquads() {
         val sampleRate = 48_000
         val mutable = MutableBiquad()

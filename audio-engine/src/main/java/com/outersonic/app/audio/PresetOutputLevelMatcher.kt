@@ -44,7 +44,7 @@ object PresetOutputLevelMatcher {
      */
     fun outputTrimDb(
         preset: EqualizerPreset,
-        spatialOutputProfile: OsUltraOutputProfile? = OsUltraOutputProfile.GENERAL_STEREO,
+        spatialOutputProfile: OsUltraOutputProfile? = null,
         spatialIntensityPercent: Float = preset.osUltraIntensityPercent ?: 0f
     ): Float = measurement(
         preset = preset,
@@ -54,7 +54,7 @@ object PresetOutputLevelMatcher {
 
     fun measurement(
         preset: EqualizerPreset,
-        spatialOutputProfile: OsUltraOutputProfile? = OsUltraOutputProfile.GENERAL_STEREO,
+        spatialOutputProfile: OsUltraOutputProfile? = null,
         spatialIntensityPercent: Float = preset.osUltraIntensityPercent ?: 0f
     ): Measurement {
         // Use a 1% cache step so UI intensity changes remain bounded in memory.
